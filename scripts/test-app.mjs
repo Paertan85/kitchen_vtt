@@ -420,6 +420,58 @@ app.whenReady().then(async () => {
         (await waitFor(() => readIndex().settings.showLibrary === true)) === true,
     );
 
+    // The panel is as narrow as a card's details allow, and only a long name widens it
+    const panelWidth = () =>
+      js(`Math.round(document.getElementById('library-panel').getBoundingClientRect().width)`);
+    check('short names keep the panel narrow', (await panelWidth()) === 244, `${await panelWidth()} px`);
+    const detailsRoom = await js(`(() => {
+      const column = document.querySelector('button[aria-label="Beta"] > span:last-child');
+      const sample = document.createElement('span');
+      sample.className = 'text-xs';
+      sample.style.cssText = 'position: absolute; white-space: nowrap';
+      sample.textContent = 'Grid 32.5 × 32.5, Rotated';
+      document.body.append(sample);
+      const room = [column.getBoundingClientRect().width, sample.getBoundingClientRect().width];
+      sample.remove();
+      return room;
+    })()`);
+    check(
+      '"Grid 32.5 × 32.5, Rotated" fits on one line of a card',
+      detailsRoom[0] >= detailsRoom[1],
+      `${detailsRoom[0]} px for ${detailsRoom[1]} px`,
+    );
+    // Through the card's menu, as the DM does it
+    const renameMap = async (from, to) => {
+      await click(`[aria-label="Options for ${from}"]`);
+      await sleep(100);
+      await js(
+        `[...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.trim() === 'Rename').click()`,
+      );
+      await sleep(100);
+      await js(`(() => {
+        const input = document.querySelector('input[aria-label="Map name"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(to)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      })()`);
+      await sleep(300);
+    };
+    const longName = 'Beta of the very long name that no panel has room for';
+    await renameMap('Beta', longName);
+    check(
+      'a long name widens the panel, but no wider than 288 px',
+      (await panelWidth()) === 288 &&
+        (await js(`document.querySelector('button[aria-label="${longName}"]') !== null`)),
+      `${await panelWidth()} px`,
+    );
+    // Back to its name, which later steps load it by
+    await renameMap(longName, 'Beta');
+    check(
+      'a short name again, a narrow panel again',
+      (await panelWidth()) === 244,
+      `${await panelWidth()} px`,
+    );
+
     // Ctrl+Shift+B hides the toolbar too, for small screens, without saving it
     const toolbarShown = () =>
       js(`document.querySelector('[aria-controls="library-panel"]').offsetParent !== null`);

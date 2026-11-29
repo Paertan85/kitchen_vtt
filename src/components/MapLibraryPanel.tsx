@@ -37,9 +37,14 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
   const hasFiles = (event: React.DragEvent) => event.dataTransfer.types.includes('Files');
 
   return (
+    // As wide as the longest name needs, between 244 px and 288 px. 244 px fits
+    // "Grid 32.5 × 32.5, Rotated" beside the thumbnail on one line: 137 px of
+    // text, 56 px of thumbnail and 51 px of gap, padding, borders and scrollbar.
+    // Only names widen it; details, the empty list's text and a name being
+    // renamed take the width they are given (w-0 min-w-full).
     <aside
       id="library-panel"
-      className={`${hidden ? 'hidden' : 'flex'} min-h-0 w-72 shrink-0 flex-col border-r border-line bg-panel`}
+      className={`${hidden ? 'hidden' : 'flex'} min-h-0 w-max min-w-[244px] max-w-72 shrink-0 flex-col border-r border-line bg-panel`}
     >
       {/* No title row: the window's title names the app, and the tabs line up with the toolbar */}
       <div role="tablist" aria-label="Library" className="flex h-12 shrink-0 border-b border-line px-2">
@@ -65,7 +70,9 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
 
       <div
         role="tabpanel"
-        className={`min-h-0 flex-1 overflow-y-auto p-2 ${filesOver ? 'bg-accent/5 outline-dashed outline-2 -outline-offset-4 outline-accent' : ''}`}
+        // The scrollbar's room is kept even with no scrollbar, so a long list
+        // doesn't make the panel wider
+        className={`min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-gutter:stable] ${filesOver ? 'bg-accent/5 outline-dashed outline-2 -outline-offset-4 outline-accent' : ''}`}
         onDragOver={(event) => {
           if (!hasFiles(event)) return;
           event.preventDefault();
@@ -298,7 +305,7 @@ interface CardProps {
 function Card(props: CardProps) {
   return (
     <div
-      className={`group relative flex items-center gap-2.5 rounded border p-1.5 pr-1 ${
+      className={`group relative flex items-center gap-2.5 rounded border p-1.5 ${
         props.selected ? 'border-accent/70 bg-raised' : 'border-transparent hover:bg-raised'
       }`}
     >
@@ -314,13 +321,23 @@ function Card(props: CardProps) {
         {props.thumb}
         <span className="flex min-w-0 flex-1 flex-col">
           {props.renaming ? (
-            <RenameField initial={props.name} onDone={(name) => props.onRename?.(name)} />
+            <>
+              <RenameField initial={props.name} onDone={(name) => props.onRename?.(name)} />
+              {/* Keeps the panel as wide as the name made it while it is renamed */}
+              <span
+                aria-hidden="true"
+                className="invisible h-0 overflow-hidden whitespace-nowrap text-[13px] font-medium"
+              >
+                {props.name}
+              </span>
+            </>
           ) : (
             <span className="truncate text-[13px] font-medium text-ink">{props.name}</span>
           )}
           {(props.live || props.details.length > 0) && (
-            // Up to two lines, so the facts aren't cut off while there is room for them
-            <span className="line-clamp-2 text-xs text-muted">
+            // Up to two lines, so the facts aren't cut off while there is room
+            // for them; they don't widen the panel, only the name does
+            <span className="line-clamp-2 w-0 min-w-full text-xs text-muted">
               {/* The accent, like the border of the selected card */}
               {props.live && (
                 <span className={`font-medium ${props.covered ? 'text-crimson-bright' : 'text-accent'}`}>
@@ -341,18 +358,25 @@ function Card(props: CardProps) {
       <Menu
         align="right"
         items={props.menu}
+        // Over the end of the text rather than beside it, so the hidden button
+        // takes no room; on the card's own background, which hides the text
+        // beneath it
         trigger={(trigger) => (
-          <Button
-            {...trigger}
-            tone="quiet"
-            square
-            aria-label={`Options for ${props.name}`}
-            className={`h-7 w-7 focus:opacity-100 group-hover:opacity-100 ${
+          <span
+            className={`absolute top-1/2 right-1 -translate-y-1/2 rounded bg-raised focus-within:opacity-100 group-hover:opacity-100 ${
               trigger['aria-expanded'] ? 'opacity-100' : 'opacity-0'
             }`}
           >
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
+            <Button
+              {...trigger}
+              tone="quiet"
+              square
+              aria-label={`Options for ${props.name}`}
+              className="h-7 w-7"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </span>
         )}
       />
     </div>
@@ -380,14 +404,15 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
         if (event.key === 'Enter') finish(value);
         if (event.key === 'Escape') finish(initial);
       }}
-      className="h-6 w-full rounded-sm border border-accent bg-ground px-1 text-[13px] text-ink outline-hidden"
+      className="h-6 w-0 min-w-full rounded-sm border border-accent bg-ground px-1 text-[13px] text-ink outline-hidden"
     />
   );
 }
 
 function EmptyState({ title, body }: { title: string; body?: string }) {
   return (
-    <div className="px-4 py-10 text-center">
+    // Takes the panel's width rather than widening it
+    <div className="w-0 min-w-full px-4 py-10 text-center">
       <p className="text-[13px] font-medium text-ink">{title}</p>
       {body && <p className="mt-1.5 text-xs leading-relaxed text-muted">{body}</p>}
     </div>

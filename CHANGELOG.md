@@ -75,6 +75,11 @@ All notable changes to this project are documented here. The format is based on
   window.
 - The library panel no longer has a title row above its tabs, which leaves
   more room for maps.
+- The **library panel is narrower**: wide enough for a map's details, such as
+  "Grid 32.5 × 32.5, Rotated", on one line beside the thumbnail, and wider
+  only for a long map or handout name, up to its old width. A card's ⋯ button
+  no longer keeps room for itself: it shows over the end of the card while
+  the mouse is over it.
 - **A plainer look**: neutral dark greys in place of the warm brown ones,
   light blue in place of gold for the current tool, the options that are on
   and the guides drawn on the map (the ruler, handles, rooms and the grid being
