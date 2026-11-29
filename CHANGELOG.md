@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+## 1.7.0 - 2026-11-29
+
 ### Added
 
 - **Slideshow** (P): pictures in place of the map on the player screen, for
