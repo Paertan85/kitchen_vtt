@@ -15,12 +15,36 @@ planned or listed as an idea, or have been decided against, with the reason.
 
 ## Development setup
 
-You'll need Node.js 22 or newer.
+You'll need [Node.js](https://nodejs.org/) 22 or newer.
 
 ```bash
+git clone https://github.com/Paertan85/mini_vtt.git
+cd mini_vtt
 npm install
 npm run dev
 ```
+
+The other commands:
+
+```bash
+npm run dev          # start the app with hot reload
+npm run typecheck    # TypeScript, strict mode
+npm run lint         # ESLint
+npm run format       # Prettier
+npm test             # library tests (runs inside Electron)
+npm run test:app     # end-to-end test of the built app
+npm run check        # all of the checks: types, lint, formatting and both tests
+```
+
+To package an installer:
+
+```bash
+npm run dist:win   # Windows installer + portable .exe, written to release/
+npm run dist:mac   # macOS .dmg (arm64 and x64); run this on a Mac
+npm run dist:linux # Linux AppImage (x64); run this on Linux
+```
+
+Without a Mac or Linux machine, run the **CI** workflow by hand on GitHub (Actions → CI → Run workflow): it tests the app on Windows, macOS and Linux and attaches the installers for all three to the run. Pushing a version tag does the same and also drafts a GitHub release with them; see [Releasing](#releasing).
 
 ## Before opening a pull request
 
@@ -83,6 +107,56 @@ A few guidelines:
 - **Add a test** for library changes in `scripts/test-library.mjs`, and for
   user-visible behaviour in `scripts/test-app.mjs` where practical.
 - **Update the changelog** under "Unreleased" for anything user-facing.
+
+## How the code is laid out
+
+```
+electron/
+  main.ts           Main process: windows, IPC relays, the map-media:// protocol
+  preload.ts        The window.electronAPI bridge (its type is derived from here)
+  library.ts        Maps and handouts: adding, changing, removing, fog and effect files
+  libraryStore.ts   The library folder and index.json (every change through mutateIndex)
+  mediaFiles.ts     Reading media files: type, size, orientation, thumbnails
+  project.ts        Project files: the whole library in one .minivtt file
+  slideshow.ts      The slideshow folder: listing its pictures, and which ones may be served
+  delayedSave.ts    Saving fog and effects a moment after each change
+src/
+  App.tsx                      DM window layout: library panel, toolbar, tool rail, map area, dialogs
+  hooks/useDmController.ts     DM window state and actions: library, loaded map, player window, shortcuts
+  hooks/useLoadedMap.ts        The loaded map's state, replaced whole on load and unload
+  hooks/useFog.ts              Fog mask and painting
+  hooks/useFogShapeDrag.ts     Drawing a lasso or rectangle of fog
+  hooks/useRoomEdits.ts        Fog rooms: adding, moving, resizing, naming, deleting
+  hooks/useRoomStatus.ts       Whether each room is hidden or open, read from the fog
+  hooks/useMarkers.ts          Markers: the Markers tool's colour, size and selection, and every edit
+  hooks/useEffectLayer.ts      Painted effects
+  hooks/useLayerHistory.ts     Undo, redo and sync, shared by fog and effects
+  hooks/useAreas.ts            Spell areas: the list, the selection and every edit
+  hooks/useSettings.ts         The DM's settings, saved as they change
+  components/MapStage.tsx      Map, fog canvas, player frame and brush
+  components/AreaHandles.tsx   Spell areas' handles and toolbar
+  components/FogRoomsLayer.tsx Fog rooms: outlines, and in Rooms marking out and changing them (DM only)
+  components/MarkersLayer.tsx  Markers: drawn over the fog, and put down and changed in the Markers tool (DM only)
+  components/Toolbar.tsx       The current tool's options, the player controls and the menu (☰)
+  components/ToolRail.tsx      The tools, down the left edge of the map
+  components/PlayerControls.tsx The player screen, Blackout, Slideshow, True scale, Fill screen and the player view's zoom
+  components/MapLibraryPanel.tsx
+  components/PlayerScreen.tsx  The player window
+  components/Dialogs.tsx       Welcome screen and keyboard shortcuts
+  components/SettingsDialog.tsx Every setting, in one dialog
+  ui/                          Buttons, menus, dialogs, toasts and confirmations
+  lib/                         Pure helpers shared by the windows and the main process:
+                               grid, spell areas, rectangles, fog rooms, markers, settings, shortcuts, fog, geometry,
+                               the slideshow's picture times and URLs,
+                               and PNG encoding in a worker (png.ts)
+  types/                       Types shared by all processes
+scripts/            Tests and the Windows icon patch used by electron-builder
+```
+
+Both windows load the same page; the player screen is opened with `?mode=view`. The DM window owns all state and pushes it to the player screen over IPC. Fog strokes are painted in the DM window only; at the end of each stroke the DM window encodes the mask once, in a worker so the window never waits, and the main process relays that snapshot to the player screen and saves it to disk. Players therefore see a whole stroke appear at once, never the brush moving. Each fog or effects snapshot names its map and is shown only while that map is on screen, and a player window that opens or reloads gets everything it shows from the main process in one request.
+
+Why the app stays on Electron rather than moving to Tauri is in
+[docs/TAURI-DECISION.md](docs/TAURI-DECISION.md).
 
 ## Releasing
 
