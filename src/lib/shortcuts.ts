@@ -253,7 +253,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ],
       ['Zoom in 1% steps', ['Alt + wheel'], 'Any tool'],
       ['Lock or unlock the zoom', [keys('toggleZoomLock')]],
-      ['Ping a spot for the players', ['Hold the button still on the map'], 'View tool'],
+      [
+        'Ping a spot for the players',
+        ['Click with Circle on', 'Drag with Dot on'],
+        'View tool; Esc turns it off',
+      ],
       ['Full screen', ['F11', 'Double-click the player screen']],
     ],
   },

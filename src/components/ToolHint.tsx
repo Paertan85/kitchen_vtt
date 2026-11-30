@@ -7,6 +7,7 @@
 import { memo } from 'react';
 import type { FogShape, Tool } from './MapStage';
 import { keyLabel } from '../lib/platform';
+import type { PingTool } from '../lib/ping';
 
 const FOG_HINTS: Record<FogShape, string> = {
   brush: 'Left button reveals, right button covers. Mouse wheel or [ ] sizes the brush.',
@@ -19,7 +20,7 @@ const FOG_HINTS: Record<FogShape, string> = {
 };
 
 const TOOL_HINTS: Record<Exclude<Tool, 'fog'>, string> = {
-  view: 'Drag the frame to move the player view, and scroll over it to zoom. Ctrl+drag keeps it on the grid. Hold the button still on the map to ping that spot.',
+  view: 'Drag the frame to move the player view, and scroll over it to zoom. Ctrl+drag keeps it on the grid.',
   effect: 'Left button paints, right button erases. Mouse wheel or [ ] sizes the brush.',
   shapes:
     'Add a spell area with the buttons above. Drag its dot to move it; the mouse wheel over it resizes it.',
@@ -31,23 +32,32 @@ const TOOL_HINTS: Record<Exclude<Tool, 'fog'>, string> = {
 
 /** The View tool's hint with Settings → Mouse wheel zooms your view on */
 const VIEW_HINT_WHEEL_ZOOMS_VIEW =
-  'Drag the frame to move the player view, and Ctrl+scroll over it to zoom. Ctrl+drag keeps it on the grid. Hold the button still on the map to ping that spot.';
+  'Drag the frame to move the player view, and Ctrl+scroll over it to zoom. Ctrl+drag keeps it on the grid.';
+
+const PING_HINTS: Record<PingTool, string> = {
+  circle: 'Click on the map to ping that spot with a circle, for the players too. Esc drags the frame again.',
+  dot: 'Hold the left button and move: players see a dot with a short trail. Esc drags the frame again.',
+};
 
 export const ToolHint = memo(function ToolHint({
   tool,
   fogShape,
+  pingTool,
   wheelZoomsView,
 }: {
   tool: Tool;
   fogShape: FogShape;
+  pingTool: PingTool | null;
   wheelZoomsView: boolean;
 }) {
   const text =
     tool === 'fog'
       ? FOG_HINTS[fogShape]
-      : tool === 'view' && wheelZoomsView
-        ? VIEW_HINT_WHEEL_ZOOMS_VIEW
-        : TOOL_HINTS[tool];
+      : tool === 'view' && pingTool
+        ? PING_HINTS[pingTool]
+        : tool === 'view' && wheelZoomsView
+          ? VIEW_HINT_WHEEL_ZOOMS_VIEW
+          : TOOL_HINTS[tool];
   return (
     <p
       role="note"

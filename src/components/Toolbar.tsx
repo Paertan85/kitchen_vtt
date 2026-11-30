@@ -31,6 +31,7 @@ import type { AreaShape, EffectKind } from '../types/map';
 import { MOVEMENT_TITLES } from '../lib/grid';
 import { AREA_LABELS, AREA_SHAPES, DEFAULT_AREA_FT, MAX_AREAS } from '../lib/areas';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
+import { PING_COLORS, PING_COLOR_STYLES, type PingTool } from '../lib/ping';
 import {
   MARKER_COLORS,
   MARKER_RADIUS_STEP,
@@ -64,6 +65,22 @@ interface ToolbarProps {
 }
 
 /** The Fog tool's ways of drawing, as the toolbar offers them. */
+/** The View tool's pings: each takes the left button while on */
+const PING_TOOLS: { ping: PingTool; label: string; title: string }[] = [
+  {
+    ping: 'circle',
+    label: 'Circle',
+    title:
+      'Ping with a circle: click on the map to pulse a ring there, for the players too. Click Circle again, or press Esc, to drag the frame again.',
+  },
+  {
+    ping: 'dot',
+    label: 'Dot',
+    title:
+      'Ping with a dot: hold the left button and move over the map; players see the dot and a short trail behind it. Click Dot again, or press Esc, to drag the frame again.',
+  },
+];
+
 const FOG_SHAPES: { shape: FogShape; label: string; title: string }[] = [
   {
     shape: 'brush',
@@ -402,6 +419,43 @@ export const Toolbar = memo(function Toolbar({
             ))}
           {(tool === 'view' || tool === 'fog') && (
             <>
+              {tool === 'view' && (
+                <ButtonGroup track label="Ping">
+                  {PING_TOOLS.map(({ ping, label, title }) => (
+                    <Button
+                      key={ping}
+                      tone={tools.pingTool === ping ? 'on' : 'plain'}
+                      aria-pressed={tools.pingTool === ping}
+                      disabled={!hasMap}
+                      onClick={() => tools.togglePingTool(ping)}
+                      title={keyLabel(title)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </ButtonGroup>
+              )}
+              {tool === 'view' && tools.pingTool && (
+                <ButtonGroup track label="Ping colour">
+                  {PING_COLORS.map((color) => (
+                    <Button
+                      key={color}
+                      square
+                      tone={tools.pingColor === color ? 'on' : 'plain'}
+                      aria-pressed={tools.pingColor === color}
+                      aria-label={PING_COLOR_STYLES[color].label}
+                      onClick={() => tools.setPingColor(color)}
+                      title={`${PING_COLOR_STYLES[color].label} pings`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-4 w-4 rounded-full border border-black/40"
+                        style={{ backgroundColor: `rgb(${PING_COLOR_STYLES[color].rgb})` }}
+                      />
+                    </Button>
+                  ))}
+                </ButtonGroup>
+              )}
               {tool === 'fog' && (
                 <ButtonGroup track label="Fog drawing">
                   {FOG_SHAPES.map(({ shape, label, title }) => (

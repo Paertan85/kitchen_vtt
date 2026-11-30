@@ -9,6 +9,7 @@
 import type { LibrarySettings } from '../types/map';
 import { DEFAULT_MOVEMENT_RULE, isMovementRule } from './grid';
 import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
+import { DEFAULT_PING_COLOR, isPingColor } from './ping';
 import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
 
 /** Ids the library generates; anything else is refused, so no path can escape its folder. */
@@ -86,6 +87,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   showGridToPlayers: { default: false, parse: boolean },
   lockZoom: { default: false, parse: boolean },
   frameColor: { default: DEFAULT_FRAME_COLOR, parse: (value) => (isFrameColor(value) ? value : undefined) },
+  pingColor: { default: DEFAULT_PING_COLOR, parse: (value) => (isPingColor(value) ? value : undefined) },
   fogNewMaps: { default: false, parse: boolean },
   showAreaSquares: { default: false, parse: boolean },
   // Markers stand out for the DM; effects and spell areas leave the map readable under them

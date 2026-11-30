@@ -12,8 +12,9 @@
 //         markers tool  click puts down a marker only the DM sees, drag
 //                       moves one, right-click removes it (MarkersLayer)
 //         any tool      Shift + left/right paints fog
-//         view tool     holding the left button still on the map pings that
-//                       spot on the player screen (onPing)
+//         ping tools    View tool, Circle or Dot on: a click pulses a ring
+//                       (onPing), a held button moves a dot with a short
+//                       trail (onPingDot), for players too; the frame stays
 //
 // Wheel:  Ctrl          zooms the DM view around the pointer (touchpad pinch
 //                       too); players are unaffected
@@ -74,6 +75,7 @@ import { MeasureLayer } from './MeasureLayer';
 import { MarkersLayer } from './MarkersLayer';
 import {
   circleOutline,
+  clamp,
   mapToOriented,
   orientedSize,
   screenToMapDirection,
@@ -82,6 +84,7 @@ import {
   wheelPixels,
   type Size,
 } from '../lib/geometry';
+import { PING_COLOR_STYLES, PingTrail, type PingColor, type PingTool } from '../lib/ping';
 import { ctrlHeld, keyLabel } from '../lib/platform';
 import { releaseVideo } from '../lib/video';
 import { FRAME_COLOR_STYLES, type FrameColor } from '../lib/frameColors';
@@ -190,16 +193,19 @@ export interface MapStageProps {
   calibrationPoints: Point[] | null;
   onCalibrationPoint: (point: Point) => void;
 
-  /** A long press in the View tool pinged this spot (map pixels); undefined: no pings */
-  onPing?: (point: Point) => void;
+  /** The View tool's ping in use, or null: the frame drags as usual */
+  pingTool: PingTool | null;
+  pingColor: PingColor;
+  /** A circle ping on this spot (map pixels) */
+  onPing: (point: Point) => void;
+  /** Where the ping dot is, or null when the button is let go */
+  onPingDot: (point: Point | null) => void;
 
   /** Filled in by the stage, so keyboard shortcuts can zoom the DM view */
   viewControls: React.RefObject<ViewControls | null>;
 }
 
-/** How long the left button is held still in the View tool before it pings */
-const PING_HOLD_MS = 500;
-/** Pings drawn at once; a new one past this drops the oldest */
+/** Circle pings drawn at once; a new one past this drops the oldest */
 const MAX_PINGS = 4;
 
 export interface ViewControls {
@@ -292,17 +298,20 @@ export function MapStage(props: MapStageProps) {
   // dragged out (null until the mouse has moved far enough to be a drag)
   const circleDragRef = useRef<{ mode: FogMode; center: Point; radiusFt: number | null } | null>(null);
   const altFrameDragRef = useRef<{ start: Point; startPan: MapPan; pointerId: number } | null>(null);
-  // A left press in the View tool that pings once held still for PING_HOLD_MS
-  const pingPressRef = useRef<{ start: Point; at: Point; pointerId: number; timer: number } | null>(null);
-  // The pings drawn here, each removed when its animation ends
-  const [pings, setPings] = useState<{ id: number; at: Point }[]>([]);
+  // The circle pings drawn here, each removed when its animation ends
+  const [pings, setPings] = useState<{ id: number; at: Point; color: PingColor }[]>([]);
   const pingIdRef = useRef(0);
+  // The ping dot: the pointer moving it, and its trail over the stage
+  const pingDotRef = useRef<number | null>(null);
+  const trailCanvasRef = useRef<HTMLCanvasElement>(null);
+  const trailRef = useRef<PingTrail | null>(null);
   const [available, setAvailable] = useState<Size>({ w: 0, h: 0 });
   // DM-only zoom and pan; the player screen never sees it
   const [view, setView] = useState<ViewZoom>(FIT_VIEW);
   useEffect(() => {
     setView(FIT_VIEW);
     setPings([]);
+    trailRef.current?.clear();
   }, [mediaUrl]);
 
   // Latest props for the native listeners, which are registered once
@@ -691,27 +700,24 @@ export function MapStage(props: MapStageProps) {
   const handleViewPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const alt = event.button === 0 && (altHeld || event.altKey);
     rightPressRef.current = null;
-    cancelPing();
     const onControl = event.target instanceof Element && !!event.target.closest('button, input');
-    if (
-      event.button === 0 &&
-      props.onPing &&
-      tool === 'view' &&
-      !alt &&
-      !shiftHeld &&
-      !event.shiftKey &&
-      !onControl &&
-      !calibrationPoints &&
-      !(event.target instanceof Element && event.target.closest('[data-area-control]'))
-    ) {
-      const at = toMapPoint(event.clientX, event.clientY);
-      if (at && mediaSize && at.x >= 0 && at.y >= 0 && at.x <= mediaSize.w && at.y <= mediaSize.h) {
-        pingPressRef.current = {
-          start: { x: event.clientX, y: event.clientY },
-          at,
-          pointerId: event.pointerId,
-          timer: window.setTimeout(firePing, PING_HOLD_MS),
-        };
+    // A ping tool takes the left button, frame and spell areas included
+    if (event.button === 0 && props.pingTool && tool === 'view' && !alt && !shiftHeld && !event.shiftKey) {
+      const at = onControl || calibrationPoints ? null : pingPoint(event);
+      if (at) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (props.pingTool === 'circle') {
+          props.onPing(at);
+          const id = ++pingIdRef.current;
+          setPings((list) => [...list.slice(1 - MAX_PINGS), { id, at, color: props.pingColor }]);
+        } else {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          pingDotRef.current = event.pointerId;
+          trailRef.current?.move(at, props.pingColor);
+          props.onPingDot(at);
+        }
+        return;
       }
     }
     if (event.button === 2 && shownView.zoom > 1 && !canPaint && !event.shiftKey && !onControl) {
@@ -753,9 +759,13 @@ export function MapStage(props: MapStageProps) {
   };
 
   const handleViewPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const ping = pingPressRef.current;
-    if (ping?.pointerId === event.pointerId && slipped(ping.start, { x: event.clientX, y: event.clientY })) {
-      cancelPing();
+    if (pingDotRef.current === event.pointerId) {
+      const at = pingPoint(event, true);
+      if (at) {
+        trailRef.current?.move(at, props.pingColor);
+        props.onPingDot(at);
+      }
+      return;
     }
     const frameDrag = altFrameDragRef.current;
     if (frameDrag?.pointerId === event.pointerId) {
@@ -785,44 +795,56 @@ export function MapStage(props: MapStageProps) {
   };
 
   const endViewDrag = (event: React.PointerEvent<HTMLElement>) => {
-    if (pingPressRef.current?.pointerId === event.pointerId) cancelPing();
+    if (pingDotRef.current === event.pointerId) {
+      pingDotRef.current = null;
+      trailRef.current?.lift();
+      props.onPingDot(null);
+    }
     if (viewDragRef.current?.pointerId === event.pointerId) viewDragRef.current = null;
     if (rightPressRef.current?.pointerId === event.pointerId) rightPressRef.current = null;
     if (altFrameDragRef.current?.pointerId === event.pointerId) altFrameDragRef.current = null;
   };
 
-  // ─── Ping: a long press in the View tool ─────────────────────────────────
+  // ─── Ping tools ────────────────────────────────────────────────────────────
 
-  function cancelPing() {
-    const press = pingPressRef.current;
-    if (press) window.clearTimeout(press.timer);
-    pingPressRef.current = null;
+  /** The map point under the pointer; null off the map, unless `clamped` to its edge (the dot, once moving) */
+  function pingPoint(event: React.PointerEvent, clamped = false): Point | null {
+    const at = toMapPoint(event.clientX, event.clientY);
+    if (!at || !mediaSize) return null;
+    const inside = at.x >= 0 && at.y >= 0 && at.x <= mediaSize.w && at.y <= mediaSize.h;
+    if (inside) return at;
+    return clamped ? { x: clamp(at.x, 0, mediaSize.w), y: clamp(at.y, 0, mediaSize.h) } : null;
   }
 
-  // From the timer, so it reads the latest props
-  function firePing() {
-    const press = pingPressRef.current;
-    if (!press) return;
-    pingPressRef.current = null;
-    const current = latest.current;
-    if (!current.onPing || current.tool !== 'view') return;
-    current.onPing(press.at);
-    // A press on the player frame pings rather than drags it: put back
-    // what the mouse may have moved it by before it was still
-    const drag = frameDragRef.current;
-    if (drag) {
-      frameDragRef.current = null;
-      current.onPanChange(drag.startPan);
-    }
-    const id = ++pingIdRef.current;
-    setPings((list) => [...list.slice(1 - MAX_PINGS), { id, at: press.at }]);
-  }
-
-  useEffect(() => cancelPing, []);
+  // The dot's trail, drawn over the whole stage in its own pixels
+  useEffect(() => {
+    const canvas = trailCanvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+    const trail = new PingTrail(
+      canvas,
+      (point) => {
+        const surface = surfaceRef.current;
+        if (!surface) return point;
+        const at = geometry.current.mapToSurface(point);
+        const from = surface.getBoundingClientRect();
+        const to = container.getBoundingClientRect();
+        return { x: at.x + from.left - to.left, y: at.y + from.top - to.top };
+      },
+      () => ({ radius: 6, width: 4 }),
+    );
+    trailRef.current = trail;
+    return () => {
+      trail.dispose();
+      trailRef.current = null;
+    };
+  }, []);
+  // Follows the map while the DM view zooms or pans; nothing when there is no dot
+  useEffect(() => trailRef.current?.redraw());
 
   // ─── Player frame dragging ────────────────────────────────────────────────
 
-  const frameDraggable = tool === 'view' && !shiftHeld;
+  const frameDraggable = tool === 'view' && !shiftHeld && !props.pingTool;
 
   const handleFramePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!pan || event.button !== 0) return;
@@ -868,7 +890,9 @@ export function MapStage(props: MapStageProps) {
   return (
     <main
       ref={containerRef}
-      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+      className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
+        props.pingTool && tool === 'view' && mediaUrl ? 'cursor-crosshair' : ''
+      }`}
       style={{ padding: STAGE_PADDING }}
       onPointerDownCapture={handleViewPointerDown}
       onPointerMove={handleViewPointerMove}
@@ -1136,7 +1160,7 @@ export function MapStage(props: MapStageProps) {
                 aria-hidden="true"
                 data-ping=""
                 className="map-ping z-30"
-                style={{ left: at.x, top: at.y }}
+                style={{ left: at.x, top: at.y, borderColor: `rgb(${PING_COLOR_STYLES[ping.color].rgb})` }}
                 onAnimationEnd={() => setPings((list) => list.filter((other) => other.id !== ping.id))}
               />
             );
@@ -1173,6 +1197,15 @@ export function MapStage(props: MapStageProps) {
           </p>
         </div>
       )}
+      {/* The ping dot's trail; 0 × 0 while there is none */}
+      <canvas
+        ref={trailCanvasRef}
+        aria-hidden="true"
+        data-ping-trail=""
+        width={0}
+        height={0}
+        className="pointer-events-none absolute inset-0 z-40 h-full w-full"
+      />
       {/* The DM view's zoom, always shown while a map is loaded; zoomed in, a click fits the map again */}
       {mediaUrl && (
         <button

@@ -29,6 +29,7 @@ import { clamp, mapToOriented, wheelPixels, type Size } from '../lib/geometry';
 import { keyLabel } from '../lib/platform';
 import { releaseVideo } from '../lib/video';
 import { slideshowPictureUrl } from '../lib/slideshow';
+import { PING_COLOR_STYLES, PingTrail, type PingMark } from '../lib/ping';
 
 const PLAYER_FOG_COLOR = '#000000';
 const MIN_HANDOUT_ZOOM = 0.1;
@@ -37,7 +38,7 @@ const CONTROLS_IDLE_MS = 2000;
 
 /** Width of the dot on each spell area's point of origin, in screen pixels */
 const ORIGIN_DOT_PX = 12;
-/** Pings drawn at once; a new one past this drops the oldest */
+/** Circle pings drawn at once; a new one past this drops the oldest */
 const MAX_PINGS = 4;
 
 const INITIAL_STATE: MapState = {
@@ -68,9 +69,16 @@ export function PlayerScreen() {
   const [controlsVisible, setControlsVisible] = useState(true);
   // The DM's ruler, when they show it to players (map pixels)
   const [ruler, setRuler] = useState<RulerState | null>(null);
-  // The DM's pings (map pixels), each removed when its animation ends
-  const [pings, setPings] = useState<{ id: number; at: Point }[]>([]);
+  // The DM's circle pings (map pixels), each removed when its animation ends
+  const [pings, setPings] = useState<(PingMark & { id: number })[]>([]);
   const pingIdRef = useRef(0);
+  // The DM's ping dot and its trail, drawn only while it moves or fades
+  const trailCanvasRef = useRef<HTMLCanvasElement>(null);
+  const trailRef = useRef<PingTrail | null>(null);
+  // For the trail, which draws outside renders: map pixels → this window's,
+  // and whether the map is shown to draw on
+  const toScreenRef = useRef<(point: Point) => Point>((point) => point);
+  const mapShownRef = useRef(false);
 
   const mainRef = useRef<HTMLElement>(null);
   const fogCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -231,9 +239,16 @@ export function PlayerScreen() {
         setPan({ x, y });
       }),
       api?.onRuler(setRuler),
-      api?.onPing((at) => {
+      api?.onPing((mark) => {
+        if (!mapShownRef.current) return;
         const id = ++pingIdRef.current;
-        setPings((list) => [...list.slice(1 - MAX_PINGS), { id, at }]);
+        setPings((list) => [...list.slice(1 - MAX_PINGS), { ...mark, id }]);
+      }),
+      api?.onPingDot((dot) => {
+        const trail = trailRef.current;
+        if (!trail) return;
+        if (dot && mapShownRef.current) trail.move(dot, dot.color);
+        else trail.lift();
       }),
     ];
     return () => unsubscribe.forEach((stop) => stop?.());
@@ -291,7 +306,31 @@ export function PlayerScreen() {
   // Pause a video map while it is covered, to save power
   const mapCovered = !!(state.handoutUrl || state.blackout || state.slideshow || state.killScreen);
   // A ping belongs to the map it was made on, and goes when the map is covered
-  useEffect(() => setPings([]), [state.mediaUrl, mapCovered]);
+  useEffect(() => {
+    setPings([]);
+    trailRef.current?.clear();
+  }, [state.mediaUrl, mapCovered]);
+
+  useEffect(() => {
+    const canvas = trailCanvasRef.current;
+    if (!canvas) return;
+    const trail = new PingTrail(
+      canvas,
+      (point) => toScreenRef.current(point),
+      // Sized to the screen, so it reads across the table
+      () => {
+        const side = Math.min(window.innerWidth, window.innerHeight);
+        return { radius: side * 0.012, width: side * 0.007 };
+      },
+    );
+    trailRef.current = trail;
+    return () => {
+      trail.dispose();
+      trailRef.current = null;
+    };
+  }, []);
+  // Follows the map as the view pans and zooms; nothing when there is no dot
+  useEffect(() => trailRef.current?.redraw());
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -307,6 +346,8 @@ export function PlayerScreen() {
     const at = mapToOriented(point, mediaSize, state);
     return { x: (at.x - pan.x) * state.zoom, y: (at.y - pan.y) * state.zoom };
   };
+  toScreenRef.current = toScreen;
+  mapShownRef.current = !!(mediaSize && pan && state.mediaUrl && !mapCovered);
   const oriented = mediaSize && (state.rotation % 180 === 0 ? mediaSize : { w: mediaSize.h, h: mediaSize.w });
   // A map stays hidden until its fog is sized and filled (handleMediaLoad sets
   // mediaSize in the same step). An image is drawn as its bytes arrive, so it
@@ -410,19 +451,29 @@ export function PlayerScreen() {
       {mediaSize && pan && state.mediaUrl && !mapCovered && pings.length > 0 && (
         <div aria-label="Pings" className="pointer-events-none absolute inset-0 overflow-hidden">
           {pings.map((ping) => {
-            const at = toScreen(ping.at);
+            const at = toScreen(ping);
             return (
               <span
                 key={ping.id}
                 data-ping=""
                 className="map-ping map-ping-large"
-                style={{ left: at.x, top: at.y }}
+                style={{ left: at.x, top: at.y, borderColor: `rgb(${PING_COLOR_STYLES[ping.color].rgb})` }}
                 onAnimationEnd={() => setPings((list) => list.filter((other) => other.id !== ping.id))}
               />
             );
           })}
         </div>
       )}
+
+      {/* The ping dot's trail; 0 × 0 while there is none */}
+      <canvas
+        ref={trailCanvasRef}
+        aria-hidden="true"
+        data-ping-trail=""
+        width={0}
+        height={0}
+        className="pointer-events-none absolute inset-0 h-full w-full"
+      />
 
       {state.handoutUrl && (
         <Handout

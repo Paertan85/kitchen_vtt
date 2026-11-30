@@ -16,7 +16,6 @@ import type {
   MapView,
   PlayerScreenOption,
   PlayerSync,
-  Point,
   ProjectImportSummary,
   ProjectResult,
   RulerState,
@@ -24,6 +23,7 @@ import type {
   VideoCodec,
 } from '../src/types/map';
 import type { SettingsPatch } from '../src/lib/settings';
+import type { PingMark } from '../src/lib/ping';
 
 /** Subscribe to a channel; returns an unsubscribe function. */
 function subscribe<Args extends unknown[]>(channel: string, callback: (...args: Args) => void) {
@@ -127,9 +127,12 @@ const api = {
   /** DM window → player window: the Measure tool's ruler, or null to hide it. */
   sendRuler: (ruler: RulerState | null): void => ipcRenderer.send('ruler:update', ruler),
   onRuler: (callback: (ruler: RulerState | null) => void) => subscribe('ruler:update', callback),
-  /** DM window → player window: ping a spot on the map (map pixels). */
-  sendPing: (point: Point): void => ipcRenderer.send('ping:show', point),
-  onPing: (callback: (point: Point) => void) => subscribe('ping:show', callback),
+  /** DM window → player window: a circle ping on the map (map pixels). */
+  sendPing: (mark: PingMark): void => ipcRenderer.send('ping:show', mark),
+  onPing: (callback: (mark: PingMark) => void) => subscribe('ping:show', callback),
+  /** DM window → player window: where the ping dot is, or null when it is let go. */
+  sendPingDot: (dot: PingMark | null): void => ipcRenderer.send('ping:dot', dot),
+  onPingDot: (callback: (dot: PingMark | null) => void) => subscribe('ping:dot', callback),
   /** Player window, on start-up: everything it shows, for the map on screen. */
   requestPlayerSync: (): Promise<PlayerSync> => ipcRenderer.invoke('player:requestSync'),
   /** Player window → DM window: the handout was dismissed (Esc or its button). */

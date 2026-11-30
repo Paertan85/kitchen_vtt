@@ -34,6 +34,7 @@ import { mediaUrlOf } from '../src/lib/media';
 import { isKillPhrase } from '../src/lib/killScreen';
 import { isLoadingHint } from '../src/lib/loadingHints';
 import { DEFAULT_SETTINGS, isDisplayId, parseOpacity, PORTRAIT_ROTATIONS } from '../src/lib/settings';
+import { isPingColor, type PingMark } from '../src/lib/ping';
 import { isListingName, isSlideshowSeconds } from '../src/lib/slideshow';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -463,8 +464,9 @@ const shownSync = (): PlayerSync =>
 ipcMain.on('player:hold', (_event, hold: unknown) => {
   if (hold === true && !held) {
     held = { ...latest };
-    // The ruler belongs to the DM's map
+    // The ruler and the ping dot belong to the DM's map
     sendToPlayer('ruler:update', null);
+    sendToPlayer('ping:dot', null);
   } else if (hold === false && held) {
     held = null;
     // Everything at once, the state first so the rest is checked against its map
@@ -515,12 +517,25 @@ ipcMain.on('ruler:update', (_event, value: unknown) => {
   }
 });
 
-// A ping is only relayed: a spot on the map the players' eyes go to, while
-// the DM window shows its map to them
+/** A valid ping: a point on the map and one of the ping colours. */
+function normalizePing(value: unknown): PingMark | null {
+  if (!value || typeof value !== 'object') return null;
+  const { x, y, color } = value as Record<string, unknown>;
+  return isFiniteNumber(x) && isFiniteNumber(y) && isPingColor(color) ? { x, y, color } : null;
+}
+
+// Pings are only relayed, while the DM window shows its map to the players:
+// a circle, and the dot as it moves (null: let go)
 ipcMain.on('ping:show', (_event, value: unknown) => {
-  if (held || !latest.state?.mediaUrl || !value || typeof value !== 'object') return;
-  const { x, y } = value as Record<string, unknown>;
-  if (isFiniteNumber(x) && isFiniteNumber(y)) sendToPlayer('ping:show', { x, y });
+  const ping = normalizePing(value);
+  if (ping && !held && latest.state?.mediaUrl) sendToPlayer('ping:show', ping);
+});
+ipcMain.on('ping:dot', (_event, value: unknown) => {
+  if (value === null) sendToPlayer('ping:dot', null);
+  else {
+    const dot = normalizePing(value);
+    if (dot && !held && latest.state?.mediaUrl) sendToPlayer('ping:dot', dot);
+  }
 });
 
 ipcMain.on('handout:close', () => sendToDm('handout:close'));

@@ -359,6 +359,14 @@ app.whenReady().then(async () => {
         (await lib.saveSettings({ wheelZoomsView: false })) === true,
     );
     check(
+      'pings start red, and only a ping colour is taken',
+      (await lib.loadSnapshot()).settings.pingColor === 'red' &&
+        (await lib.saveSettings({ pingColor: 'teal' })) === false &&
+        (await lib.saveSettings({ pingColor: 'cyan' })) === true &&
+        (await lib.loadSnapshot()).settings.pingColor === 'cyan' &&
+        (await lib.saveSettings({ pingColor: 'red' })) === true,
+    );
+    check(
       'a window can’t set the slideshow folder',
       (await lib.saveSettings({ slideshowFolder: tmp })) === false &&
         !('slideshowFolder' in (await lib.loadSnapshot()).settings),

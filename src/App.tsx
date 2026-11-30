@@ -69,6 +69,7 @@ export function App() {
               <ToolHint
                 tool={dm.tools.tool}
                 fogShape={dm.tools.fogShape}
+                pingTool={dm.tools.pingTool}
                 wheelZoomsView={dm.settings.wheelZoomsView}
               />
             )}

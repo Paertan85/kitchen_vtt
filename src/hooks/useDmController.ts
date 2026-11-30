@@ -60,6 +60,7 @@ import {
 import { isTypingTarget, keyLabel } from '../lib/platform';
 import { smallerVideoSize } from '../lib/video';
 import type { FrameColor } from '../lib/frameColors';
+import type { PingColor, PingTool } from '../lib/ping';
 import { DEFAULT_FEET_PER_CELL, gridFromCorners } from '../lib/grid';
 import { MAX_AREAS, toDrawnAreas } from '../lib/areas';
 import { confirmAction, notify, pressedControl, type Anchor } from '../ui/notify';
@@ -144,6 +145,12 @@ export interface DmTools {
   /** Asks first */
   revealAll: () => void;
   coverAll: () => void;
+  /** The View tool's ping in use, or null: the frame drags as usual */
+  pingTool: PingTool | null;
+  /** Turns that ping on, or off if it already was */
+  togglePingTool: (ping: PingTool) => void;
+  pingColor: PingColor;
+  setPingColor: (color: PingColor) => void;
   /** The Markers tool: the colour of the next marker, and of the selected one */
   markerColor: MarkerColor;
   setMarkerColor: (color: MarkerColor) => void;
@@ -433,6 +440,8 @@ export function useDmController(): DmController {
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
   // Fog tool: brush, freehand lasso, rectangle, circle, or marking out rooms
   const [fogShape, setFogShape] = useState<FogShape>('brush');
+  // A tool change, V included, leaves it for the plain View tool
+  const [pingTool, setPingTool] = useState<PingTool | null>(null);
   // The Fog tool's circle: the radius a click reveals, in feet (torchlight to darkvision)
   const [fogCircleFt, setFogCircleFt] = useState(DEFAULT_FOG_CIRCLE_FT);
   // Measure tool: whether the toolbar picked the straight line instead of
@@ -466,6 +475,7 @@ export function useDmController(): DmController {
     // New maps and handouts taller than wide are turned this much (the main process applies it)
     portraitRotation,
     frameColor,
+    pingColor,
     // Whether maps start fully fogged when added (the main process applies it)
     fogNewMaps,
     // How strongly each layer shows; effects and spell areas on the player screen too
@@ -1409,10 +1419,17 @@ export function useDmController(): DmController {
   const changeTool = useCallback(
     (next: Tool) => {
       setTool(next);
+      setPingTool(null);
       if (next !== 'view' && next !== 'shapes') setSelectedAreaId(null);
       if (next !== 'markers') markerEdits.select(null);
     },
     [setSelectedAreaId, markerEdits],
+  );
+
+  const handlePing = useCallback((at: Point) => api?.sendPing({ ...at, color: pingColor }), [api, pingColor]);
+  const handlePingDot = useCallback(
+    (at: Point | null) => api?.sendPingDot(at && { ...at, color: pingColor }),
+    [api, pingColor],
   );
 
   // Kept in a ref, so a drag re-renders nothing here
@@ -1492,6 +1509,7 @@ export function useDmController(): DmController {
         markerEdits.select(null);
         return;
       }
+      if (tool === 'view' && pingTool) return setPingTool(null);
       if (tool === 'view') return false;
       changeTool('view');
     },
@@ -1608,6 +1626,8 @@ export function useDmController(): DmController {
     setTool: changeTool,
     setBrushSize,
     setFogShape,
+    togglePingTool: (ping: PingTool) => setPingTool((current) => (current === ping ? null : ping)),
+    setPingColor: (color: PingColor) => updateSettings({ pingColor: color }),
     setEffectKind: handleEffectKindChange,
     undo: () => history.undo(),
     redo: () => history.redo(),
@@ -1635,6 +1655,8 @@ export function useDmController(): DmController {
       tool,
       brushSize,
       fogShape,
+      pingTool,
+      pingColor,
       effectKind,
       canUndo,
       canRedo,
@@ -1654,6 +1676,8 @@ export function useDmController(): DmController {
       tool,
       brushSize,
       fogShape,
+      pingTool,
+      pingColor,
       effectKind,
       canUndo,
       canRedo,
@@ -1900,8 +1924,11 @@ export function useDmController(): DmController {
     markerEdits,
     calibrationPoints: calibration?.points ?? null,
     onCalibrationPoint: handleCalibrationPoint,
-    // Only while players see this map
-    onPing: playerOpen && !held && api ? api.sendPing : undefined,
+    // The main process passes them on only while players see this map
+    pingTool: tool === 'view' ? pingTool : null,
+    pingColor,
+    onPing: handlePing,
+    onPingDot: handlePingDot,
     wheelZoomsView,
     viewControls,
   };

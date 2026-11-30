@@ -19,10 +19,13 @@ All notable changes to this project are documented here. The format is based on
   Handouts, the blackout, the slideshow and the kill screen still reach the
   players while it is held. It uses no more memory: each window still holds
   one map.
-- **Ping:** in the View tool, holding the left mouse button still on the map
-  for half a second pulses a ring on that spot, on the player screen and in
-  the DM window. A press on the player frame that pings leaves the frame
-  where it was.
+- **Ping**, in the View tool's bar: with **Circle** on, a click on the map
+  pulses a ring on that spot; with **Dot** on, a dot follows the mouse while
+  the left button is held and leaves a short trail behind it. Both show on
+  the player screen and in the DM window, in red, yellow, cyan, green,
+  magenta or white (red at first). While one is on, the frame isn't dragged;
+  Esc, V, or the button again turns it off. The dot's trail is drawn only
+  while it moves or fades, so nothing runs while no one is pointing.
 - **Paste a picture** (Ctrl+V): a picture on the clipboard, such as a
   screenshot, is added to the library tab that is open, as a handout or a
   map. A pasted handout is selected, ready to show; a pasted map is loaded

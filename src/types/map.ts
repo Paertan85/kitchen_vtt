@@ -1,6 +1,7 @@
 // Types shared by the main process, the preload bridge and both windows.
 
 import type { FrameColor } from '../lib/frameColors';
+import type { PingColor } from '../lib/ping';
 
 export type MediaType = 'image' | 'video';
 
@@ -282,6 +283,8 @@ export interface LibrarySettings {
   lockZoom: boolean;
   /** Colour of the player view frame in the DM window */
   frameColor: FrameColor;
+  /** The colour of the View tool's pings */
+  pingColor: PingColor;
   /**
    * Whether maps start fully fogged when they are added. Otherwise they start
    * revealed: the main process saves them a fog mask that hides nothing.

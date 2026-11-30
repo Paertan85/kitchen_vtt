@@ -474,44 +474,87 @@ app.whenReady().then(async () => {
       await sleep(600);
     }
 
-    // Holding the mouse still on the map in the View tool pings that spot for the players
+    // The View tool's pings: Circle pulses a ring where clicked, Dot follows
+    // a held button with a trail, both for the players too, in the chosen colour
     {
       const pings = (win) => js(`document.querySelectorAll('[data-ping]').length`, win);
+      const pingColor = (win) => js(`document.querySelector('[data-ping]')?.style.borderColor ?? null`, win);
+      const trailActive = (win) => js(`!!document.querySelector('[data-ping-trail][data-active]')`, win);
+      const pingButton = (label) =>
+        `[...document.querySelectorAll('[aria-label="Ping"] button')].find((b) => b.textContent.trim() === '${label}')`;
+      const pressed = (label) => js(`${pingButton(label)}.getAttribute('aria-pressed') === 'true'`);
       const frameBox = () =>
         js(`(() => { const r = document.querySelector('[aria-label="Player view"]').getBoundingClientRect();
           return Math.round(r.x) + ',' + Math.round(r.y); })()`);
+      await press('v');
+      await sleep(200);
+      await js(`${pingButton('Circle')}.click()`);
+      await sleep(200);
+      check('Circle turns the circle ping on', await pressed('Circle'));
+      await click('[aria-label="Ping colour"] [aria-label="Cyan"]');
+      check(
+        'the ping colour is a setting',
+        (await waitFor(() => readIndex().settings.pingColor === 'cyan')) === true,
+      );
       const at = await centerOf('[aria-label="Player view"]');
       const boxBefore = await frameBox();
       mouse('mouseDown', at.x, at.y);
-      // A hand is never quite still: a move within a click's slop still pings
-      mouse('mouseMove', at.x + 2, at.y + 1);
-      await sleep(800);
-      mouse('mouseUp', at.x + 2, at.y + 1);
+      mouse('mouseMove', at.x + 20, at.y + 10);
+      mouse('mouseUp', at.x + 20, at.y + 10);
       check(
-        'a long press in the View tool pings the spot, in the DM window and on the player screen',
+        'a click pings the spot, in the DM window and on the player screen',
         (await waitFor(async () => (await pings()) > 0 && (await pings(player)) > 0, 2000)) === true,
         `${await pings()} / ${await pings(player)}`,
       );
       check(
-        'and a press on the frame that pings leaves the frame where it was',
-        (await frameBox()) === boxBefore,
+        'in the chosen colour',
+        (await pingColor()) === 'rgb(40, 220, 240)' && (await pingColor(player)) === 'rgb(40, 220, 240)',
+        `${await pingColor()} / ${await pingColor(player)}`,
       );
+      check('and with a ping tool on, the frame isn’t dragged', (await frameBox()) === boxBefore);
       check(
-        'the ping is gone when its animation ends',
+        'the ring is gone when its animation ends',
         (await waitFor(async () => (await pings()) === 0 && (await pings(player)) === 0, 6000)) === true,
       );
+      await js(`${pingButton('Dot')}.click()`);
+      await sleep(200);
+      check('Dot takes over from Circle', (await pressed('Dot')) && !(await pressed('Circle')));
+      mouse('mouseDown', at.x, at.y);
+      for (let i = 1; i <= 5; i++) {
+        mouse('mouseMove', at.x + 15 * i, at.y + 8 * i);
+        await sleep(30);
+      }
+      check(
+        'a held button moves the dot, with its trail, on the player screen too',
+        (await waitFor(async () => (await trailActive()) && (await trailActive(player)), 2000)) === true,
+      );
+      mouse('mouseUp', at.x + 75, at.y + 40);
+      check(
+        'let go, the trail fades and its canvas is emptied',
+        (await waitFor(async () => !(await trailActive()) && !(await trailActive(player)), 4000)) === true &&
+          (await js(`document.querySelector('[data-ping-trail]').width`, player)) === 0,
+      );
+      check('and the frame stayed where it was', (await frameBox()) === boxBefore);
+      await js(`${pingButton('Circle')}.click()`);
       await press('h');
       await sleep(300);
       mouse('mouseDown', at.x, at.y);
-      await sleep(800);
       mouse('mouseUp', at.x, at.y);
-      await sleep(300);
-      check(
-        'while the player screen is held, nothing pings',
-        (await pings()) === 0 && (await pings(player)) === 0,
-      );
+      await sleep(500);
+      check('while the player screen is held, players see no ping', (await pings(player)) === 0);
       await press('h');
       await waitFor(playerShowsMap);
+      await press('Escape');
+      await sleep(200);
+      check('Esc turns the ping tool off', !(await pressed('Circle')) && !(await pressed('Dot')));
+      check(
+        'and stays in the View tool',
+        (await js(`document.querySelector('[role="note"]')?.textContent ?? ''`)).startsWith('Drag the frame'),
+      );
+      await click('[aria-label="Ping"] button');
+      await click('[aria-label="Ping colour"] [aria-label="Red"]');
+      await press('Escape');
+      await waitFor(() => readIndex().settings.pingColor === 'red');
       await sleep(300);
     }
 
@@ -726,7 +769,8 @@ app.whenReady().then(async () => {
     check('and the next undo takes that stroke back, not the one before', fogHash() === fogAfter);
 
     // Players see a stroke only when it ends, so a room is revealed at once
-    const playerFog = () => js(`[...document.querySelectorAll('canvas')].at(-1).toDataURL()`, player);
+    const playerFog = () =>
+      js(`[...document.querySelectorAll('canvas:not([data-ping-trail])')].at(-1).toDataURL()`, player);
     const playerFogBefore = await playerFog();
     const start = { x: canvas.x - 60, y: canvas.y + 40 };
     mouse('mouseDown', start.x, start.y);
@@ -2977,7 +3021,7 @@ app.whenReady().then(async () => {
     const fogWidth = () => js(`document.querySelector('canvas[aria-label="Fog of war"]')?.width ?? 0`);
     const playerFogAlpha = () =>
       js(
-        `(() => { const c = [...document.querySelectorAll('canvas')].at(-1);
+        `(() => { const c = [...document.querySelectorAll('canvas:not([data-ping-trail])')].at(-1);
           return c?.width ? c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] : -1; })()`,
         player,
       );
