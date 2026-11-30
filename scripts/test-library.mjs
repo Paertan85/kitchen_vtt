@@ -1530,6 +1530,9 @@ app.whenReady().then(async () => {
           press('Z', { ctrlKey: true, shiftKey: true }) === 'redo' &&
           press('y', { metaKey: true }) === 'redo' &&
           press('b') === 'blackout' &&
+          press('B', { shiftKey: true }) === 'slideshow' &&
+          press('p') === 'pingCircle' &&
+          press('d') === 'pingDot' &&
           press('b', { ctrlKey: true }) === 'toggleLibrary' &&
           press('k', { ctrlKey: true }) === 'killScreen' &&
           // Plain K picks the Markers tool; only Ctrl+K shows the kill screen

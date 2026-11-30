@@ -42,6 +42,8 @@ export type Command =
   | 'markersTool'
   | 'blackout'
   | 'slideshow'
+  | 'pingCircle'
+  | 'pingDot'
   | 'hold'
   | 'killScreen';
 
@@ -105,9 +107,12 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'measureTool', key: 'm', label: 'M' },
   // K for marKers: M is the Measure tool
   { command: 'markersTool', key: 'k', label: 'K' },
-  { command: 'blackout', key: 'b', label: 'B' },
-  // P for pictures: S is the Spells tool
-  { command: 'slideshow', key: 'p', label: 'P' },
+  { command: 'blackout', key: 'b', shift: false, label: 'B' },
+  // Blackout's neighbour, which it swaps with: pictures in place of black
+  { command: 'slideshow', key: 'b', shift: true, label: 'Shift+B' },
+  // P for Ping
+  { command: 'pingCircle', key: 'p', label: 'P' },
+  { command: 'pingDot', key: 'd', label: 'D' },
   { command: 'hold', key: 'h', label: 'H' },
   { command: 'killScreen', key: 'k', ctrl: true, label: 'Ctrl+K' },
 ];
@@ -253,11 +258,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ],
       ['Zoom in 1% steps', ['Alt + wheel'], 'Any tool'],
       ['Lock or unlock the zoom', [keys('toggleZoomLock')]],
-      [
-        'Ping a spot for the players',
-        ['Click with Circle on', 'Drag with Dot on'],
-        'View tool; Esc turns it off',
-      ],
+      ['Ping with a circle', [keys('pingCircle')], 'Then click on the map; again, or Esc, to stop'],
+      ['Ping with a dot', [keys('pingDot')], 'Then hold the button and move over the map'],
       ['Full screen', ['F11', 'Double-click the player screen']],
     ],
   },

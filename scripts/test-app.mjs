@@ -488,9 +488,9 @@ app.whenReady().then(async () => {
           return Math.round(r.x) + ',' + Math.round(r.y); })()`);
       await press('v');
       await sleep(200);
-      await js(`${pingButton('Circle')}.click()`);
+      await press('p');
       await sleep(200);
-      check('Circle turns the circle ping on', await pressed('Circle'));
+      check('P turns the circle ping on', await pressed('Circle'));
       await click('[aria-label="Ping colour"] [aria-label="Cyan"]');
       check(
         'the ping colour is a setting',
@@ -519,6 +519,15 @@ app.whenReady().then(async () => {
       await js(`${pingButton('Dot')}.click()`);
       await sleep(200);
       check('Dot takes over from Circle', (await pressed('Dot')) && !(await pressed('Circle')));
+      await press('d');
+      await sleep(200);
+      check('D turns it off again', !(await pressed('Dot')));
+      await press('f');
+      await press('d');
+      check(
+        'and from another tool, D goes to the View tool with the dot on',
+        (await waitFor(() => pressed('Dot'), 2000)) === true,
+      );
       mouse('mouseDown', at.x, at.y);
       for (let i = 1; i <= 5; i++) {
         mouse('mouseMove', at.x + 15 * i, at.y + 8 * i);
@@ -2493,9 +2502,9 @@ app.whenReady().then(async () => {
     // The slideshow: pictures from the slideshow folder in place of the map,
     // while the DM gets the next map ready
     const dmText = (text) => js(`document.body.textContent.includes(${JSON.stringify(text)})`);
-    await press('p');
+    await press('B', { shiftKey: true });
     check(
-      'with no pictures in the slideshow folder, P says so',
+      'with no pictures in the slideshow folder, Shift+B says so',
       (await waitFor(() => dmText('There are no pictures in the slideshow folder “slideshow”'))) === true &&
         (await js(`!document.querySelector('[aria-label="Slideshow"]')`, player)) === true,
     );
@@ -2513,7 +2522,7 @@ app.whenReady().then(async () => {
         player,
       );
     await press('b');
-    await press('p');
+    await press('B', { shiftKey: true });
     const firstSlide = await waitFor(async () => {
       const shown = await slides();
       return shown.length === 1 && shown[0].loaded && shown[0].shown && shown;

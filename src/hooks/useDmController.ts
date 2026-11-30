@@ -1497,6 +1497,14 @@ export function useDmController(): DmController {
     setFogShape((current) => (current === shape ? 'brush' : shape));
   };
 
+  /** A ping tool on, in the View tool, or off if it already was (P, D, the toolbar's Circle and Dot). */
+  const togglePing = (ping: PingTool) => {
+    if (!hasMap) return false;
+    // Leaving another tool clears the ping, so this then turns it on
+    if (tool !== 'view') changeTool('view');
+    setPingTool((current) => (current === ping ? null : ping));
+  };
+
   // What each shortcut does (the keys are in lib/shortcuts.ts). A handler
   // that returns false didn't apply, so the key keeps its usual effect.
   const commands: Record<Command, (event: KeyboardEvent) => boolean | void> = {
@@ -1556,7 +1564,10 @@ export function useDmController(): DmController {
     hold: (event) => {
       if (!event.repeat) void handleToggleHold();
     },
-    // A held P toggles once
+    // Held, they toggle once
+    pingCircle: (event) => (event.repeat ? undefined : togglePing('circle')),
+    pingDot: (event) => (event.repeat ? undefined : togglePing('dot')),
+    // A held Shift+B toggles once
     slideshow: (event) => {
       if (!event.repeat) void handleToggleSlideshow();
     },
@@ -1626,7 +1637,7 @@ export function useDmController(): DmController {
     setTool: changeTool,
     setBrushSize,
     setFogShape,
-    togglePingTool: (ping: PingTool) => setPingTool((current) => (current === ping ? null : ping)),
+    togglePingTool: togglePing,
     setPingColor: (color: PingColor) => updateSettings({ pingColor: color }),
     setEffectKind: handleEffectKindChange,
     undo: () => history.undo(),

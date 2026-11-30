@@ -75,7 +75,7 @@ function playerStatus(playerScreen: DmPlayerScreen): PlayerStatus | null {
     const pictures = slideshow.count === 1 ? 'one picture' : `${slideshow.count} pictures`;
     return {
       text: `Players see the slideshow: ${pictures} from “${slideshow.folderName}”`,
-      detail: `Players see the slideshow: ${pictures} from “${slideshow.folderName}”. Get the next map ready; they see it when you show the map (Slideshow, or P).`,
+      detail: `Players see the slideshow: ${pictures} from “${slideshow.folderName}”. Get the next map ready; they see it when you show the map (Slideshow, or Shift+B).`,
       action: { label: 'Show the map', onClick: playerScreen.toggleSlideshow, inBar: false },
     };
   }
@@ -231,7 +231,7 @@ export const PlayerControls = memo(function PlayerControls({
         className={MAIN_COMPACT_PADDING}
         aria-pressed={!!playerScreen.slideshow}
         onClick={playerScreen.toggleSlideshow}
-        title="Slideshow (P): show the pictures in the slideshow folder in place of the map, while you get the next one ready. Choose the folder in Settings."
+        title="Slideshow (Shift+B): show the pictures in the slideshow folder in place of the map, while you get the next one ready. Choose the folder in Settings."
       >
         <Images aria-hidden="true" className="h-4 w-4" />
         <MainLabel>Slideshow</MainLabel>

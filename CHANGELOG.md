@@ -23,8 +23,9 @@ All notable changes to this project are documented here. The format is based on
   pulses a ring on that spot; with **Dot** on, a dot follows the mouse while
   the left button is held and leaves a short trail behind it. Both show on
   the player screen and in the DM window, in red, yellow, cyan, green,
-  magenta or white (red at first). While one is on, the frame isn't dragged;
-  Esc, V, or the button again turns it off. The dot's trail is drawn only
+  magenta or white (red at first). P turns on Circle and D turns on Dot, from
+  any tool. While one is on, the frame isn't dragged; Esc, V, or the same key
+  or button again turns it off. The dot's trail is drawn only
   while it moves or fades, so nothing runs while no one is pointing.
 - **Paste a picture** (Ctrl+V): a picture on the clipboard, such as a
   screenshot, is added to the library tab that is open, as a handout or a
@@ -36,6 +37,9 @@ All notable changes to this project are documented here. The format is based on
   spell areas.
 
 ### Changed
+
+- **The slideshow is now Shift+B**, beside Blackout (B), which it swaps
+  with. P is the Circle ping.
 
 - **Esc goes back to the View tool** from any other tool, once it has
   nothing else to do (deselecting, clearing the ruler, stopping grid

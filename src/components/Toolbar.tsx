@@ -71,13 +71,13 @@ const PING_TOOLS: { ping: PingTool; label: string; title: string }[] = [
     ping: 'circle',
     label: 'Circle',
     title:
-      'Ping with a circle: click on the map to pulse a ring there, for the players too. Click Circle again, or press Esc, to drag the frame again.',
+      'Ping with a circle (P): click on the map to pulse a ring there, for the players too. P again, or Esc, drags the frame again.',
   },
   {
     ping: 'dot',
     label: 'Dot',
     title:
-      'Ping with a dot: hold the left button and move over the map; players see the dot and a short trail behind it. Click Dot again, or press Esc, to drag the frame again.',
+      'Ping with a dot (D): hold the left button and move over the map; players see the dot and a short trail behind it. D again, or Esc, drags the frame again.',
   },
 ];
 
