@@ -1156,12 +1156,14 @@ app.whenReady().then(async () => {
     );
     await press('0', { ctrlKey: true });
     await sleep(300);
+    // Fitted in the View tool, whose toolbar can take another height than the Fog tool's
+    const viewFitWidth = (await fogRect()).w;
     const swappedFrame = await centerOf('[aria-label="Player view"]');
     await wheelAt(swappedFrame, { deltaY: -100, ctrlKey: true });
     await sleep(300);
     check(
       'and Ctrl + wheel over the frame zooms the player view, not the DM view',
-      (await zoomText()) !== playerZoomBefore && (await fogRect()).w === fitRect.w,
+      (await zoomText()) !== playerZoomBefore && (await fogRect()).w === viewFitWidth,
       `${(await fogRect()).w} px, ${await zoomText()}`,
     );
     await wheelAt(swappedFrame, { deltaY: 100, ctrlKey: true });
