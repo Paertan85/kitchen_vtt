@@ -14,14 +14,22 @@ import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
 /** Ids the library generates; anything else is refused, so no path can escape its folder. */
 export const LIBRARY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** The settings the DM sets: everything but the loaded map, the map order and the slideshow folder. */
-export type Preferences = Omit<LibrarySettings, 'currentMapId' | 'mapOrder' | 'slideshowFolder'>;
+/** Settings only the main process sets: the slideshow folder and the player window's screen. */
+type MainOnly = 'slideshowFolder' | 'playerDisplayId';
+
+/** The settings the DM sets: everything but the loaded map, the map order and the main process's own. */
+export type Preferences = Omit<LibrarySettings, 'currentMapId' | 'mapOrder' | MainOnly>;
 
 /**
  * Settings that a change from the DM window may set. The slideshow folder is
- * a path, so only the main process sets it, from the folder the DM chose.
+ * a path, so only the main process sets it, from the folder the DM chose; the
+ * player window's screen it sets when the DM picks one.
  */
-export type SettingsPatch = Partial<Omit<LibrarySettings, 'mapOrder' | 'slideshowFolder'>>;
+export type SettingsPatch = Partial<Omit<LibrarySettings, 'mapOrder' | MainOnly>>;
+
+/** An Electron display id: a whole number. */
+export const isDisplayId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value);
 
 /** The longest folder path kept for the slideshow. */
 const MAX_FOLDER_PATH = 4096;
@@ -62,6 +70,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   gridSize: { default: 1, parse: positive },
   showEffectTools: { default: true, parse: boolean },
   showToolHints: { default: true, parse: boolean },
+  wheelZoomsView: { default: false, parse: boolean },
   showLibrary: { default: true, parse: boolean },
   showWelcome: { default: true, parse: boolean },
   // Turned left: how most tables with the screen lying flat play
@@ -118,6 +127,7 @@ export function normalizeSettings(stored: unknown): LibrarySettings {
   if (typeof folder === 'string' && folder.length > 0 && folder.length <= MAX_FOLDER_PATH) {
     settings.slideshowFolder = folder;
   }
+  if (isDisplayId(raw.playerDisplayId)) settings.playerDisplayId = raw.playerDisplayId;
   return settings;
 }
 

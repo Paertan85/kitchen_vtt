@@ -447,7 +447,7 @@ export const Toolbar = memo(function Toolbar({
         {/* What the players see: at the right, whatever the tool, in the room
           the options leave. A size container, so PlayerControls can tell how
           much room it has; never narrower than its icons-only form */}
-        <div className="@container flex h-8 min-w-[17.5rem] flex-[1_0_17.5rem] items-center justify-end">
+        <div className="@container flex h-8 min-w-[20rem] flex-[1_0_20rem] items-center justify-end">
           <PlayerControls
             playerView={playerView}
             playerScreen={playerScreen}

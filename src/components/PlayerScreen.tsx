@@ -15,6 +15,7 @@ import type {
   LoadingHint,
   MapState,
   PlayerGrid,
+  Point,
   RulerState,
   Slideshow,
 } from '../types/map';
@@ -36,6 +37,8 @@ const CONTROLS_IDLE_MS = 2000;
 
 /** Width of the dot on each spell area's point of origin, in screen pixels */
 const ORIGIN_DOT_PX = 12;
+/** Pings drawn at once; a new one past this drops the oldest */
+const MAX_PINGS = 4;
 
 const INITIAL_STATE: MapState = {
   mediaUrl: null,
@@ -65,6 +68,9 @@ export function PlayerScreen() {
   const [controlsVisible, setControlsVisible] = useState(true);
   // The DM's ruler, when they show it to players (map pixels)
   const [ruler, setRuler] = useState<RulerState | null>(null);
+  // The DM's pings (map pixels), each removed when its animation ends
+  const [pings, setPings] = useState<{ id: number; at: Point }[]>([]);
+  const pingIdRef = useRef(0);
 
   const mainRef = useRef<HTMLElement>(null);
   const fogCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -225,6 +231,10 @@ export function PlayerScreen() {
         setPan({ x, y });
       }),
       api?.onRuler(setRuler),
+      api?.onPing((at) => {
+        const id = ++pingIdRef.current;
+        setPings((list) => [...list.slice(1 - MAX_PINGS), { id, at }]);
+      }),
     ];
     return () => unsubscribe.forEach((stop) => stop?.());
     // Registered once; the handlers only touch refs and state setters
@@ -280,6 +290,8 @@ export function PlayerScreen() {
 
   // Pause a video map while it is covered, to save power
   const mapCovered = !!(state.handoutUrl || state.blackout || state.slideshow || state.killScreen);
+  // A ping belongs to the map it was made on, and goes when the map is covered
+  useEffect(() => setPings([]), [state.mediaUrl, mapCovered]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -392,6 +404,23 @@ export function PlayerScreen() {
       {ruler && mediaSize && pan && state.mediaUrl && !state.handoutUrl && (
         <div aria-label="Ruler" className="pointer-events-none absolute inset-0">
           <RulerGraphic points={ruler.points.map(toScreen)} feet={ruler.feet} large />
+        </div>
+      )}
+
+      {mediaSize && pan && state.mediaUrl && !mapCovered && pings.length > 0 && (
+        <div aria-label="Pings" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {pings.map((ping) => {
+            const at = toScreen(ping.at);
+            return (
+              <span
+                key={ping.id}
+                data-ping=""
+                className="map-ping map-ping-large"
+                style={{ left: at.x, top: at.y }}
+                onAnimationEnd={() => setPings((list) => list.filter((other) => other.id !== ping.id))}
+              />
+            );
+          })}
         </div>
       )}
 

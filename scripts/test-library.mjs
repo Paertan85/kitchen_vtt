@@ -351,6 +351,14 @@ app.whenReady().then(async () => {
         (await lib.saveSettings({ showRuleHints: true })) === true,
     );
     check(
+      'the wheel starts zooming the player view, and only on or off is taken for the swap',
+      (await lib.loadSnapshot()).settings.wheelZoomsView === false &&
+        (await lib.saveSettings({ wheelZoomsView: 1 })) === false &&
+        (await lib.saveSettings({ wheelZoomsView: true })) === true &&
+        (await lib.loadSnapshot()).settings.wheelZoomsView === true &&
+        (await lib.saveSettings({ wheelZoomsView: false })) === true,
+    );
+    check(
       'a window can’t set the slideshow folder',
       (await lib.saveSettings({ slideshowFolder: tmp })) === false &&
         !('slideshowFolder' in (await lib.loadSnapshot()).settings),
@@ -1460,6 +1468,40 @@ app.whenReady().then(async () => {
         'and shrunk to fit a small one',
         small.x === 0 && small.y === 0 && small.width === 800 && small.height === 600,
         JSON.stringify(small),
+      );
+
+      // The menu beside Player screen
+      const { screenOptions, placementOn } = placementLib;
+      const named = { ...tv, label: ' Living room TV ', scaleFactor: 1.5 };
+      const listed = screenOptions([named, laptop, monitor], 1, null, null);
+      check(
+        'the screens are numbered left to right',
+        listed.map((option) => `${option.name}=${option.id}`).join(',') ===
+          'Screen 1=3,Screen 2=1,Screen 3=2',
+        JSON.stringify(listed),
+      );
+      check(
+        'with their names and sizes in pixels',
+        listed[2].label === 'Living room TV' && listed[2].width === 5760 && listed[2].height === 3240,
+        JSON.stringify(listed[2]),
+      );
+      check(
+        'the DM window’s screen is marked, and the one the player window would open on ticked',
+        listed[1].dm &&
+          !listed[2].dm &&
+          listed
+            .filter((option) => option.current)
+            .map((o) => o.id)
+            .join() === '2',
+      );
+      check(
+        'an open player window is ticked where it is',
+        screenOptions([tv, laptop, monitor], 1, 3, 2).find((option) => option.current)?.id === 3,
+      );
+      check('on a single screen it is the DM window’s', screenOptions([laptop], 1, null, null)[0].current);
+      check(
+        'the player window is full screen on another screen, in a window on the DM window’s',
+        placementOn(tv, 1).fullscreen && !placementOn(laptop, 1).fullscreen,
       );
     }
 

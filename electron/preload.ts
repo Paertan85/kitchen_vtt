@@ -14,7 +14,9 @@ import type {
   MapGrid,
   MapState,
   MapView,
+  PlayerScreenOption,
   PlayerSync,
+  Point,
   ProjectImportSummary,
   ProjectResult,
   RulerState,
@@ -40,6 +42,9 @@ const api = {
   importMapsFromDialog: (): Promise<ImportResult | null> =>
     ipcRenderer.invoke('library:importMapsFromDialog'),
   importMaps: (paths: string[]): Promise<ImportResult> => ipcRenderer.invoke('library:importMaps', paths),
+  /** Adds a picture pasted from the clipboard, which has no file, as a map or a handout. */
+  importPasted: (kind: 'map' | 'handout', bytes: Uint8Array): Promise<ImportResult> =>
+    ipcRenderer.invoke('library:importPasted', kind, bytes),
   /** Absolute paths of files dropped on the page (needed for importMaps). */
   getDroppedFilePaths: (files: File[]): string[] => files.map((file) => webUtils.getPathForFile(file)),
   loadMapMedia: (id: string): Promise<string | null> => ipcRenderer.invoke('library:loadMapMedia', id),
@@ -104,15 +109,27 @@ const api = {
   /** Closes the player window, if it is open. */
   closePlayerWindow: (): Promise<boolean> => ipcRenderer.invoke('player:close'),
   onPlayerWindowClosed: (callback: () => void) => subscribe('player:closed', callback),
+  /** The screens the player window can go on. */
+  listPlayerScreens: (): Promise<PlayerScreenOption[]> => ipcRenderer.invoke('player:listScreens'),
+  /** Opens the player window on a screen, or moves it there; it opens there from now on. */
+  openPlayerOn: (id: number): Promise<boolean> => ipcRenderer.invoke('player:openOn', id),
   /** Fill screen: gives a player window that isn't full screen its screen's shape; returns its size. */
   matchPlayerWindowToScreen: (): Promise<{ width: number; height: number } | null> =>
     ipcRenderer.invoke('player:matchScreen'),
+  /**
+   * Hold: the player screen keeps showing the map as it is now, while the DM
+   * window moves on; false shows players what the DM window has.
+   */
+  holdPlayer: (hold: boolean): void => ipcRenderer.send('player:hold', hold),
   /** DM window → player window: the full render state. */
   sendMapState: (state: MapState): void => ipcRenderer.send('player:state', state),
   onMapState: (callback: (state: MapState) => void) => subscribe('player:state', callback),
   /** DM window → player window: the Measure tool's ruler, or null to hide it. */
   sendRuler: (ruler: RulerState | null): void => ipcRenderer.send('ruler:update', ruler),
   onRuler: (callback: (ruler: RulerState | null) => void) => subscribe('ruler:update', callback),
+  /** DM window → player window: ping a spot on the map (map pixels). */
+  sendPing: (point: Point): void => ipcRenderer.send('ping:show', point),
+  onPing: (callback: (point: Point) => void) => subscribe('ping:show', callback),
   /** Player window, on start-up: everything it shows, for the map on screen. */
   requestPlayerSync: (): Promise<PlayerSync> => ipcRenderer.invoke('player:requestSync'),
   /** Player window → DM window: the handout was dismissed (Esc or its button). */

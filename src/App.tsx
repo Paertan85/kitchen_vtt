@@ -66,7 +66,11 @@ export function App() {
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <MapStage {...dm.stage} />
             {dm.tools.hasMap && dm.settings.showToolHints && !dm.settings.interfaceHidden && !calibration && (
-              <ToolHint tool={dm.tools.tool} fogShape={dm.tools.fogShape} />
+              <ToolHint
+                tool={dm.tools.tool}
+                fogShape={dm.tools.fogShape}
+                wheelZoomsView={dm.settings.wheelZoomsView}
+              />
             )}
           </div>
         </div>

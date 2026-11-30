@@ -1,6 +1,8 @@
 // Where the player window opens. Kept free of Electron, so it is plain data
 // handling that tests can run.
 
+import type { PlayerScreenOption } from '../src/types/map';
+
 export interface Rect {
   x: number;
   y: number;
@@ -12,6 +14,10 @@ export interface DisplayInfo {
   id: number;
   bounds: Rect;
   workArea: Rect;
+  /** The monitor's name, where the system gives one */
+  label?: string;
+  /** Physical pixels per layout pixel */
+  scaleFactor?: number;
 }
 
 /** The player window's size when it opens in a window. */
@@ -48,3 +54,38 @@ export function centredIn(workArea: Rect, size = PLAYER_WINDOW): Rect {
     height,
   };
 }
+
+/**
+ * The screens, as the DM window's menu lists them: numbered left to right
+ * (then top to bottom), as they are laid out in the system's display settings.
+ * `current` is the one the player window is on, or else the one it would open on.
+ */
+export function screenOptions(
+  displays: readonly DisplayInfo[],
+  dmDisplayId: number | null,
+  playerDisplayId: number | null,
+  lastDisplayId: number | null,
+): PlayerScreenOption[] {
+  const current =
+    playerDisplayId ?? pickPlayerDisplay(displays, dmDisplayId, lastDisplayId)?.id ?? dmDisplayId;
+  return [...displays]
+    .sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
+    .map((display, index) => {
+      const scale = display.scaleFactor ?? 1;
+      return {
+        id: display.id,
+        name: `Screen ${index + 1}`,
+        label: display.label?.trim() ?? '',
+        width: Math.round(display.bounds.width * scale),
+        height: Math.round(display.bounds.height * scale),
+        dm: display.id === dmDisplayId,
+        current: display.id === current,
+      };
+    });
+}
+
+/** How the player window is put on a display: full screen, unless the DM window is on it too. */
+export const placementOn = (display: DisplayInfo, dmDisplayId: number | null) => ({
+  bounds: centredIn(display.workArea),
+  fullscreen: display.id !== dmDisplayId,
+});

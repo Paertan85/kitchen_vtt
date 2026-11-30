@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import * as library from './library.js';
 import { delayedMapSave } from './delayedSave.js';
-import { centredIn, pickPlayerDisplay, PLAYER_WINDOW } from './playerPlacement.js';
+import { pickPlayerDisplay, placementOn, PLAYER_WINDOW, screenOptions } from './playerPlacement.js';
 import { MAX_RULER_POINTS, isMovementRule } from '../src/lib/grid';
 import { normalizeDrawnAreas } from '../src/lib/areas';
 import type {
@@ -26,13 +26,14 @@ import type {
   ProjectResult,
   RulerState,
   PlayerGrid,
+  PlayerScreenOption,
   Slideshow,
   SlideshowListing,
 } from '../src/types/map';
 import { mediaUrlOf } from '../src/lib/media';
 import { isKillPhrase } from '../src/lib/killScreen';
 import { isLoadingHint } from '../src/lib/loadingHints';
-import { DEFAULT_SETTINGS, parseOpacity, PORTRAIT_ROTATIONS } from '../src/lib/settings';
+import { DEFAULT_SETTINGS, isDisplayId, parseOpacity, PORTRAIT_ROTATIONS } from '../src/lib/settings';
 import { isListingName, isSlideshowSeconds } from '../src/lib/slideshow';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -80,13 +81,17 @@ const HANDOUT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
 
 let dmWindow: BrowserWindow | null = null;
 let playerWindow: BrowserWindow | null = null;
-// The display the player window was on when it last closed, so it opens there
-// again in this session (see openPlayerWindow)
+// The display the player window opens on (see openPlayerWindow): the one it was
+// on when it last closed in this session, else the one the DM last chose in its
+// menu, which is kept in the library (read once the app is ready)
 let lastPlayerDisplayId: number | null = null;
 
 // Everything the player screen shows, so a player window that opens or
 // reloads later starts in sync (see "Player window and relayed messages")
 const latest: PlayerSync = { state: null, pan: null, fog: null, effects: null };
+// While the DM holds the player screen (Hold, H): what it showed then, which
+// it keeps showing while `latest` follows the DM window; null when not held
+let held: PlayerSync | null = null;
 
 const webPreferences = (): Electron.WebPreferences => ({
   preload: path.join(__dirname, 'preload.cjs'),
@@ -173,26 +178,32 @@ function createDmWindow() {
   loadPage(dmWindow);
 }
 
-function openPlayerWindow() {
+/** The display the DM window is on, or null when it is closed. */
+const dmDisplayId = () => (isOpen(dmWindow) ? screen.getDisplayMatching(dmWindow.getBounds()).id : null);
+
+/**
+ * Open the player window, or bring it to the front. With a second display (a
+ * TV beside the laptop) it opens full screen there, on the one it was last on;
+ * on a single screen it opens in a window. `display` is one the DM chose.
+ */
+function openPlayerWindow(display?: Electron.Display) {
   if (isOpen(playerWindow)) {
     if (playerWindow.isMinimized()) playerWindow.restore();
+    if (display) movePlayerWindow(playerWindow, display);
     playerWindow.focus();
     return;
   }
 
-  // With a second display (a TV beside the laptop), the player screen opens
-  // full screen there; on a single screen it opens in a window, as before
-  const target = pickPlayerDisplay(
-    screen.getAllDisplays(),
-    isOpen(dmWindow) ? screen.getDisplayMatching(dmWindow.getBounds()).id : null,
-    lastPlayerDisplayId,
-  );
+  const target = display ?? pickPlayerDisplay(screen.getAllDisplays(), dmDisplayId(), lastPlayerDisplayId);
+  const placement = target
+    ? placementOn(target, dmDisplayId())
+    : { bounds: PLAYER_WINDOW, fullscreen: false };
   const created = new BrowserWindow({
     title: 'Mini VTT — Player Screen',
-    ...(target ? centredIn(target.workArea) : PLAYER_WINDOW),
+    ...placement.bounds,
     // Only ever set to true: on macOS an explicit false makes the window
     // unable to go full screen at all (F11, double-click, the corner button)
-    ...(target ? { fullscreen: true } : {}),
+    ...(placement.fullscreen ? { fullscreen: true } : {}),
     minWidth: 480,
     minHeight: 360,
     icon: windowIcon,
@@ -215,6 +226,31 @@ function openPlayerWindow() {
   created.on('enter-full-screen', pushFullScreen);
   created.on('leave-full-screen', pushFullScreen);
   loadPage(created, 'view');
+}
+
+/**
+ * Put the open player window on another display: full screen there, or in a
+ * window on the DM window's display. A full-screen window leaves full screen
+ * first (on macOS that is animated, so the move waits for it to end).
+ */
+function movePlayerWindow(target: BrowserWindow, display: Electron.Display) {
+  const { bounds, fullscreen } = placementOn(display, dmDisplayId());
+  let placed = false;
+  const place = () => {
+    if (placed || target.isDestroyed()) return;
+    placed = true;
+    target.setBounds(bounds);
+    if (fullscreen) target.setFullScreen(true);
+  };
+  if (target.isFullScreen()) {
+    target.once('leave-full-screen', place);
+    target.setFullScreen(false);
+    // In case the system never says it has left
+    setTimeout(place, 1500);
+  } else {
+    if (target.isMaximized()) target.unmaximize();
+    place();
+  }
 }
 
 // ─── Fog and effect persistence ───────────────────────────────────────────────
@@ -334,6 +370,29 @@ ipcMain.handle('player:open', async () => {
   return true;
 });
 
+// The screens the player window can go on, for the menu beside Player screen
+ipcMain.handle('player:listScreens', async (): Promise<PlayerScreenOption[]> =>
+  screenOptions(
+    screen.getAllDisplays(),
+    dmDisplayId(),
+    isOpen(playerWindow) ? screen.getDisplayMatching(playerWindow.getBounds()).id : null,
+    lastPlayerDisplayId,
+  ),
+);
+
+// The DM chose a screen: the player window opens there, or moves there if it
+// is open, and opens there from now on
+ipcMain.handle('player:openOn', async (_event, id: unknown) => {
+  const display = isDisplayId(id) ? screen.getAllDisplays().find((entry) => entry.id === id) : undefined;
+  if (!display) return false;
+  lastPlayerDisplayId = display.id;
+  openPlayerWindow(display);
+  await library.choosePlayerDisplay(display.id).catch((err) => {
+    console.error('Couldn’t keep the player screen chosen:', err);
+  });
+  return true;
+});
+
 // The DM window hears it has closed through 'player:closed', as when it is closed by hand
 ipcMain.handle('player:close', async () => {
   if (isOpen(playerWindow)) playerWindow.close();
@@ -366,8 +425,56 @@ ipcMain.handle('player:matchScreen', async () => {
   return { width, height };
 });
 
-/** Whether `mapId` is the map on the player screen. */
+/** Whether `mapId` is the map loaded in the DM window, which is on the player screen unless it is held. */
 const isShown = (mapId: string) => latest.state?.mediaUrl === mediaUrlOf(mapId);
+
+// ─── Hold ─────────────────────────────────────────────────────────────────────
+//
+// Held, the player screen keeps the map, framing, fog, effects and spell areas
+// it had, while the DM loads and prepares another map (or the same one). What
+// covers the map still gets through: a handout, the blackout, the slideshow and
+// the kill screen. Everything else is kept in `latest` as usual (and fog and
+// effects saved), and sent all at once when the hold is let go.
+
+/** What the held map shows, kept from when it was held. */
+const HELD_FIELDS = [
+  'mediaUrl',
+  'mediaType',
+  'zoom',
+  'rotation',
+  'mirrorHorizontal',
+  'mirrorVertical',
+  'areas',
+  'grid',
+  'areaGrid',
+] as const satisfies readonly (keyof MapState)[];
+
+/** The state the player screen gets: the DM window's, with the held map in it while held. */
+function shownState(state: MapState): MapState {
+  const kept = held?.state;
+  if (!kept) return state;
+  return { ...state, ...Object.fromEntries(HELD_FIELDS.map((field) => [field, kept[field]])) };
+}
+
+/** What a player window that opens or reloads starts with. */
+const shownSync = (): PlayerSync =>
+  held ? { ...held, state: latest.state && shownState(latest.state) } : { ...latest };
+
+ipcMain.on('player:hold', (_event, hold: unknown) => {
+  if (hold === true && !held) {
+    held = { ...latest };
+    // The ruler belongs to the DM's map
+    sendToPlayer('ruler:update', null);
+  } else if (hold === false && held) {
+    held = null;
+    // Everything at once, the state first so the rest is checked against its map
+    if (latest.state) sendToPlayer('player:state', latest.state);
+    if (latest.pan) sendToPlayer('viewport:pan', latest.pan.x, latest.pan.y);
+    if (latest.fog) sendToPlayer('fog:snapshot', latest.fog);
+    else sendToPlayer('fog:reset');
+    if (latest.effects) sendToPlayer('effects:snapshot', latest.effects);
+  }
+});
 
 ipcMain.on('player:state', (_event, value: unknown) => {
   const state = normalizeMapState(value);
@@ -377,9 +484,9 @@ ipcMain.on('player:state', (_event, value: unknown) => {
   if (state.mediaUrl !== latest.state?.mediaUrl)
     Object.assign(latest, { pan: null, fog: null, effects: null });
   latest.state = state;
-  sendToPlayer('player:state', state);
+  sendToPlayer('player:state', shownState(state));
 });
-ipcMain.handle('player:requestSync', async (): Promise<PlayerSync> => ({ ...latest }));
+ipcMain.handle('player:requestSync', async (): Promise<PlayerSync> => shownSync());
 
 /** A valid ruler: 2 to MAX_RULER_POINTS points on the map and a distance in feet. */
 function normalizeRuler(value: unknown): RulerState | null {
@@ -400,11 +507,20 @@ function normalizeRuler(value: unknown): RulerState | null {
 // The ruler is only relayed, never kept: a player screen opened later shows
 // it from the next change
 ipcMain.on('ruler:update', (_event, value: unknown) => {
+  if (held) return;
   if (value === null) sendToPlayer('ruler:update', null);
   else {
     const ruler = normalizeRuler(value);
     if (ruler) sendToPlayer('ruler:update', ruler);
   }
+});
+
+// A ping is only relayed: a spot on the map the players' eyes go to, while
+// the DM window shows its map to them
+ipcMain.on('ping:show', (_event, value: unknown) => {
+  if (held || !latest.state?.mediaUrl || !value || typeof value !== 'object') return;
+  const { x, y } = value as Record<string, unknown>;
+  if (isFiniteNumber(x) && isFiniteNumber(y)) sendToPlayer('ping:show', { x, y });
 });
 
 ipcMain.on('handout:close', () => sendToDm('handout:close'));
@@ -419,7 +535,7 @@ ipcMain.on('slideshow:pictureShown', (_event, listing: unknown) => {
 
 ipcMain.on('fog:reset', () => {
   latest.fog = null;
-  sendToPlayer('fog:reset');
+  if (!held) sendToPlayer('fog:reset');
 });
 
 ipcMain.on('fog:snapshot', (_event, value: FogSnapshot) => {
@@ -431,7 +547,7 @@ ipcMain.on('fog:snapshot', (_event, value: FogSnapshot) => {
   };
   if (isShown(snapshot.mapId)) {
     latest.fog = snapshot;
-    sendToPlayer('fog:snapshot', snapshot);
+    if (!held) sendToPlayer('fog:snapshot', snapshot);
   }
   if (snapshot.persist) fogSaves.schedule(snapshot.mapId, snapshot.dataUrl);
 });
@@ -446,7 +562,7 @@ ipcMain.on('effects:snapshot', (_event, value: EffectSnapshot) => {
   };
   if (isShown(snapshot.mapId)) {
     latest.effects = snapshot;
-    sendToPlayer('effects:snapshot', snapshot);
+    if (!held) sendToPlayer('effects:snapshot', snapshot);
   }
   if (snapshot.persist) effectSaves.schedule(snapshot.mapId, snapshot.dataUrl);
 });
@@ -461,7 +577,7 @@ ipcMain.on('viewport:pan', (_event, x: unknown, y: unknown) => {
   // Kept like the rest: a player window that reloads reports the same size
   // as before, so nothing in the DM window would send the pan again
   latest.pan = { x, y };
-  sendToPlayer('viewport:pan', x, y);
+  if (!held) sendToPlayer('viewport:pan', x, y);
 });
 
 // ─── Full screen (applies to whichever window asks) ───────────────────────────
@@ -512,6 +628,36 @@ async function importFiles(paths: unknown, kind: 'map' | 'handout'): Promise<Imp
   return result;
 }
 
+/** The largest picture taken from the clipboard: a screenshot is a few MB, a large map a few hundred. */
+const MAX_PASTED_BYTES = 512 * 1024 * 1024;
+
+/** A pasted picture's name, from the time: “Pasted 2026-11-29 14.05”. */
+function pastedName(now = new Date()) {
+  const two = (value: number) => String(value).padStart(2, '0');
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return `Pasted ${day} ${two(now.getHours())}.${two(now.getMinutes())}`;
+}
+
+/**
+ * Add a picture pasted in the DM window (a screenshot, say), which has no file
+ * of its own: its bytes are written to a file of their own first, and added
+ * from there like any other file, which checks what they are.
+ */
+async function importPasted(kind: unknown, bytes: unknown): Promise<ImportResult> {
+  const nothing: ImportResult = { added: 0, skipped: [], firstMap: null };
+  if (kind !== 'map' && kind !== 'handout') return nothing;
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_PASTED_BYTES) return nothing;
+  const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'mini-vtt-paste-'));
+  try {
+    // The extension is left to the header, which the library reads anyway
+    const file = path.join(dir, `${pastedName()}.picture`);
+    await fs.writeFile(file, bytes);
+    return await importFiles([file], kind);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 async function importFromDialog(kind: 'map' | 'handout'): Promise<ImportResult | null> {
   if (!isOpen(dmWindow)) return null;
   const chosen = await dialog.showOpenDialog(dmWindow, {
@@ -534,6 +680,9 @@ ipcMain.handle('library:load', async (): Promise<LibrarySnapshot> => {
 });
 ipcMain.handle('library:importMapsFromDialog', async () => importFromDialog('map'));
 ipcMain.handle('library:importMaps', async (_e, paths: unknown) => importFiles(paths, 'map'));
+ipcMain.handle('library:importPasted', async (_e, kind: unknown, bytes: unknown) =>
+  importPasted(kind, bytes),
+);
 ipcMain.handle('library:loadMapMedia', async (_e, id: string) => library.loadMapMediaUrl(id));
 ipcMain.handle('library:loadMapThumb', async (_e, id: string) => library.loadMapThumb(id));
 ipcMain.handle('library:loadVideoCodec', async (_e, id: string) => library.loadVideoCodec(id));
@@ -756,5 +905,11 @@ app.whenReady().then(() => {
   });
   // In the background: folders of removed maps that couldn't be deleted yet
   void library.removeLeftovers();
+  void library
+    .chosenPlayerDisplay()
+    .then((id) => {
+      lastPlayerDisplayId ??= id;
+    })
+    .catch(() => undefined);
   createDmWindow();
 });

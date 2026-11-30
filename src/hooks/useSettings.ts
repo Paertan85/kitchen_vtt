@@ -25,10 +25,15 @@ export function useSettings(): Settings {
     [],
   );
   const restore = useCallback(
-    // Everything but the loaded map, the map order and the slideshow folder,
-    // which useDmController and the main process keep
-    ({ currentMapId: _current, mapOrder: _order, slideshowFolder: _folder, ...stored }: LibrarySettings) =>
-      setSettings(stored),
+    // Everything but the loaded map, the map order, the slideshow folder and
+    // the player window's screen, which useDmController and the main process keep
+    ({
+      currentMapId: _current,
+      mapOrder: _order,
+      slideshowFolder: _folder,
+      playerDisplayId: _display,
+      ...stored
+    }: LibrarySettings) => setSettings(stored),
     [],
   );
   return { settings, update, preview, restore };

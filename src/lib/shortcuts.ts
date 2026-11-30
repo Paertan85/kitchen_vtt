@@ -42,6 +42,7 @@ export type Command =
   | 'markersTool'
   | 'blackout'
   | 'slideshow'
+  | 'hold'
   | 'killScreen';
 
 export interface KeyBinding {
@@ -107,6 +108,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'blackout', key: 'b', label: 'B' },
   // P for pictures: S is the Spells tool
   { command: 'slideshow', key: 'p', label: 'P' },
+  { command: 'hold', key: 'h', label: 'H' },
   { command: 'killScreen', key: 'k', ctrl: true, label: 'Ctrl+K' },
 ];
 
@@ -164,7 +166,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'General',
     shortcuts: [
-      ['View tool', [keys('viewTool')]],
+      ['View tool', [keys('viewTool'), keys('cancel')], 'Esc first deselects, or stops measuring'],
       ['Fog tool', [keys('fogTool')]],
       ['Effects tool', [keys('effectsTool')]],
       ['Spells tool', [keys('shapesTool')]],
@@ -174,6 +176,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         'Show or hide the slideshow',
         [keys('slideshow')],
         'Pictures from the slideshow folder in place of the map, while you get the next one ready',
+      ],
+      [
+        'Hold the player screen, or let it go',
+        [keys('hold')],
+        'Players keep the map as it is while you get the next one ready',
       ],
       ['Show or hide the kill screen', [keys('killScreen')], 'Red words on black, for a kill'],
       ['Hide or show everything but the map', [keys('toggleInterface')], 'For small screens'],
@@ -239,9 +246,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Move it from any tool', ['Alt + drag']],
       ['Zoom in', [keys('zoomIn')]],
       ['Zoom out', [keys('zoomOut')]],
-      ['Zoom', ['Wheel over the frame'], 'View tool'],
+      [
+        'Zoom',
+        ['Wheel over the frame'],
+        'View tool; Ctrl + wheel with Settings → Mouse wheel zooms your view',
+      ],
       ['Zoom in 1% steps', ['Alt + wheel'], 'Any tool'],
       ['Lock or unlock the zoom', [keys('toggleZoomLock')]],
+      ['Ping a spot for the players', ['Hold the button still on the map'], 'View tool'],
       ['Full screen', ['F11', 'Double-click the player screen']],
     ],
   },
@@ -285,7 +297,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Your own view',
     note: 'Players see no change',
     shortcuts: [
-      ['Zoom', ['Ctrl + wheel', 'Pinch']],
+      ['Zoom', ['Ctrl + wheel', 'Pinch'], 'The wheel alone with Settings → Mouse wheel zooms your view'],
       ['Zoom in', [keys('viewZoomIn')]],
       ['Zoom out', [keys('viewZoomOut')]],
       ['Fit the map', [keys('viewFit')]],
@@ -302,6 +314,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Load a map', ['Double-click', keys('loadSelectedMap')]],
       ['Show or hide a handout', ['Double-click']],
       ['Add maps', [keys('addMaps')]],
+      [
+        'Paste a picture as a map or handout',
+        ['Ctrl+V'],
+        'A screenshot, or a picture or file copied elsewhere; it goes to the open tab',
+      ],
       ['Hide or show their panel', [keys('toggleLibrary')]],
     ],
   },

@@ -26,6 +26,7 @@ import type {
   MarkerColor,
   MediaType,
   MovementRule,
+  PlayerScreenOption,
   Point,
   RulerState,
   Slideshow,
@@ -102,6 +103,8 @@ export interface DmLibrary {
   /** Opens the file dialog; the first map added is loaded */
   addMaps: () => void;
   dropMaps: (files: File[]) => void;
+  /** Pictures pasted from the clipboard, or files copied in a file manager; the first is selected */
+  pasteMaps: (files: File[]) => void;
   handouts: HandoutMeta[];
   selectedHandoutId: string | null;
   selectHandout: (id: string) => void;
@@ -112,6 +115,7 @@ export interface DmLibrary {
   removeHandout: (id: string) => void;
   addHandouts: () => void;
   dropHandouts: (files: File[]) => void;
+  pasteHandouts: (files: File[]) => void;
 }
 
 /** The active tool and its options, and what they do to the loaded map. */
@@ -192,6 +196,10 @@ export interface DmPlayerScreen {
   openPlayer: () => void;
   /** Opens the player window, or closes it if it is open */
   togglePlayer: () => void;
+  /** The screens the player window can go on, for the menu beside Player screen */
+  listScreens: () => Promise<PlayerScreenOption[]>;
+  /** Opens the player window on a screen, or moves it there */
+  openPlayerOn: (id: number) => void;
   blackout: boolean;
   toggleBlackout: () => void;
   /** The handout players see, or null */
@@ -204,6 +212,10 @@ export interface DmPlayerScreen {
   slideshow: { folderName: string; count: number } | null;
   /** Starts the slideshow (it replaces a blackout), or stops it */
   toggleSlideshow: () => void;
+  /** The map players are held on (Hold, H), while the DM gets another ready; null when not held */
+  held: { mapId: string; name: string } | null;
+  /** Holds the player screen on the map as it is, or shows players the DM window's map again */
+  toggleHold: () => void;
 }
 
 /** The DM's settings that the toolbar and the Settings dialog change; saved as they change. */
@@ -225,6 +237,9 @@ export interface DmSettings {
   /** Whether the line at the bottom of the map says how the current tool works */
   showToolHints: boolean;
   toggleToolHints: () => void;
+  /** The wheel zooms the DM view, and Ctrl + wheel the player view: the other way round */
+  wheelZoomsView: boolean;
+  toggleWheelZoomsView: () => void;
   /** Whether maps start fully fogged when they are added */
   fogNewMaps: boolean;
   toggleFogNewMaps: () => void;
@@ -441,6 +456,7 @@ export function useDmController(): DmController {
     // The map's own grid can be drawn on the player screen
     showGridToPlayers,
     showToolHints,
+    wheelZoomsView,
     // The squares each spell area covers are outlined, in both windows
     showAreaSquares,
     // Locks the player view zoom: the wheel, the keys and the toolbar leave it alone
@@ -498,6 +514,8 @@ export function useDmController(): DmController {
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
   );
+  // Hold: players keep the map as it was, while the DM gets another one ready
+  const [held, setHeld] = useState<{ mapId: string; name: string } | null>(null);
   const [dialog, setDialog] = useState<DmDialogs['open']>(null);
 
   // Suppresses view saves while a map is being restored, so the restore can't
@@ -745,6 +763,8 @@ export function useDmController(): DmController {
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
+    // A window reloaded while players were held starts with them seeing its map
+    api?.holdPlayer(false);
     void (async () => {
       const snapshot = await reloadLibrary();
       if (snapshot) {
@@ -755,7 +775,7 @@ export function useDmController(): DmController {
       }
       setLoading(false);
     })();
-  }, [reloadLibrary, loadMap, restoreSettings]);
+  }, [api, reloadLibrary, loadMap, restoreSettings]);
 
   // Actions that wait for a file dialog or a confirmation take the pressed
   // button at their start, so their messages still show beneath it
@@ -776,16 +796,41 @@ export function useDmController(): DmController {
     if (result.firstMap) await loadMap(result.firstMap, { centerFrame: true });
   };
 
-  const handleDropFiles = async (files: File[], kind: 'map' | 'handout') => {
-    if (!api) return;
-    const paths = api.getDroppedFilePaths(files).filter(Boolean);
-    if (paths.length === 0) return;
-    const result = kind === 'map' ? await api.importMaps(paths) : await api.importHandouts(paths);
-    // Dropped files have no button to point at
+  /**
+   * Add files dropped on the window or pasted. A file copied in a file manager
+   * is added from where it is, keeping its name; a picture copied from a
+   * screenshot tool or a web page has no file, so its bytes are sent instead.
+   * Neither loads a map while one is loaded, as that would change what the
+   * players see: a pasted one is selected, so Enter loads it.
+   */
+  const handleAddFiles = async (files: File[], kind: 'map' | 'handout', pasted = false) => {
+    if (!api || files.length === 0) return;
+    const paths = api.getDroppedFilePaths(files);
+    const onDisk = paths.filter(Boolean);
+    const results: ImportResult[] = [];
+    if (onDisk.length > 0) {
+      results.push(kind === 'map' ? await api.importMaps(onDisk) : await api.importHandouts(onDisk));
+    }
+    for (const [index, file] of files.entries()) {
+      if (!paths[index]) results.push(await api.importPasted(kind, new Uint8Array(await file.arrayBuffer())));
+    }
+    const result: ImportResult = {
+      added: results.reduce((sum, each) => sum + each.added, 0),
+      skipped: results.flatMap((each) => each.skipped),
+      firstMap: results.find((each) => each.firstMap)?.firstMap ?? null,
+    };
+    // Dropped or pasted files have no button to point at
     reportImport(result, kind, null);
-    await reloadLibrary();
-    // With no map loaded, the first dropped map is, as with Add maps…
-    if (!currentMapId && result.firstMap) await loadMap(result.firstMap, { centerFrame: true });
+    const before = new Set(handouts.map((entry) => entry.id));
+    const snapshot = await reloadLibrary();
+    if (kind === 'handout' && pasted) {
+      const added = snapshot?.handouts.find((entry) => !before.has(entry.id));
+      if (added) setSelectedHandoutId(added.id);
+    }
+    if (!result.firstMap) return;
+    // With no map loaded, the first one added is, as with Add maps…
+    if (!currentMapId) await loadMap(result.firstMap, { centerFrame: true });
+    else if (pasted) setSelectedMapId(result.firstMap.id);
   };
 
   const handleLoadMap = (id: string) => {
@@ -843,6 +888,11 @@ export function useDmController(): DmController {
     });
     if (!confirmed) return;
     const wasLoaded = id === currentMapId;
+    // Players can't be held on a map that is going: its file must be let go of
+    if (held?.mapId === id) {
+      api?.holdPlayer(false);
+      setHeld(null);
+    }
     if (wasLoaded) {
       // Save the latest framing, in case the map can't be removed after all
       flushViewSave();
@@ -1159,9 +1209,29 @@ export function useDmController(): DmController {
     }
   };
 
+  // The last stroke reaches the player screen before it is held
+  const handleToggleHold = async () => {
+    if (held) {
+      api?.holdPlayer(false);
+      setHeld(null);
+      return;
+    }
+    if (!currentMapId) return;
+    const mapId = currentMapId;
+    const name = maps.find((entry) => entry.id === mapId)?.name ?? 'the map';
+    setHeld({ mapId, name });
+    await Promise.all([fogIdle(), effectsIdle()]);
+    api?.holdPlayer(true);
+  };
+
   const handleOpenPlayer = async () => {
     await api?.openPlayerWindow();
     setPlayerOpen(true);
+  };
+
+  const handleOpenPlayerOn = async (id: number) => {
+    if (await api?.openPlayerOn(id)) setPlayerOpen(true);
+    else notify('That screen is no longer connected.', 'error');
   };
 
   // Closing is reported back through onPlayerWindowClosed, which resets the rest
@@ -1361,6 +1431,7 @@ export function useDmController(): DmController {
   const handleToggleZoomLock = () => updateSettings({ lockZoom: !zoomLocked });
   const handleToggleGridToPlayers = () => updateSettings({ showGridToPlayers: !showGridToPlayers });
   const handleToggleToolHints = () => updateSettings({ showToolHints: !showToolHints });
+  const handleToggleWheelZoomsView = () => updateSettings({ wheelZoomsView: !wheelZoomsView });
   const handleToggleAreaSquares = () => updateSettings({ showAreaSquares: !showAreaSquares });
   const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
@@ -1412,10 +1483,17 @@ export function useDmController(): DmController {
   // What each shortcut does (the keys are in lib/shortcuts.ts). A handler
   // that returns false didn't apply, so the key keeps its usual effect.
   const commands: Record<Command, (event: KeyboardEvent) => boolean | void> = {
+    // One thing at a time: stop measuring the grid, else drop the selection,
+    // else go back to the View tool (the Measure tool's ruler takes Esc first)
     cancel: () => {
       if (calibration) return setCalibration(null);
-      setSelectedAreaId(null);
-      markerEdits.select(null);
+      if (selectedAreaId || selectedMarkerId) {
+        setSelectedAreaId(null);
+        markerEdits.select(null);
+        return;
+      }
+      if (tool === 'view') return false;
+      changeTool('view');
     },
     // A spell area, or in the Markers tool the selected marker
     deleteArea: () => {
@@ -1456,6 +1534,10 @@ export function useDmController(): DmController {
     measureTool: () => hasMap && changeTool('measure'),
     markersTool: () => hasMap && changeTool('markers'),
     blackout: () => handleToggleBlackout(),
+    // A held H toggles once
+    hold: (event) => {
+      if (!event.repeat) void handleToggleHold();
+    },
     // A held P toggles once
     slideshow: (event) => {
       if (!event.repeat) void handleToggleSlideshow();
@@ -1507,13 +1589,15 @@ export function useDmController(): DmController {
     removeMap: handleRemoveMap,
     changeOrientation: handleChangeOrientation,
     addMaps: handleAddMaps,
-    dropMaps: (files: File[]) => handleDropFiles(files, 'map'),
+    dropMaps: (files: File[]) => handleAddFiles(files, 'map'),
+    pasteMaps: (files: File[]) => handleAddFiles(files, 'map', true),
     selectHandout: setSelectedHandoutId,
     toggleHandout: handleToggleHandout,
     rotateHandout: handleRotateHandout,
     removeHandout: handleRemoveHandout,
     addHandouts: handleAddHandouts,
-    dropHandouts: (files: File[]) => handleDropFiles(files, 'handout'),
+    dropHandouts: (files: File[]) => handleAddFiles(files, 'handout'),
+    pasteHandouts: (files: File[]) => handleAddFiles(files, 'handout', true),
   });
   const library = useMemo<DmLibrary>(
     () => ({ loading, maps, currentMapId, selectedMapId, handouts, selectedHandoutId, ...libraryActions }),
@@ -1600,9 +1684,12 @@ export function useDmController(): DmController {
   const playerScreenActions = useHandlers({
     openPlayer: handleOpenPlayer,
     togglePlayer: handleTogglePlayer,
+    listScreens: async () => (await api?.listPlayerScreens()) ?? [],
+    openPlayerOn: (id: number) => void handleOpenPlayerOn(id),
     toggleBlackout: handleToggleBlackout,
     hideHandout: () => setActiveHandout(null),
     toggleSlideshow: () => void handleToggleSlideshow(),
+    toggleHold: () => void handleToggleHold(),
   });
   const activeHandoutId = activeHandout?.id ?? null;
   const activeHandoutName = handouts.find((entry) => entry.id === activeHandoutId)?.name ?? null;
@@ -1619,9 +1706,11 @@ export function useDmController(): DmController {
       activeHandoutName,
       killScreen: killScreenShown,
       slideshow,
+      held,
       ...playerScreenActions,
     }),
     [
+      held,
       playerOpen,
       blackout,
       activeHandoutId,
@@ -1639,6 +1728,7 @@ export function useDmController(): DmController {
     toggleGridToPlayers: handleToggleGridToPlayers,
     toggleFogNewMaps: handleToggleFogNewMaps,
     toggleToolHints: handleToggleToolHints,
+    toggleWheelZoomsView: handleToggleWheelZoomsView,
     toggleAreaSquares: handleToggleAreaSquares,
     setMovementRule: handleMovementRuleChange,
     setShowRulerToPlayers: handleShowRulerToPlayers,
@@ -1657,6 +1747,7 @@ export function useDmController(): DmController {
       showEffectTools,
       showGridToPlayers,
       showToolHints,
+      wheelZoomsView,
       showAreaSquares,
       fogNewMaps,
       movementRule,
@@ -1678,6 +1769,7 @@ export function useDmController(): DmController {
       showEffectTools,
       showGridToPlayers,
       showToolHints,
+      wheelZoomsView,
       showAreaSquares,
       fogNewMaps,
       movementRule,
@@ -1808,6 +1900,9 @@ export function useDmController(): DmController {
     markerEdits,
     calibrationPoints: calibration?.points ?? null,
     onCalibrationPoint: handleCalibrationPoint,
+    // Only while players see this map
+    onPing: playerOpen && !held && api ? api.sendPing : undefined,
+    wheelZoomsView,
     viewControls,
   };
 

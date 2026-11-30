@@ -1,12 +1,14 @@
 // The library sidebar: maps and handouts in two tabs. Cards show a thumbnail,
 // the name and whether players can see it; everything else lives in the card's
-// menu, so the list stays calm.
+// menu, so the list stays calm. Files dropped on it, or pictures pasted in the
+// window (Ctrl+V), go to the open tab.
 
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { Button } from '../ui/controls';
 import { Menu, type MenuItem } from '../ui/Menu';
 import { gridSquares } from '../lib/grid';
+import { isTypingTarget, keyLabel } from '../lib/platform';
 import { drawThumbnail, toDataUrl } from '../lib/thumbnail';
 import type { DmLibrary, DmPlayerScreen, OrientationChange } from '../hooks/useDmController';
 
@@ -36,12 +38,32 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
 
   const hasFiles = (event: React.DragEvent) => event.dataTransfer.types.includes('Files');
 
+  // Ctrl+V anywhere in the window but a text field or a dialog: a screenshot,
+  // a picture copied from a web page, or picture files copied in a file manager.
+  // Pasting a copied fog room takes the key before this (FogRoomsLayer).
+  const { pasteMaps, pasteHandouts } = library;
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (isTypingTarget(event.target) || document.querySelector('[role="dialog"]')) return;
+      const files = Array.from(event.clipboardData?.files ?? []).filter(
+        (file) => file.type.startsWith('image/') || (isMaps && file.type === 'video/webm'),
+      );
+      if (files.length === 0) return;
+      event.preventDefault();
+      if (isMaps) pasteMaps(files);
+      else pasteHandouts(files);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [isMaps, pasteMaps, pasteHandouts]);
+
   return (
     // As wide as the longest name needs, between 244 px and 288 px. 244 px fits
     // "Grid 32.5 × 32.5, Rotated" beside the thumbnail on one line: 137 px of
     // text, 56 px of thumbnail and 51 px of gap, padding, borders and scrollbar.
-    // Only names widen it; details, the empty list's text and a name being
-    // renamed take the width they are given (w-0 min-w-full).
+    // Only names widen it, those of both tabs (NameWidths), so it keeps its
+    // width when the tab changes; details, the empty list's text and a name
+    // being renamed take the width they are given (w-0 min-w-full).
     <aside
       id="library-panel"
       className={`${hidden ? 'hidden' : 'flex'} min-h-0 w-max min-w-[244px] max-w-72 shrink-0 flex-col border-r border-line bg-panel`}
@@ -96,6 +118,7 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
         ) : (
           <HandoutList library={library} playerScreen={playerScreen} />
         )}
+        <NameWidths names={(isMaps ? library.handouts : library.maps).map((entry) => entry.name)} />
       </div>
 
       <div className="shrink-0 border-t border-line p-2">
@@ -122,7 +145,9 @@ function MapList({ library, playerScreen }: ListProps) {
     return (
       <EmptyState
         title="No maps yet"
-        body="Add images or WebM videos, or drop them here. Each map remembers its fog, zoom and framing."
+        body={keyLabel(
+          'Add images or WebM videos, drop them here, or paste a picture with Ctrl+V. Each map remembers its fog, zoom and framing.',
+        )}
       />
     );
   }
@@ -208,7 +233,10 @@ function MapList({ library, playerScreen }: ListProps) {
             <Card
               name={map.name}
               selected={map.id === selectedMapId}
-              live={playerScreen.playerOpen && isCurrent}
+              live={
+                playerScreen.playerOpen &&
+                (playerScreen.held ? playerScreen.held.mapId === map.id : isCurrent)
+              }
               covered={playerScreen.blackout || !!playerScreen.slideshow}
               details={details}
               thumb={<Thumb id={map.id} kind="map" image={map.mediaType === 'image'} width={map.width} />}
@@ -238,7 +266,9 @@ function HandoutList({ library, playerScreen }: ListProps) {
     return (
       <EmptyState
         title="No handouts yet"
-        body="Add letters, portraits or clues, or drop images here. Double-click one to show it on the player screen."
+        body={keyLabel(
+          'Add letters, portraits or clues, drop images here, or paste a screenshot with Ctrl+V. Double-click one to show it on the player screen.',
+        )}
       />
     );
   }
@@ -406,6 +436,25 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
       }}
       className="h-6 w-0 min-w-full rounded-sm border border-accent bg-ground px-1 text-[13px] text-ink outline-hidden"
     />
+  );
+}
+
+/**
+ * The other tab's names, laid out as a card lays them out but with no height,
+ * so they widen the panel as they would if that tab were open. Only names:
+ * no thumbnails are loaded for them.
+ */
+function NameWidths({ names }: { names: string[] }) {
+  return (
+    <div aria-hidden="true" className="invisible h-0 overflow-hidden">
+      {names.map((name, index) => (
+        // A card's border, padding, thumbnail (w-14) and gap, then the name
+        <div key={index} className="flex gap-2.5 border p-1.5">
+          <span className="w-14 shrink-0" />
+          <span className="whitespace-nowrap text-[13px] font-medium">{name}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

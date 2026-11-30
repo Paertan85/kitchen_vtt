@@ -12,6 +12,8 @@
 //         markers tool  click puts down a marker only the DM sees, drag
 //                       moves one, right-click removes it (MarkersLayer)
 //         any tool      Shift + left/right paints fog
+//         view tool     holding the left button still on the map pings that
+//                       spot on the player screen (onPing)
 //
 // Wheel:  Ctrl          zooms the DM view around the pointer (touchpad pinch
 //                       too); players are unaffected
@@ -25,6 +27,10 @@
 //                       Effects tools, or while Shift is held), else the player
 //                       view when over the frame (View tool, unless its zoom
 //                       is locked)
+//         swapped       with Settings → Mouse wheel zooms your view
+//                       (wheelZoomsView), Ctrl + wheel over the frame zooms
+//                       the player view (View tool), and the plain wheel
+//                       zooms the DM view where it resizes nothing
 //
 // Panning a zoomed DM view: middle-button drag, and right-button drag where
 // the right button doesn't paint (not the Fog tool's brush, lasso, rectangle
@@ -132,6 +138,8 @@ export interface MapStageProps {
   onZoomWheel: (factor: number) => void;
   /** Alt + wheel: the player view zoom, by whole percent steps (positive zooms in) */
   onZoomPercentStep: (steps: number) => void;
+  /** The wheel zooms the DM view, and Ctrl + wheel the player frame: the other way round */
+  wheelZoomsView: boolean;
 
   /** The map's measured grid, needed to size and snap spell areas */
   grid: MapGrid | null;
@@ -182,9 +190,17 @@ export interface MapStageProps {
   calibrationPoints: Point[] | null;
   onCalibrationPoint: (point: Point) => void;
 
+  /** A long press in the View tool pinged this spot (map pixels); undefined: no pings */
+  onPing?: (point: Point) => void;
+
   /** Filled in by the stage, so keyboard shortcuts can zoom the DM view */
   viewControls: React.RefObject<ViewControls | null>;
 }
+
+/** How long the left button is held still in the View tool before it pings */
+const PING_HOLD_MS = 500;
+/** Pings drawn at once; a new one past this drops the oldest */
+const MAX_PINGS = 4;
 
 export interface ViewControls {
   /** Zoom the DM view around the middle of the stage */
@@ -276,10 +292,18 @@ export function MapStage(props: MapStageProps) {
   // dragged out (null until the mouse has moved far enough to be a drag)
   const circleDragRef = useRef<{ mode: FogMode; center: Point; radiusFt: number | null } | null>(null);
   const altFrameDragRef = useRef<{ start: Point; startPan: MapPan; pointerId: number } | null>(null);
+  // A left press in the View tool that pings once held still for PING_HOLD_MS
+  const pingPressRef = useRef<{ start: Point; at: Point; pointerId: number; timer: number } | null>(null);
+  // The pings drawn here, each removed when its animation ends
+  const [pings, setPings] = useState<{ id: number; at: Point }[]>([]);
+  const pingIdRef = useRef(0);
   const [available, setAvailable] = useState<Size>({ w: 0, h: 0 });
   // DM-only zoom and pan; the player screen never sees it
   const [view, setView] = useState<ViewZoom>(FIT_VIEW);
-  useEffect(() => setView(FIT_VIEW), [mediaUrl]);
+  useEffect(() => {
+    setView(FIT_VIEW);
+    setPings([]);
+  }, [mediaUrl]);
 
   // Latest props for the native listeners, which are registered once
   const latest = useRef(props);
@@ -530,9 +554,9 @@ export function MapStage(props: MapStageProps) {
     const onWheel = (event: WheelEvent) => {
       const current = latest.current;
       if (!current.mediaUrl) return;
-      // Ctrl or Cmd + wheel zooms the DM view in any tool, keeping the spot
-      // under the pointer. A touchpad pinch arrives as Ctrl + wheel.
-      if (ctrlHeld(event)) {
+      const surface = surfaceRef.current;
+      /** The DM view, keeping the spot under the pointer */
+      const zoomDmView = () => {
         event.preventDefault();
         const rect = container.getBoundingClientRect();
         hideCursor(); // it would sit off the pointer until the next move
@@ -541,6 +565,24 @@ export function MapStage(props: MapStageProps) {
           event.clientY - rect.top - rect.height / 2,
           Math.exp(-wheelPixels(event) * 0.002),
         );
+      };
+      /** View tool, pointer over the player frame: the player view zoom, unless it is locked */
+      const zoomPlayerViewOverFrame = () => {
+        const { pan: framePan, viewportSize: viewport, zoom: playerZoom } = current;
+        if (current.tool !== 'view' || !framePan || !viewport || !surface) return false;
+        const { displayScale: scale } = geometry.current;
+        const rect = surface.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / scale - framePan.x;
+        const y = (event.clientY - rect.top) / scale - framePan.y;
+        if (x < 0 || y < 0 || x > viewport.w / playerZoom || y > viewport.h / playerZoom) return false;
+        event.preventDefault();
+        if (!current.zoomLocked) current.onZoomWheel(Math.exp(-wheelPixels(event) * 0.001));
+        return true;
+      };
+      // Ctrl or Cmd + wheel zooms the DM view in any tool. A touchpad pinch
+      // arrives as Ctrl + wheel. Swapped, over the frame it zooms the player view.
+      if (ctrlHeld(event)) {
+        if (!(current.wheelZoomsView && zoomPlayerViewOverFrame())) zoomDmView();
         return;
       }
       /** Whole notches so far; trackpads send many small deltas */
@@ -563,7 +605,6 @@ export function MapStage(props: MapStageProps) {
       const selected = current.areasInteractive
         ? current.areas.find((area) => area.id === current.selectedAreaId)
         : undefined;
-      const surface = surfaceRef.current;
       if (selected && current.grid && surface) {
         const { toMapPoint: toMap, displayScale: scale } = geometry.current;
         const pointer = toMap(event.clientX, event.clientY);
@@ -604,19 +645,14 @@ export function MapStage(props: MapStageProps) {
         for (let i = 0; i < Math.abs(notches); i++) current.onBrushResize(notches > 0 ? 1 : -1);
         return;
       }
+      // Swapped: the DM view, anywhere the wheel has nothing to resize
+      if (current.wheelZoomsView) {
+        zoomDmView();
+        return;
+      }
       // View tool, pointer over the player frame: the player view zoom. Not in
       // the Spells tool, where a wheel that just misses a shape would zoom it.
-      const { pan: framePan, viewportSize: viewport, zoom: playerZoom } = current;
-      if (current.tool === 'view' && !current.zoomLocked && framePan && viewport && surface) {
-        const { displayScale: scale } = geometry.current;
-        const rect = surface.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / scale - framePan.x;
-        const y = (event.clientY - rect.top) / scale - framePan.y;
-        if (x >= 0 && y >= 0 && x <= viewport.w / playerZoom && y <= viewport.h / playerZoom) {
-          event.preventDefault();
-          current.onZoomWheel(Math.exp(-wheelPixels(event) * 0.001));
-        }
-      }
+      zoomPlayerViewOverFrame();
     };
     container.addEventListener('wheel', onWheel, { passive: false });
     return () => container.removeEventListener('wheel', onWheel);
@@ -655,7 +691,29 @@ export function MapStage(props: MapStageProps) {
   const handleViewPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const alt = event.button === 0 && (altHeld || event.altKey);
     rightPressRef.current = null;
+    cancelPing();
     const onControl = event.target instanceof Element && !!event.target.closest('button, input');
+    if (
+      event.button === 0 &&
+      props.onPing &&
+      tool === 'view' &&
+      !alt &&
+      !shiftHeld &&
+      !event.shiftKey &&
+      !onControl &&
+      !calibrationPoints &&
+      !(event.target instanceof Element && event.target.closest('[data-area-control]'))
+    ) {
+      const at = toMapPoint(event.clientX, event.clientY);
+      if (at && mediaSize && at.x >= 0 && at.y >= 0 && at.x <= mediaSize.w && at.y <= mediaSize.h) {
+        pingPressRef.current = {
+          start: { x: event.clientX, y: event.clientY },
+          at,
+          pointerId: event.pointerId,
+          timer: window.setTimeout(firePing, PING_HOLD_MS),
+        };
+      }
+    }
     if (event.button === 2 && shownView.zoom > 1 && !canPaint && !event.shiftKey && !onControl) {
       rightPressRef.current = {
         start: { x: event.clientX, y: event.clientY },
@@ -695,6 +753,10 @@ export function MapStage(props: MapStageProps) {
   };
 
   const handleViewPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const ping = pingPressRef.current;
+    if (ping?.pointerId === event.pointerId && slipped(ping.start, { x: event.clientX, y: event.clientY })) {
+      cancelPing();
+    }
     const frameDrag = altFrameDragRef.current;
     if (frameDrag?.pointerId === event.pointerId) {
       props.onPanChange(draggedPan(frameDrag.start, frameDrag.startPan, event));
@@ -723,10 +785,40 @@ export function MapStage(props: MapStageProps) {
   };
 
   const endViewDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (pingPressRef.current?.pointerId === event.pointerId) cancelPing();
     if (viewDragRef.current?.pointerId === event.pointerId) viewDragRef.current = null;
     if (rightPressRef.current?.pointerId === event.pointerId) rightPressRef.current = null;
     if (altFrameDragRef.current?.pointerId === event.pointerId) altFrameDragRef.current = null;
   };
+
+  // ─── Ping: a long press in the View tool ─────────────────────────────────
+
+  function cancelPing() {
+    const press = pingPressRef.current;
+    if (press) window.clearTimeout(press.timer);
+    pingPressRef.current = null;
+  }
+
+  // From the timer, so it reads the latest props
+  function firePing() {
+    const press = pingPressRef.current;
+    if (!press) return;
+    pingPressRef.current = null;
+    const current = latest.current;
+    if (!current.onPing || current.tool !== 'view') return;
+    current.onPing(press.at);
+    // A press on the player frame pings rather than drags it: put back
+    // what the mouse may have moved it by before it was still
+    const drag = frameDragRef.current;
+    if (drag) {
+      frameDragRef.current = null;
+      current.onPanChange(drag.startPan);
+    }
+    const id = ++pingIdRef.current;
+    setPings((list) => [...list.slice(1 - MAX_PINGS), { id, at: press.at }]);
+  }
+
+  useEffect(() => cancelPing, []);
 
   // ─── Player frame dragging ────────────────────────────────────────────────
 
@@ -1036,6 +1128,20 @@ export function MapStage(props: MapStageProps) {
             </div>
           )}
 
+          {pings.map((ping) => {
+            const at = mapToSurface(ping.at);
+            return (
+              <span
+                key={ping.id}
+                aria-hidden="true"
+                data-ping=""
+                className="map-ping z-30"
+                style={{ left: at.x, top: at.y }}
+                onAnimationEnd={() => setPings((list) => list.filter((other) => other.id !== ping.id))}
+              />
+            );
+          })}
+
           <div
             ref={cursorRef}
             aria-hidden="true"
@@ -1072,7 +1178,7 @@ export function MapStage(props: MapStageProps) {
         <button
           type="button"
           title={keyLabel(
-            `DM view only; players are unaffected. Ctrl + mouse wheel zooms, middle-drag pans (right-drag too, where the right button doesn’t paint).${shownView.zoom > 1 ? ' Click to fit the map.' : ''}`,
+            `DM view only; players are unaffected. ${props.wheelZoomsView ? 'The mouse wheel' : 'Ctrl + mouse wheel'} zooms, middle-drag pans (right-drag too, where the right button doesn’t paint).${shownView.zoom > 1 ? ' Click to fit the map.' : ''}`,
           )}
           onClick={() => setView(FIT_VIEW)}
           className="absolute bottom-3 right-3 z-50 rounded-sm border border-line bg-panel/90 px-2 py-1 text-[12px] tabular-nums text-ink hover:bg-raised"

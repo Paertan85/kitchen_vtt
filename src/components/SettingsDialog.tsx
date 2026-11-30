@@ -69,6 +69,12 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
                 onChange={settings.toggleToolHints}
               />
               <Check
+                label="Mouse wheel zooms your view"
+                note="Ctrl + wheel over the frame then zooms the player view, the other way round from the usual. The wheel still sizes brushes, circles, markers and spell areas."
+                checked={settings.wheelZoomsView}
+                onChange={settings.toggleWheelZoomsView}
+              />
+              <Check
                 label="Show the Effects and Spells tools"
                 note="Turned off, painted effects and spell areas are hidden too."
                 checked={settings.showEffectTools}

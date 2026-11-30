@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Added
+
+- **Choose the player screen:** an arrow beside **Player screen** lists the
+  computer's screens, with their size and which one the DM window is on, and
+  puts the player screen on the one picked, moving it there if it is open.
+  The choice is kept, so with three or more screens the player screen no
+  longer opens on the wrong one at first.
+- **Hold the player screen** (H, or **Hold** in the toolbar): the players
+  keep the map they see, as it is, while the DM loads the next one, frames
+  it, covers it and reveals its first room. H again shows them the DM's map.
+  Handouts, the blackout, the slideshow and the kill screen still reach the
+  players while it is held. It uses no more memory: each window still holds
+  one map.
+- **Ping:** in the View tool, holding the left mouse button still on the map
+  for half a second pulses a ring on that spot, on the player screen and in
+  the DM window. A press on the player frame that pings leaves the frame
+  where it was.
+- **Paste a picture** (Ctrl+V): a picture on the clipboard, such as a
+  screenshot, is added to the library tab that is open, as a handout or a
+  map. A pasted handout is selected, ready to show; a pasted map is loaded
+  only when no map is, so the players' map doesn't change under them.
+- **Settings → Mouse wheel zooms your view:** the wheel zooms the DM's own
+  view and Ctrl + wheel over the frame the player view, the other way round
+  from the default. The wheel still sizes brushes, circles, markers and
+  spell areas.
+
+### Changed
+
+- **Esc goes back to the View tool** from any other tool, once it has
+  nothing else to do (deselecting, clearing the ruler, stopping grid
+  measuring).
+- **The library panel keeps its width** between Maps and Handouts, so a long
+  map name no longer makes it jump when the tab changes.
+
 ## 1.7.0 - 2026-11-29
 
 ### Added

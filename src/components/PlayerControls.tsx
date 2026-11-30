@@ -1,15 +1,15 @@
 // What the players see, at the right of the toolbar: in one place that never
 // moves, whatever the tool. The tools' options are the DM's own; these are the
 // player screen's, much as a presenter view keeps the audience's controls
-// apart from the speaker's. In order: the player screen (open or close it),
-// Blackout and Slideshow, then True scale, Fill screen, the zoom lock and the
+// apart from the speaker's. In order: the player screen (open or close it, and
+// beside it a menu of the screens to put it on), Blackout, Slideshow and Hold, then True scale, Fill screen, the zoom lock and the
 // player view's zoom.
 //
 // They sit together in one dark track, each with an icon, so they read apart
 // from the tool's options. The toolbar gives them the room its options leave,
 // as a size container: with less room, the buttons show their icons only (the
-// names stay for screen readers and in the tooltips), Player screen, Blackout
-// and Slideshow last. The zoom is always just its percentage, to type in; the
+// names stay for screen readers and in the tooltips), Player screen, Blackout,
+// Slideshow and Hold last. The zoom is always just its percentage, to type in; the
 // + and − keys and the mouse wheel step it. Pure CSS, so nothing runs on
 // resize.
 //
@@ -21,12 +21,24 @@
 // still sees that the players don't see the map.
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Expand, Grid3x3, Images, Lock, LockOpen, Monitor, MonitorOff } from 'lucide-react';
+import {
+  ChevronDown,
+  Expand,
+  Grid3x3,
+  Images,
+  Lock,
+  LockOpen,
+  Monitor,
+  MonitorOff,
+  Pause,
+} from 'lucide-react';
 import { Button, Divider, inputClass } from '../ui/controls';
+import { Menu, type MenuItem } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from '../lib/geometry';
 import { keyLabel } from '../lib/platform';
 import type { DmPlayerScreen, DmPlayerView, TrueScaleNeed } from '../hooks/useDmController';
+import type { PlayerScreenOption } from '../types/map';
 
 interface PlayerControlsProps {
   playerView: DmPlayerView;
@@ -52,7 +64,7 @@ interface PlayerStatus {
 }
 
 function playerStatus(playerScreen: DmPlayerScreen): PlayerStatus | null {
-  const { killScreen, slideshow, blackout, activeHandoutId } = playerScreen;
+  const { killScreen, slideshow, blackout, activeHandoutId, held } = playerScreen;
   if (killScreen) {
     return {
       text: keyLabel('Players see the kill screen (Ctrl+K hides it)'),
@@ -80,6 +92,13 @@ function playerStatus(playerScreen: DmPlayerScreen): PlayerStatus | null {
       text: `Players see the handout “${name}”`,
       detail: `Players are looking at the handout “${name}”.`,
       action: { label: 'Hide handout', onClick: playerScreen.hideHandout },
+    };
+  }
+  if (held) {
+    return {
+      text: `Players still see “${held.name}” (H shows them this map)`,
+      detail: `The player screen is held on “${held.name}” as it was, while you get a map ready. Hold, or H, shows players what you see.`,
+      action: { label: 'Show players', onClick: playerScreen.toggleHold, inBar: false },
     };
   }
   return null;
@@ -123,23 +142,23 @@ const TRUE_SCALE_NOTES: Record<TrueScaleNeed, { text: string; action: string }> 
 };
 
 // The container widths at which the bar changes (Tailwind needs them written
-// out in each class): at 33rem Player screen, Blackout and Slideshow show their
-// names; at 42rem the other buttons too; and at 59rem the line saying what
+// out in each class): at 38rem Player screen, Blackout, Slideshow and Hold show their
+// names; at 48rem the other buttons too; and at 65rem the line saying what
 // players see instead of the map is shown too.
 
 /** A button's name: shown where the bar has room, else read out only (the icon shows). */
 const Label = ({ children }: { children: string }) => (
-  <span className="sr-only @min-[42rem]:not-sr-only">{children}</span>
+  <span className="sr-only @min-[48rem]:not-sr-only">{children}</span>
 );
 
 /** The name of Player screen, Blackout or Slideshow, which keep theirs longest. */
 const MainLabel = ({ children }: { children: string }) => (
-  <span className="sr-only @min-[33rem]:not-sr-only">{children}</span>
+  <span className="sr-only @min-[38rem]:not-sr-only">{children}</span>
 );
 
 /** Narrower sides for a button while it shows only its icon */
-const COMPACT_PADDING = 'px-2! @min-[42rem]:px-3!';
-const MAIN_COMPACT_PADDING = 'px-2! @min-[33rem]:px-3!';
+const COMPACT_PADDING = 'px-2! @min-[48rem]:px-3!';
+const MAIN_COMPACT_PADDING = 'px-2! @min-[38rem]:px-3!';
 
 // Memoized: the DM window re-renders on every frame of a drag, and these
 // never depend on that
@@ -173,7 +192,7 @@ export const PlayerControls = memo(function PlayerControls({
       {/* Only where the toolbar has room for it; the crimson still says
         players don't see the map, and the group's tooltip what they see */}
       {status && (
-        <span className="hidden min-w-0 items-center gap-2 pl-1 @min-[59rem]:flex">
+        <span className="hidden min-w-0 items-center gap-2 pl-1 @min-[65rem]:flex">
           <StatusMessage status={status} inBar />
         </span>
       )}
@@ -196,6 +215,7 @@ export const PlayerControls = memo(function PlayerControls({
         <MainLabel>Player screen</MainLabel>
         {playerScreen.playerOpen && <span className="sr-only">(live)</span>}
       </Button>
+      <ScreenMenu playerScreen={playerScreen} />
       <Button
         tone={playerScreen.blackout ? 'live' : 'plain'}
         className={MAIN_COMPACT_PADDING}
@@ -215,6 +235,17 @@ export const PlayerControls = memo(function PlayerControls({
       >
         <Images aria-hidden="true" className="h-4 w-4" />
         <MainLabel>Slideshow</MainLabel>
+      </Button>
+      <Button
+        tone={playerScreen.held ? 'live' : 'plain'}
+        className={MAIN_COMPACT_PADDING}
+        aria-pressed={!!playerScreen.held}
+        onClick={playerScreen.toggleHold}
+        disabled={!hasMap && !playerScreen.held}
+        title="Hold (H): players keep seeing this map as it is now, while you load another one and get it ready. Handouts, Blackout and the slideshow still show. H again shows them what you see."
+      >
+        <Pause aria-hidden="true" className="h-4 w-4" />
+        <MainLabel>Hold</MainLabel>
       </Button>
       <Divider />
       <Button
@@ -287,6 +318,47 @@ export const PlayerControls = memo(function PlayerControls({
   );
 });
 
+/** A screen as its menu item reads: “Screen 2: DELL U2415, 1920 × 1080”. */
+const screenText = (option: PlayerScreenOption) =>
+  `${option.name}: ${option.label ? `${option.label}, ` : ''}${option.width} × ${option.height}`;
+
+/**
+ * The menu beside Player screen: the screens to put the player window on,
+ * listed afresh each time it opens, so a TV just plugged in is there. The one
+ * it is on (or would open on) is ticked; on the DM window's own screen it goes
+ * in a window rather than full screen.
+ */
+function ScreenMenu({ playerScreen }: { playerScreen: DmPlayerScreen }) {
+  const [screens, setScreens] = useState<PlayerScreenOption[]>([]);
+  const { listScreens, openPlayerOn } = playerScreen;
+  const items: MenuItem[] = screens.map((option) => ({
+    label: screenText(option),
+    checked: option.current,
+    hint: option.dm ? 'DM window' : undefined,
+    onSelect: () => openPlayerOn(option.id),
+  }));
+  return (
+    <Menu
+      items={items}
+      trigger={(trigger) => (
+        <Button
+          {...trigger}
+          tone="plain"
+          className="w-5! px-0!"
+          onClick={async () => {
+            if (!trigger['aria-expanded']) setScreens(await listScreens());
+            trigger.onClick();
+          }}
+          aria-label="Choose the player screen"
+          title="Choose the screen the player window goes on. It opens there from now on; on the DM window’s own screen it opens in a window."
+        >
+          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
+        </Button>
+      )}
+    />
+  );
+}
+
 /** With the interface hidden, a line at the top saying what players see instead of the map, if anything. */
 export const PlayerStatusBar = memo(function PlayerStatusBar({
   playerScreen,
@@ -332,7 +404,7 @@ function ZoomField({
   return (
     <span
       className="relative inline-flex"
-      title="Player view zoom: type a percentage, or use the + and − keys, the mouse wheel over the player frame in the View tool, or Alt + mouse wheel in 1% steps"
+      title="Player view zoom: type a percentage, or use the + and − keys, the mouse wheel over the player frame in the View tool (Ctrl + mouse wheel with Settings → Mouse wheel zooms your view), or Alt + mouse wheel in 1% steps"
     >
       <input
         type="number"

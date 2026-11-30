@@ -561,3 +561,15 @@ export async function saveSettings(patch: unknown): Promise<boolean> {
   });
   return true;
 }
+
+/** The screen the DM chose for the player window, or null. */
+export const chosenPlayerDisplay = (): Promise<number | null> =>
+  withIndex((index) => index.settings.playerDisplayId ?? null);
+
+/** Keep the screen the DM chose for the player window. */
+export async function choosePlayerDisplay(id: number): Promise<void> {
+  await mutateIndex((index) => {
+    if (index.settings.playerDisplayId === id) return false;
+    index.settings.playerDisplayId = id;
+  });
+}

@@ -258,6 +258,11 @@ export interface LibrarySettings {
   showEffectTools: boolean;
   /** Whether a line at the bottom of the map says how the current tool works */
   showToolHints: boolean;
+  /**
+   * The wheel zooms the DM's own view and Ctrl + wheel the player view (over
+   * the frame, View tool): the other way round from the default
+   */
+  wheelZoomsView: boolean;
   /** Whether the welcome screen opens on start-up */
   showWelcome: boolean;
   /** Whether the map and handout library panel is shown */
@@ -299,6 +304,27 @@ export interface LibrarySettings {
    * folder when not set. Only the main process sets it, from its folder dialog.
    */
   slideshowFolder?: string;
+  /**
+   * The screen the DM chose for the player window (an Electron display id).
+   * Only the main process sets it, when the DM picks a screen.
+   */
+  playerDisplayId?: number;
+}
+
+/** A screen the player window can be put on, as the DM window's menu lists it. */
+export interface PlayerScreenOption {
+  id: number;
+  /** “Screen 2”: numbered left to right, then top to bottom */
+  name: string;
+  /** The monitor's own name where the system gives one, else '' */
+  label: string;
+  /** Its size in pixels */
+  width: number;
+  height: number;
+  /** The DM window is on it: the player window goes there in a window, not full screen */
+  dm: boolean;
+  /** The player window is on it, or would open on it */
+  current: boolean;
 }
 
 /**

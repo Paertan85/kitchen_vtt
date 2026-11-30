@@ -6,9 +6,9 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 
 ## Next
 
-- **Ping:** briefly mark a spot on the player screen, to draw everyone's eyes to it.
 - **Grid from the image size**, as Mini Gridder does: from the map's pixel size, work out the square sizes that fit a whole number of squares both across and down, and step through them (arrow keys or wheel, say) with the grid shown over the map until it lines up. A quicker way to set a grid than measuring, for maps whose names give no grid.
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
+- **Universal VTT import** (`.dd2vtt`, `.uvtt`, from Dungeondraft and others): the map image together with its grid size, so it needs no measuring. After the rest of **Next**, since the group plays with plain images; for a DM who uses the same maps in an online VTT.
 
 ## Ideas
 
@@ -17,10 +17,9 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 - **View bookmarks:** saved framings of the player view for each map (one per room, say) to jump between.
 - **DM notes:** pins on the map that only the DM sees.
 - **Move the player view when you let go:** a setting in the menu (☰) so that dragging the player frame, or zooming it, changes the player screen only once the mouse is released, the way fog strokes reach the players. The players see one change to the new view instead of the map sliding past, and the DM can look for the right framing first. It also saves work: while the frame is dragged, the player window redraws on every mouse move, a fifth to a third of the CPU the drag uses (measured with `npm run cpu`).
-- **Universal VTT import** (`.dd2vtt`, `.uvtt`, from Dungeondraft and others): the map image together with its grid size, so it needs no measuring.
-- **Get the next map ready without showing it:** load and frame a map, cover it and reveal its first room in the DM window while the players still see the current one, then show it with one key. Each window would still hold one map, so it costs no more memory than now.
 - **Smaller copies of very large maps** (maybe): when a map much larger than the screens can show is added, offer to keep a smaller copy, as the app already suggests for videos too large to play smoothly. A 318-megapixel map uses 3 GB or more while it is shown (see Known limitations in the manual), and on the game laptop (integrated graphics, player screen on a 4K TV) dragging the view lags with it, though play with a still view is fine.
 - **PDF handouts:** show a page of a PDF as a handout, with Chromium's built-in PDF viewer, which Electron has on every platform. For now, export the page as an image.
+- **Folders in the library**, so a long campaign's maps don't crowd the panel. For now, a session's maps can be kept in a saved setup (export) and loaded from files.
 
 ### Grid and measuring
 
@@ -53,9 +52,10 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 - **Areas snapping to the grid by default.** Some spells start in the middle of a square and others anywhere at all, so areas move freely; holding Ctrl snaps them.
 - **Tokens, walls, line of sight and dynamic lighting.** The group plays with minis on the table, so the app has no tokens, and without them there is nothing to see from. This includes using the walls in Universal VTT files to reveal what can be seen from a spot.
 - **“Explored” fog** (areas the party has left shown dimmed) **and weather overlays** (rain, snow or mist over the map). Explored fog needs a second fog mask for every map, and an overlay a second video playing on top of the map, which costs on a low-end laptop. Not planned for Mini VTT; a fork is welcome to add them.
-- **Drawing on the player screen.** The ruler with **Show players**, and Ping (planned), cover pointing things out.
+- **Drawing on the player screen.** The ruler with **Show players**, and Ping, cover pointing things out.
 - **Controlling the app from a phone.** It would need a server on the local network, and the app stays offline with nothing running in the background.
 - **Music and ambient sound for each map.** Not planned.
 - **Moving from Electron to Tauri.** A spike on the game laptop found the same memory and CPU in use (Windows' web view, WebView2, is Chromium too), a much smaller Windows download (2.6 MB against 115 MB) but a larger Linux one, and a slower start. On Linux and the Steam Deck, WebKitGTK would not play video from the app's media protocol and has no canvas blur. Not worth rewriting the main process and the tests in Rust. The numbers, and when to look again, are in [docs/TAURI-DECISION.md](docs/TAURI-DECISION.md).
 - **Answering large images whole instead of streaming them**, to lower the memory peak while a very large map loads, as it did in the Tauri spike. Measured in Electron on the game laptop with the 318-megapixel map: the peak was not lower (3.4 GB streamed, 3.6 GB whole), and the main process used about 170 MB more while it held the file. The memory is the GPU's copy of the map and the decode in the player window, which don't depend on how the file arrives. Smaller copies of very large maps (under **Ideas**) would lower both the peak and the memory in use. See [docs/TAURI-DECISION.md](docs/TAURI-DECISION.md).
 - **The fog Circle revealing whole squares**, counted 5-10-5 as an emanation is. It reveals a round area, which fits a light's reach.
+- **Right-click to leave a tool.** In the fog tools left click reveals and right click covers, as in many other map and fog tools, so right click stays a drawing button. Esc goes back to View.

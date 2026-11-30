@@ -180,9 +180,11 @@ app.whenReady().then(async () => {
   // The Spells tool's buttons, one per spell area shape
   const addArea = (label) => clickText(label);
   const playerButton = `[...document.querySelectorAll('button')].find((b) => /^(Open|Close) the player window/.test(b.title))`;
+  // From the page, as a real key is: a keydown sent to window itself would
+  // reach its listeners in the order they were added, capture or not
   const press = (key, init = {}) =>
     js(
-      `window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, ...${JSON.stringify(init)} }))`,
+      `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(init)} }))`,
     );
   const loadMap = (name) =>
     js(
@@ -369,6 +371,38 @@ app.whenReady().then(async () => {
         await waitFor(() => !player.isFullScreen());
         await sleep(600);
       }
+
+      // The menu beside Player screen lists the screens and puts the player window on one
+      const screenItems = `[...document.querySelectorAll('[role="menu"] [role="menuitemcheckbox"]')]`;
+      await js(`document.querySelector('button[aria-label="Choose the player screen"]').click()`);
+      await waitFor(async () => (await js(`${screenItems}.length`)) > 0);
+      const items = await js(
+        `${screenItems}.map((item) => ({ text: item.textContent.replace('✓', ''), checked: item.getAttribute('aria-checked') }))`,
+      );
+      check(
+        'the screen menu lists every screen',
+        items.length === displays.getAllDisplays().length &&
+          items.every((item) => item.text.startsWith('Screen ')),
+        JSON.stringify(items),
+      );
+      check(
+        'with the one the player window is on ticked, and the DM window’s marked',
+        items.filter((item) => item.checked === 'true').length === 1 &&
+          items.filter((item) => item.text.includes('DM window')).length === 1,
+        JSON.stringify(items),
+      );
+      const dmItem = items.findIndex((item) => item.text.includes('DM window'));
+      await js(`${screenItems}[${dmItem}].click()`);
+      check(
+        'choosing the DM window’s screen puts the player window there, in a window',
+        (await waitFor(() => displays.getDisplayMatching(player.getBounds()).id === dmDisplay)) === true &&
+          !player.isFullScreen(),
+      );
+      check(
+        'and the library keeps the choice',
+        (await waitFor(() => readIndex().settings.playerDisplayId === dmDisplay)) === true,
+        String(readIndex().settings.playerDisplayId),
+      );
     }
     check(
       'the status shows the player screen is live',
@@ -393,6 +427,93 @@ app.whenReady().then(async () => {
     player.webContents.reload();
     await new Promise((resolve) => player.webContents.once('did-finish-load', resolve));
     check('a reloaded player screen shows the map again', await waitFor(playerShowsMap));
+
+    // Hold (H): players keep the map while the DM loads another and gets it ready
+    {
+      const playerMap = () => js(`document.querySelector('main img')?.getAttribute('src') ?? null`, player);
+      const holdButton = `[...document.querySelectorAll('[aria-label="Player screen"] button')].find((b) => b.textContent.includes('Hold'))`;
+      const shownBefore = await playerMap();
+      await press('h');
+      check(
+        'H holds the player screen',
+        (await waitFor(async () => (await js(`${holdButton}.getAttribute('aria-pressed')`)) === 'true')) ===
+          true,
+      );
+      await loadMap('Beta');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_beta');
+      await sleep(1000);
+      check(
+        'while held, players keep the map they had when another is loaded',
+        shownBefore === 'map-media://m_alpha' && (await playerMap()) === shownBefore,
+        `${shownBefore} → ${await playerMap()}`,
+      );
+      check(
+        'and the toolbar says so',
+        ((await js(`document.querySelector('[aria-label="Player screen"]').title`)) ?? '').includes(
+          'held on “Alpha”',
+        ),
+      );
+      player.webContents.reload();
+      await new Promise((resolve) => player.webContents.once('did-finish-load', resolve));
+      await waitFor(playerShowsMap);
+      check(
+        'a player screen reloaded while held still shows the held map',
+        (await playerMap()) === shownBefore,
+      );
+      await press('h');
+      check(
+        'H again shows players the map the DM has',
+        (await waitFor(async () => (await playerMap()) === 'map-media://m_beta')) === true &&
+          (await waitFor(playerShowsMap)) === true,
+        String(await playerMap()),
+      );
+      await loadMap('Alpha');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
+      await waitFor(async () => (await playerMap()) === 'map-media://m_alpha');
+      await waitFor(playerShowsMap);
+      await sleep(600);
+    }
+
+    // Holding the mouse still on the map in the View tool pings that spot for the players
+    {
+      const pings = (win) => js(`document.querySelectorAll('[data-ping]').length`, win);
+      const frameBox = () =>
+        js(`(() => { const r = document.querySelector('[aria-label="Player view"]').getBoundingClientRect();
+          return Math.round(r.x) + ',' + Math.round(r.y); })()`);
+      const at = await centerOf('[aria-label="Player view"]');
+      const boxBefore = await frameBox();
+      mouse('mouseDown', at.x, at.y);
+      // A hand is never quite still: a move within a click's slop still pings
+      mouse('mouseMove', at.x + 2, at.y + 1);
+      await sleep(800);
+      mouse('mouseUp', at.x + 2, at.y + 1);
+      check(
+        'a long press in the View tool pings the spot, in the DM window and on the player screen',
+        (await waitFor(async () => (await pings()) > 0 && (await pings(player)) > 0, 2000)) === true,
+        `${await pings()} / ${await pings(player)}`,
+      );
+      check(
+        'and a press on the frame that pings leaves the frame where it was',
+        (await frameBox()) === boxBefore,
+      );
+      check(
+        'the ping is gone when its animation ends',
+        (await waitFor(async () => (await pings()) === 0 && (await pings(player)) === 0, 6000)) === true,
+      );
+      await press('h');
+      await sleep(300);
+      mouse('mouseDown', at.x, at.y);
+      await sleep(800);
+      mouse('mouseUp', at.x, at.y);
+      await sleep(300);
+      check(
+        'while the player screen is held, nothing pings',
+        (await pings()) === 0 && (await pings(player)) === 0,
+      );
+      await press('h');
+      await waitFor(playerShowsMap);
+      await sleep(300);
+    }
 
     // The maps and handouts panel hides with its button and returns with Ctrl+B
     const panelShown = () =>
@@ -464,8 +585,31 @@ app.whenReady().then(async () => {
         (await js(`document.querySelector('button[aria-label="${longName}"]') !== null`)),
       `${await panelWidth()} px`,
     );
+    // A BMP handout has no thumbnail until the Handouts tab is first shown (see below)
+    check(
+      'a BMP handout starts without a thumbnail',
+      !fs.existsSync(path.join(libraryDir, 'handouts', 'h_grey', 'thumb.png')),
+    );
+    // A name between the two widths, so a change shows whichever way it goes
+    const middleName = 'Beta of a name a little long';
+    await renameMap(longName, middleName);
+    const mapsWidth = await panelWidth();
+    await js(
+      `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('Handouts')).click()`,
+    );
+    await sleep(200);
+    const handoutsWidth = await panelWidth();
+    await js(
+      `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('Maps')).click()`,
+    );
+    await sleep(200);
+    check(
+      'the panel keeps its width between Maps and Handouts',
+      mapsWidth > 244 && mapsWidth < 288 && handoutsWidth === mapsWidth,
+      `${mapsWidth} px, ${handoutsWidth} px`,
+    );
     // Back to its name, which later steps load it by
-    await renameMap(longName, 'Beta');
+    await renameMap(middleName, 'Beta');
     check(
       'a short name again, a narrow panel again',
       (await panelWidth()) === 244,
@@ -939,6 +1083,43 @@ app.whenReady().then(async () => {
     await press('-');
     await sleep(200);
     check('− zooms it back', (await zoomText()) === playerZoomBefore);
+
+    // Settings → Mouse wheel zooms your view swaps the wheel and Ctrl + wheel in the View tool
+    await press('v');
+    await sleep(200);
+    await openSettings();
+    await settingsCheck('Mouse wheel zooms your view');
+    check(
+      'Mouse wheel zooms your view is a setting',
+      (await waitFor(() => readIndex().settings.wheelZoomsView === true)) === true,
+    );
+    await closeSettings();
+    await wheelAt(await centerOf('[aria-label="Player view"]'), { deltaY: -400 });
+    await sleep(300);
+    check(
+      'turned on, the wheel over the frame zooms the DM view, not the player view',
+      (await fogRect()).w > fitRect.w * 1.5 && (await zoomText()) === playerZoomBefore,
+      `${(await fogRect()).w} px, ${await zoomText()}`,
+    );
+    await press('0', { ctrlKey: true });
+    await sleep(300);
+    const swappedFrame = await centerOf('[aria-label="Player view"]');
+    await wheelAt(swappedFrame, { deltaY: -100, ctrlKey: true });
+    await sleep(300);
+    check(
+      'and Ctrl + wheel over the frame zooms the player view, not the DM view',
+      (await zoomText()) !== playerZoomBefore && (await fogRect()).w === fitRect.w,
+      `${(await fogRect()).w} px, ${await zoomText()}`,
+    );
+    await wheelAt(swappedFrame, { deltaY: 100, ctrlKey: true });
+    await sleep(300);
+    await openSettings();
+    await settingsCheck('Mouse wheel zooms your view');
+    await waitFor(() => readIndex().settings.wheelZoomsView === false);
+    await closeSettings();
+    check('turned off again, the player view zoom is back', (await zoomText()) === playerZoomBefore);
+    await press('f');
+    await sleep(200);
 
     // Middle-drag pans a zoomed DM view
     await wheelAt(pointer, { deltaY: -400, ctrlKey: true });
@@ -2519,13 +2700,84 @@ app.whenReady().then(async () => {
       js(
         `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('${name}')).click()`,
       );
-    check('a BMP handout starts without a thumbnail', !fs.existsSync(greyThumb));
     await tab('Handouts');
     await sleep(1500);
     check(
       'the DM window draws it one, and it is kept',
       fs.existsSync(greyThumb) && (await js(`!!document.querySelector('[aria-label="Handouts"] img')`)),
     );
+
+    // Ctrl+V with a picture on the clipboard (a screenshot) adds it to the open tab
+    {
+      const handoutsBefore = readIndex().handouts.length;
+      const paste = (kind) =>
+        js(`(() => {
+          const bytes = Uint8Array.from(atob('${makePng(320, 200).toString('base64')}'), (c) => c.charCodeAt(0));
+          const data = new DataTransfer();
+          data.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+          window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+          return '${kind}';
+        })()`);
+      await paste('handout');
+      const pasted = await waitFor(() =>
+        readIndex().handouts.find((entry) => entry.name.startsWith('Pasted ')),
+      );
+      check(
+        'pasting a picture in the Handouts tab adds it as a handout',
+        !!pasted && pasted.width === 320 && readIndex().handouts.length === handoutsBefore + 1,
+        JSON.stringify(pasted),
+      );
+      check(
+        'and selects it',
+        (await waitFor(() =>
+          js(
+            `!!document.querySelector('button[aria-label="${pasted?.name}"]')?.parentElement.className.includes('border-accent/70')`,
+          ),
+        )) === true,
+      );
+      // In a text field the paste is the field's
+      await js(`(() => {
+        const field = document.createElement('input');
+        field.id = 'paste-field';
+        document.body.append(field);
+        field.focus();
+      })()`);
+      await js(`(() => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }));
+        document.getElementById('paste-field').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+        document.getElementById('paste-field').remove();
+      })()`);
+      await sleep(800);
+      check('a paste into a text field adds nothing', readIndex().handouts.length === handoutsBefore + 1);
+      await tab('Maps');
+      const mapsBefore = readIndex().maps.length;
+      const loadedBefore = readIndex().settings.currentMapId;
+      await paste('map');
+      const pastedMap = await waitFor(() =>
+        readIndex().maps.find((entry) => entry.name.startsWith('Pasted ')),
+      );
+      check(
+        'in the Maps tab it is added as a map, without loading it over the one players see',
+        !!pastedMap &&
+          readIndex().maps.length === mapsBefore + 1 &&
+          readIndex().settings.currentMapId === loadedBefore,
+        JSON.stringify(pastedMap),
+      );
+      // Removed again, so the maps later steps count on are the seeded ones
+      if (pastedMap) {
+        await click(`[aria-label="Options for ${pastedMap.name}"]`);
+        await sleep(200);
+        await clickText('Remove…');
+        await sleep(300);
+        await js(
+          `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
+        );
+        await waitFor(() => !readIndex().maps.some((entry) => entry.id === pastedMap.id));
+      }
+      await tab('Handouts');
+      await sleep(300);
+    }
 
     // On the player screen, a handout moves with a drag and zooms around the pointer
     await js(
@@ -2656,6 +2908,19 @@ app.whenReady().then(async () => {
     await press('Escape');
     await sleep(300);
     check('and Esc closes them', !(await js(`!!document.querySelector('[role="dialog"]')`)));
+
+    // Esc leaves any other tool for the View tool
+    const pressedTool = () =>
+      js(`document.querySelector('[aria-label="Tool"] [aria-pressed="true"]')?.textContent.trim()`);
+    await press('f');
+    await sleep(200);
+    const inFog = await pressedTool();
+    await press('Escape');
+    check(
+      'Esc goes back to the View tool',
+      inFog === 'Fog' && (await waitFor(async () => (await pressedTool()) === 'View')) === true,
+      `${inFog} → ${await pressedTool()}`,
+    );
 
     // In a confirmation dialog, keyboard focus stays where it is moved to
     const focusedText = () => js(`document.activeElement?.textContent.trim() ?? ''`);
