@@ -144,6 +144,16 @@
           "items": { "$ref": "#/$defs/room" },
           "description": "Fog rooms the DM marked out; only the DM sees them."
         },
+        "timeOfDay": {
+          "enum": ["day", "dawn", "dusk", "night"],
+          "description": "Dawn, dusk and night tint and darken the map on the player screen. Default \"day\"."
+        },
+        "brightness": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 1,
+          "description": "How bright the player screen shows the map. Default 1."
+        },
         "extensions": { "$ref": "#/$defs/extensions" }
       }
     },

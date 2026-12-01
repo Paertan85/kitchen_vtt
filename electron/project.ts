@@ -21,6 +21,13 @@ import { normalizeGrid } from '../src/lib/grid';
 import { type AreaReport, normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
+import {
+  DEFAULT_BRIGHTNESS,
+  DEFAULT_TIME_OF_DAY,
+  isTimeOfDay,
+  parseBrightness,
+  type TimeOfDay,
+} from '../src/lib/timeOfDay';
 import { EFFECT_STYLES } from '../src/lib/effects';
 import { cleanSettingsPatch } from '../src/lib/settings';
 import {
@@ -108,6 +115,9 @@ interface ProjectMapRecord {
   rooms?: FogRoom[];
   /** DM-only markers; optional, so older readers ignore them (and show players nothing) */
   markers?: MapMarker[];
+  /** Time of day and brightness; optional, so older readers show the map as it is */
+  timeOfDay?: TimeOfDay;
+  brightness?: number;
   /** Paths inside the archive */
   media: string;
   thumb?: string;
@@ -196,6 +206,8 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
       circles: map.circles.map((area) => ({ ...area, color: EFFECT_STYLES[area.kind].color })),
       rooms: map.rooms,
       markers: map.markers,
+      timeOfDay: map.timeOfDay,
+      brightness: map.brightness,
       media,
       ...(thumb ? { thumb } : {}),
       ...(fog ? { fog } : {}),
@@ -697,6 +709,9 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
         rooms: normalizeRooms(record.rooms),
         // Optional: files from before markers existed simply have none
         markers: normalizeMarkers(record.markers),
+        // Optional: files from before time of day existed are plain day
+        timeOfDay: isTimeOfDay(record.timeOfDay) ? record.timeOfDay : DEFAULT_TIME_OF_DAY,
+        brightness: parseBrightness(record.brightness) ?? DEFAULT_BRIGHTNESS,
         addedAt: now,
       });
     }

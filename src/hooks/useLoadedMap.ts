@@ -1,5 +1,5 @@
 // The map loaded in the DM window: its media and the per-map view the DM
-// changes (zoom, orientation, grid, fog rooms, markers), held as one object.
+// changes (zoom, orientation, grid, fog rooms, markers, time of day), held as one object.
 //
 // Loading and unloading replace the whole object, so no per-map value can be
 // left over from the previous map: a new field gets its value from the
@@ -10,6 +10,7 @@
 import { useCallback, useState } from 'react';
 import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MediaType } from '../types/map';
 import type { Size } from '../lib/geometry';
+import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, type TimeOfDay } from '../lib/timeOfDay';
 
 export interface LoadedMap {
   /** Library id, or null when no map is loaded */
@@ -28,6 +29,9 @@ export interface LoadedMap {
   rooms: FogRoom[];
   /** The DM's markers on the map; only the DM sees them */
   markers: MapMarker[];
+  /** Time of day and brightness on the player screen */
+  timeOfDay: TimeOfDay;
+  brightness: number;
 }
 
 const NO_MAP: LoadedMap = {
@@ -42,6 +46,8 @@ const NO_MAP: LoadedMap = {
   grid: null,
   rooms: [],
   markers: [],
+  timeOfDay: DEFAULT_TIME_OF_DAY,
+  brightness: DEFAULT_BRIGHTNESS,
 };
 
 /** A library entry, loaded from `mediaUrl`; its size follows once the media has loaded. */
@@ -57,6 +63,8 @@ const loadedFrom = (meta: MapEntryMeta, mediaUrl: string): LoadedMap => ({
   grid: meta.grid,
   rooms: meta.rooms,
   markers: meta.markers,
+  timeOfDay: meta.timeOfDay,
+  brightness: meta.brightness,
 });
 
 type Change<T> = T | ((current: T) => T);
@@ -88,5 +96,7 @@ export function useLoadedMap() {
     setGrid: useCallback((grid: MapGrid | null) => set('grid', grid), [set]),
     setRooms: useCallback((change: Change<FogRoom[]>) => set('rooms', change), [set]),
     setMarkers: useCallback((change: Change<MapMarker[]>) => set('markers', change), [set]),
+    setTimeOfDay: useCallback((time: TimeOfDay) => set('timeOfDay', time), [set]),
+    setBrightness: useCallback((brightness: number) => set('brightness', brightness), [set]),
   };
 }

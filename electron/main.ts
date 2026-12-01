@@ -36,6 +36,7 @@ import { isLoadingHint } from '../src/lib/loadingHints';
 import { DEFAULT_SETTINGS, isDisplayId, parseOpacity, PORTRAIT_ROTATIONS } from '../src/lib/settings';
 import { isPingColor, type PingMark } from '../src/lib/ping';
 import { isListingName, isSlideshowSeconds } from '../src/lib/slideshow';
+import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -320,6 +321,8 @@ function normalizeMapState(value: unknown): MapState | null {
     areaGrid: normalizeAreaGrid(state.areaGrid),
     effectOpacity: parseOpacity(state.effectOpacity) ?? DEFAULT_SETTINGS.effectOpacity,
     areaOpacity: parseOpacity(state.areaOpacity) ?? DEFAULT_SETTINGS.areaOpacity,
+    timeOfDay: isTimeOfDay(state.timeOfDay) ? state.timeOfDay : DEFAULT_TIME_OF_DAY,
+    brightness: parseBrightness(state.brightness) ?? DEFAULT_BRIGHTNESS,
   };
 }
 
@@ -448,6 +451,8 @@ const HELD_FIELDS = [
   'areas',
   'grid',
   'areaGrid',
+  'timeOfDay',
+  'brightness',
 ] as const satisfies readonly (keyof MapState)[];
 
 /** The state the player screen gets: the DM window's, with the held map in it while held. */

@@ -203,6 +203,8 @@ All optional. They are only taken over when the library being imported into is e
 | `grid`             | `null`          | The map's own grid, below. `null` until measured.                                            |
 | `circles`          | none            | Spell areas, below, at most 50. (Named after the first shape, the circle.)                   |
 | `rooms`            | none            | Fog rooms, below, at most 100. Only the DM sees them.                                        |
+| `timeOfDay`        | `"day"`         | `"day"`, `"dawn"`, `"dusk"` or `"night"`: dawn, dusk and night tint and darken the map.      |
+| `brightness`       | `1`             | How bright the player screen shows the map, `0.2` to `1`.                                    |
 
 ### grid
 

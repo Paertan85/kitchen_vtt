@@ -2,7 +2,8 @@
 // moves, whatever the tool. The tools' options are the DM's own; these are the
 // player screen's, much as a presenter view keeps the audience's controls
 // apart from the speaker's. In order: the player screen (open or close it, and
-// beside it a menu of the screens to put it on), Blackout, Slideshow and Hold, then True scale, Fill screen, the zoom lock and the
+// beside it a menu of the screens to put it on), Blackout, Slideshow and Hold,
+// then the map's time of day, True scale, Fill screen, the zoom lock and the
 // player view's zoom.
 //
 // They sit together in one dark track, each with an icon, so they read apart
@@ -30,15 +31,27 @@ import {
   LockOpen,
   Monitor,
   MonitorOff,
+  Moon,
   Pause,
+  Sun,
+  Sunrise,
+  Sunset,
 } from 'lucide-react';
-import { Button, Divider, inputClass } from '../ui/controls';
+import { Button, Divider, Slider, inputClass } from '../ui/controls';
 import { Menu, type MenuItem } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from '../lib/geometry';
 import { keyLabel } from '../lib/platform';
 import type { DmPlayerScreen, DmPlayerView, TrueScaleNeed } from '../hooks/useDmController';
 import type { PlayerScreenOption } from '../types/map';
+import {
+  isPlainDaylight,
+  MAX_BRIGHTNESS,
+  MIN_BRIGHTNESS,
+  TIME_OF_DAY_LABELS,
+  TIMES_OF_DAY,
+  type TimeOfDay,
+} from '../lib/timeOfDay';
 
 interface PlayerControlsProps {
   playerView: DmPlayerView;
@@ -248,6 +261,7 @@ export const PlayerControls = memo(function PlayerControls({
         <MainLabel>Hold</MainLabel>
       </Button>
       <Divider />
+      <TimeOfDayControl playerView={playerView} hasMap={hasMap} />
       <Button
         ref={trueScaleRef}
         className={COMPACT_PADDING}
@@ -317,6 +331,81 @@ export const PlayerControls = memo(function PlayerControls({
     </div>
   );
 });
+
+const TIME_OF_DAY_ICONS: Record<TimeOfDay, typeof Sun> = {
+  day: Sun,
+  dawn: Sunrise,
+  dusk: Sunset,
+  night: Moon,
+};
+
+/**
+ * The map's time of day and brightness on the player screen, kept for each
+ * map: a button showing the time, which opens the choices and the slider.
+ * Gold while the map isn't shown as it is.
+ */
+function TimeOfDayControl({ playerView, hasMap }: { playerView: DmPlayerView; hasMap: boolean }) {
+  const { timeOfDay, brightness, setTimeOfDay, setBrightness } = playerView;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    if (!hasMap) setOpen(false);
+  }, [hasMap]);
+  const Icon = TIME_OF_DAY_ICONS[timeOfDay];
+  const changed = !isPlainDaylight(timeOfDay, brightness);
+  const percent = Math.round(brightness * 100);
+  return (
+    <>
+      <Button
+        ref={buttonRef}
+        className={COMPACT_PADDING}
+        tone={changed ? 'on' : 'plain'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((shown) => !shown)}
+        disabled={!hasMap}
+        title={`Time of day: ${TIME_OF_DAY_LABELS[timeOfDay]}, ${percent}% brightness. Dawn, dusk and night tint and darken this map on the player screen; the brightness darkens it further. Kept for each map.`}
+      >
+        <Icon aria-hidden="true" className="h-4 w-4" />
+        <Label>{TIME_OF_DAY_LABELS[timeOfDay]}</Label>
+      </Button>
+      <Popover open={open} onClose={close} anchorRef={buttonRef} label="Time of day">
+        <p className="mb-2 text-muted">On the player screen, for this map</p>
+        <div role="group" aria-label="Time of day" className="flex rounded bg-ground">
+          {TIMES_OF_DAY.map((time) => {
+            const TimeIcon = TIME_OF_DAY_ICONS[time];
+            return (
+              <Button
+                key={time}
+                tone={time === timeOfDay ? 'on' : 'plain'}
+                aria-pressed={time === timeOfDay}
+                className="flex-1 px-2!"
+                onClick={() => setTimeOfDay(time)}
+              >
+                <TimeIcon aria-hidden="true" className="h-4 w-4" />
+                {TIME_OF_DAY_LABELS[time]}
+              </Button>
+            );
+          })}
+        </div>
+        <label className="mt-3 flex items-center gap-3 text-muted">
+          Brightness
+          <Slider
+            label="Brightness"
+            value={brightness}
+            min={MIN_BRIGHTNESS}
+            max={MAX_BRIGHTNESS}
+            step={0.05}
+            onChange={(value) => setBrightness(value)}
+            className="min-w-0 flex-1"
+          />
+          <span className="w-10 text-right tabular-nums text-ink">{percent}%</span>
+        </label>
+      </Popover>
+    </>
+  );
+}
 
 /** A screen as its menu item reads: “Screen 2: DELL U2415, 1920 × 1080”. */
 const screenText = (option: PlayerScreenOption) =>

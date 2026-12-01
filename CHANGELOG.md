@@ -44,6 +44,12 @@ All notable changes to this project are documented here. The format is based on
   let go: the old map fades out, and the new one fades in once it has
   loaded, instead of a hard cut. Nothing of the new map is drawn over the
   old one, and only one map is held at a time.
+- **Time of day**, in the player controls: dawn, dusk and night tint and
+  darken the map on the player screen, and a brightness slider darkens it
+  further. One layer multiplies the map's colours, so its texture and
+  contrast still show through. Kept for each map, and in project files. A
+  map at plain day and full brightness has no layer at all; over a video
+  map the layer costs about as much as fog and a painted effect do.
 - **Menu → Move the player view when you let go:** dragging the player frame
   changes the player screen only once the mouse is let go, and zooming it
   with the wheel once the wheel rests, without pressing H first. It also

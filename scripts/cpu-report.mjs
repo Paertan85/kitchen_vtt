@@ -276,6 +276,25 @@ async function run() {
     const radius = Math.min(stage.w, stage.h) / 5;
 
     await measure('idle', () => sleep(ACTION_MS));
+
+    // Time of day: Night puts one multiply layer over the map on the player
+    // screen; over a video it could keep Chromium from handing the video
+    // straight to the graphics hardware. Back to Day after, which has none.
+    const timeOfDay = (label) =>
+      js(`(async () => {
+        const button = [...document.querySelectorAll('[aria-label="Player screen"] button')].find((b) => b.title.startsWith('Time of day'));
+        button.click();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        [...document.querySelectorAll('[role="dialog"][aria-label="Time of day"] button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        button.click();
+      })()`);
+    const nightLayer = () => js(`!!document.querySelector('[aria-label="Time of day"]')`, player);
+    await timeOfDay('Night');
+    await sleep(1500);
+    await measure('  idle, Night time of day', () => sleep(ACTION_MS), nightLayer);
+    await timeOfDay('Day');
+    await sleep(1000);
     await tool('V');
     await measure('mouse moving over the map, View tool', () => move(x, y, radius));
 

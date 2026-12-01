@@ -500,6 +500,60 @@ app.whenReady().then(async () => {
       await sleep(600);
     }
 
+    // Time of day: Night tints and darkens the map on the player screen with
+    // one multiply layer, and the brightness darkens it further; both are kept
+    // for the map. Plain day at full brightness has no layer at all.
+    {
+      const layer = () =>
+        js(
+          `(() => { const el = document.querySelector('[aria-label="Time of day"]');
+            return el ? getComputedStyle(el).mixBlendMode + ' ' + getComputedStyle(el).backgroundColor : null; })()`,
+          player,
+        );
+      const alpha = () => readIndex().maps.find((m) => m.id === 'm_alpha');
+      const openTime = () =>
+        js(
+          `[...document.querySelectorAll('[aria-label="Player screen"] button')].find((b) => b.title.startsWith('Time of day')).click()`,
+        );
+      const pickTime = (label) =>
+        js(
+          `[...document.querySelectorAll('[role="dialog"][aria-label="Time of day"] button')].find((b) => b.textContent.trim() === '${label}').click()`,
+        );
+      const setBrightness = (value) =>
+        js(`(() => {
+          const input = document.querySelector('[role="dialog"] input[aria-label="Brightness"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+      check('a map in plain daylight has no layer over it', (await layer()) === null);
+      await openTime();
+      await sleep(200);
+      await pickTime('Night');
+      check(
+        'Night tints the map on the player screen with a multiply layer',
+        ((await waitFor(layer)) ?? '').startsWith('multiply rgb(85, 105, 170)'),
+        String(await layer()),
+      );
+      check('and is kept for the map', (await waitFor(() => alpha().timeOfDay === 'night')) === true);
+      await setBrightness(0.5);
+      check(
+        'the brightness darkens it further, and is kept too',
+        (await waitFor(async () => (await layer())?.endsWith('rgb(43, 53, 85)'))) === true &&
+          (await waitFor(() => alpha().brightness === 0.5)) === true,
+        String(await layer()),
+      );
+      await pickTime('Day');
+      await setBrightness(1);
+      check(
+        'back to Day at full brightness, the layer is gone',
+        (await waitFor(async () => (await layer()) === null)) === true &&
+          (await waitFor(() => alpha().timeOfDay === 'day' && alpha().brightness === 1)) === true,
+      );
+      await openTime();
+      await sleep(200);
+    }
+
     // The View tool's pings: Circle pulses a ring where clicked, Dot follows
     // a held button with a trail, both for the players too, in the chosen colour
     {

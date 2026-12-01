@@ -36,6 +36,7 @@ import { keyLabel } from '../lib/platform';
 import { releaseVideo } from '../lib/video';
 import { slideshowPictureUrl } from '../lib/slideshow';
 import { PING_COLOR_STYLES, PingTrail, type PingMark } from '../lib/ping';
+import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, lightColor } from '../lib/timeOfDay';
 
 const PLAYER_FOG_COLOR = '#000000';
 const MIN_HANDOUT_ZOOM = 0.1;
@@ -71,6 +72,8 @@ const INITIAL_STATE: MapState = {
   areaGrid: null,
   effectOpacity: DEFAULT_SETTINGS.effectOpacity,
   areaOpacity: DEFAULT_SETTINGS.areaOpacity,
+  timeOfDay: DEFAULT_TIME_OF_DAY,
+  brightness: DEFAULT_BRIGHTNESS,
 };
 
 export function PlayerScreen() {
@@ -469,6 +472,8 @@ export function PlayerScreen() {
   const mediaStyle = mediaSize
     ? { width: mediaSize.w, height: mediaSize.h }
     : { visibility: 'hidden' as const };
+  // Dawn, dusk, night and the brightness: one colour the map is multiplied by, or none
+  const light = lightColor(state.timeOfDay, state.brightness);
   const controlClass = `absolute z-30 flex h-9 w-9 items-center justify-center rounded border border-white/15 bg-black/60 text-white/80 transition-opacity duration-300 hover:text-white ${
     controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
   }`;
@@ -539,6 +544,14 @@ export function PlayerScreen() {
               className="pointer-events-none absolute inset-0 h-full w-full"
               style={{ opacity: state.effectOpacity }}
             />
+            {/* Over the map and its effects, so the map's own texture shows through */}
+            {light && (
+              <div
+                aria-label="Time of day"
+                className="pointer-events-none absolute inset-0"
+                style={{ backgroundColor: light, mixBlendMode: 'multiply' }}
+              />
+            )}
             <DrawnAreas
               discs={state.areas}
               media={mediaSize}

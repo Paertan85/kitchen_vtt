@@ -784,13 +784,35 @@ app.whenReady().then(async () => {
     // view state and settings, then export, empty the library and import.
     const c = await lib.addMap(await fixture('gamma.png', makePng({ width: 80, height: 40 })));
     await lib.reorderMaps([b.id, c.id]);
+    check(
+      'a new map is plain day at full brightness',
+      (await lib.loadSnapshot()).maps.find((map) => map.id === c.id)?.timeOfDay === 'day' &&
+        (await lib.loadSnapshot()).maps.find((map) => map.id === c.id)?.brightness === 1,
+    );
     await lib.saveMapView(b.id, {
       zoom: 1.75,
       pan: { x: 10, y: 20 },
       rotation: 270,
       mirrorHorizontal: true,
       mirrorVertical: false,
+      timeOfDay: 'night',
+      brightness: 0.6,
     });
+    {
+      const saved = (await lib.loadSnapshot()).maps.find((map) => map.id === b.id);
+      check(
+        'the time of day and brightness are saved with the view',
+        saved?.timeOfDay === 'night' && saved.brightness === 0.6,
+        JSON.stringify({ timeOfDay: saved?.timeOfDay, brightness: saved?.brightness }),
+      );
+      await lib.saveMapView(b.id, { ...saved, timeOfDay: 'noon', brightness: 0.05 });
+      const kept = (await lib.loadSnapshot()).maps.find((map) => map.id === b.id);
+      check(
+        'an unknown time of day or a brightness out of range is not saved',
+        kept?.timeOfDay === 'night' && kept.brightness === 0.6,
+        JSON.stringify({ timeOfDay: kept?.timeOfDay, brightness: kept?.brightness }),
+      );
+    }
     const letter = await lib.addHandout(await fixture('letter2.png', makePng({ width: 120, height: 60 })));
     await lib.rotateHandout(letter.id, 90);
     await lib.saveSettings({ playerScreenDiagonal: 43, gridSize: 2.5, portraitRotation: 270 });
@@ -2122,6 +2144,14 @@ app.whenReady().then(async () => {
         first.mirrorHorizontal,
     );
     check('imported maps get fresh ids', first.id !== b.id && second.id !== c.id);
+    check(
+      'the time of day travels with the project',
+      first.timeOfDay === 'night' &&
+        first.brightness === 0.6 &&
+        second.timeOfDay === 'day' &&
+        second.brightness === 1,
+      JSON.stringify([first.timeOfDay, first.brightness, second.timeOfDay, second.brightness]),
+    );
     const importedFog = await lib.loadMapFog(first.id);
     check('fog is kept', first.hasFog && importedFog === fogUrl && !second.hasFog);
     check(

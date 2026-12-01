@@ -61,6 +61,7 @@ import { isTypingTarget, keyLabel } from '../lib/platform';
 import { smallerVideoSize } from '../lib/video';
 import type { FrameColor } from '../lib/frameColors';
 import type { PingColor, PingTool } from '../lib/ping';
+import { parseBrightness, type TimeOfDay } from '../lib/timeOfDay';
 import {
   DEFAULT_FEET_PER_CELL,
   gridFits,
@@ -201,6 +202,11 @@ export interface DmPlayerView {
   trueScaleNeeds: TrueScaleNeed | null;
   /** Applies true scale, or starts measuring the grid when that is what it needs */
   trueScale: () => void;
+  /** The map's time of day and brightness on the player screen (kept for each map) */
+  timeOfDay: TimeOfDay;
+  setTimeOfDay: (time: TimeOfDay) => void;
+  brightness: number;
+  setBrightness: (brightness: number) => void;
 }
 
 /** The player screen: whether it is open, and what it shows besides the map. */
@@ -434,6 +440,8 @@ export function useDmController(): DmController {
     grid,
     rooms,
     markers,
+    timeOfDay,
+    brightness,
   } = loadedMap.map;
   const {
     setMediaSize,
@@ -444,6 +452,8 @@ export function useDmController(): DmController {
     setGrid,
     setRooms,
     setMarkers,
+    setTimeOfDay,
+    setBrightness,
   } = loadedMap;
   // The player frame, moved once per animation frame while dragged (see applyPan)
   const [pan, setPan] = useState<MapPan | null>(null);
@@ -731,6 +741,8 @@ export function useDmController(): DmController {
       circles: areas,
       rooms,
       markers,
+      timeOfDay,
+      brightness,
     };
     if (pendingViewSave.current) window.clearTimeout(pendingViewSave.current.timer);
     const timer = window.setTimeout(() => {
@@ -738,7 +750,20 @@ export function useDmController(): DmController {
       saveView(currentMapId, view);
     }, VIEW_SAVE_DELAY_MS);
     pendingViewSave.current = { id: currentMapId, view, timer };
-  }, [currentMapId, zoom, pan, rotation, mirrorHorizontal, mirrorVertical, areas, rooms, markers, saveView]);
+  }, [
+    currentMapId,
+    zoom,
+    pan,
+    rotation,
+    mirrorHorizontal,
+    mirrorVertical,
+    areas,
+    rooms,
+    markers,
+    timeOfDay,
+    brightness,
+    saveView,
+  ]);
 
   useEffect(() => {
     window.addEventListener('beforeunload', flushViewSave);
@@ -1192,6 +1217,8 @@ export function useDmController(): DmController {
       areaGrid,
       effectOpacity,
       areaOpacity,
+      timeOfDay,
+      brightness,
     });
   }, [
     killScreen,
@@ -1211,6 +1238,8 @@ export function useDmController(): DmController {
     areaGrid,
     effectOpacity,
     areaOpacity,
+    timeOfDay,
+    brightness,
   ]);
 
   // The drag or wheel zoom players didn't see has ended: the pan follows the
@@ -1821,13 +1850,27 @@ export function useDmController(): DmController {
 
   const playerViewActions = useHandlers({
     setZoom: (next: number) => setZoom(clampZoom(next)),
+    setTimeOfDay: (time: TimeOfDay) => hasMap && setTimeOfDay(time),
+    setBrightness: (value: number) => {
+      const clean = parseBrightness(value);
+      if (hasMap && clean !== undefined) setBrightness(clean);
+    },
     toggleZoomLock: handleToggleZoomLock,
     toggleFillScreen: handleToggleFillScreen,
     trueScale: handleTrueScale,
   });
   const playerView = useMemo<DmPlayerView>(
-    () => ({ zoom, zoomLocked, fillScreen, atTrueScale, trueScaleNeeds, ...playerViewActions }),
-    [zoom, zoomLocked, fillScreen, atTrueScale, trueScaleNeeds, playerViewActions],
+    () => ({
+      zoom,
+      zoomLocked,
+      fillScreen,
+      atTrueScale,
+      trueScaleNeeds,
+      timeOfDay,
+      brightness,
+      ...playerViewActions,
+    }),
+    [zoom, zoomLocked, fillScreen, atTrueScale, trueScaleNeeds, timeOfDay, brightness, playerViewActions],
   );
 
   const playerScreenActions = useHandlers({

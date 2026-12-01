@@ -2,6 +2,7 @@
 
 import type { FrameColor } from '../lib/frameColors';
 import type { PingColor } from '../lib/ping';
+import type { TimeOfDay } from '../lib/timeOfDay';
 
 export type MediaType = 'image' | 'video';
 
@@ -51,6 +52,10 @@ export interface MapState {
   effectOpacity: number;
   /** How strongly spell areas are filled (the Spell areas opacity setting) */
   areaOpacity: number;
+  /** The map's time of day: dawn, dusk and night tint and darken it */
+  timeOfDay: TimeOfDay;
+  /** How bright the map is shown, MIN_BRIGHTNESS to 1 */
+  brightness: number;
 }
 
 /** The kill screen: one of KILL_PHRASES (src/lib/killScreen.ts), turned like a portrait handout. */
@@ -136,6 +141,10 @@ export interface MapView {
   rooms: FogRoom[];
   /** The DM's markers on this map */
   markers: MapMarker[];
+  /** Time of day on the player screen */
+  timeOfDay: TimeOfDay;
+  /** How bright the player screen shows the map, MIN_BRIGHTNESS to 1 */
+  brightness: number;
 }
 
 /** The colours a marker can be. */
@@ -232,6 +241,10 @@ export interface MapEntryMeta {
   circles: SpellArea[];
   rooms: FogRoom[];
   markers: MapMarker[];
+  /** Time of day on the player screen; day for maps from before it existed */
+  timeOfDay: TimeOfDay;
+  /** How bright the player screen shows the map; 1 for maps from before it existed */
+  brightness: number;
   /** Epoch ms when the map was added */
   addedAt: number;
 }

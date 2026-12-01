@@ -25,6 +25,7 @@ import { EXTENSIONS } from './mediaFiles';
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
+import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { normalizeGrid } from '../src/lib/grid';
 
 export const LIBRARY_DIR = () => path.join(app.getPath('userData'), 'library');
@@ -197,6 +198,9 @@ function parseIndex(raw: string): IndexShape {
           circles: normalizeAreas(m.circles),
           rooms: normalizeRooms(m.rooms),
           markers: normalizeMarkers(m.markers),
+          // Maps from before time of day existed are plain day
+          timeOfDay: isTimeOfDay(m.timeOfDay) ? m.timeOfDay : DEFAULT_TIME_OF_DAY,
+          brightness: parseBrightness(m.brightness) ?? DEFAULT_BRIGHTNESS,
         };
       }),
   };
