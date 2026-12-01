@@ -494,6 +494,16 @@ export const Toolbar = memo(function Toolbar({
                   </Button>
                 )}
               />
+              {tool === 'view' && (
+                <Button
+                  tone={settings.showGridToPlayers ? 'on' : 'plain'}
+                  aria-pressed={settings.showGridToPlayers}
+                  onClick={settings.toggleGridToPlayers}
+                  title="Show grid on player screen: the grid measured for the map, drawn for the players too. Also in Settings."
+                >
+                  Show grid
+                </Button>
+              )}
             </>
           )}
         </div>

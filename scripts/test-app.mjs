@@ -2285,6 +2285,30 @@ app.whenReady().then(async () => {
       await sleep(200);
     }
 
+    // The View tool's Show grid button draws the map's grid on the player screen
+    const playerGridCell = () =>
+      js(`document.querySelector('[aria-label="Grid"] pattern')?.getAttribute('width') ?? null`, player);
+    const showGridPressed = () =>
+      js(
+        `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show grid')?.getAttribute('aria-pressed') ?? null`,
+      );
+    check('the View tool offers Show grid, off at first', (await showGridPressed()) === 'false');
+    await clickText('Show grid');
+    check(
+      'Show grid draws the map’s grid on the player screen',
+      (await waitFor(async () => (await playerGridCell()) !== null)) &&
+        (await waitFor(() => readIndex().settings.showGridToPlayers === true)) &&
+        (await showGridPressed()) === 'true',
+      String(await playerGridCell()),
+    );
+    await clickText('Show grid');
+    check(
+      'and a second click takes it away',
+      (await waitFor(async () => (await playerGridCell()) === null)) &&
+        (await waitFor(() => readIndex().settings.showGridToPlayers === false)),
+      String(await playerGridCell()),
+    );
+
     // The Measure tool: a drag shows the distance in feet. Movement counts
     // diagonals 5/10 until the settings menu says otherwise, and players only
     // see the ruler when it is shown to them
@@ -2331,9 +2355,7 @@ app.whenReady().then(async () => {
       (await distance()) === `${3 * feetPerCell} ft`,
     );
     check('that is saved', (await waitFor(() => readIndex().settings.diagonalRule === 'uniform')) === true);
-    // The map's measured grid on the player screen
-    const playerGridCell = () =>
-      js(`document.querySelector('[aria-label="Grid"] pattern')?.getAttribute('width') ?? null`, player);
+    // The same setting, from the Settings dialog
     const gridItem = 'Show the map’s grid on the player screen';
     check('players see no grid until it is shown to them', (await playerGridCell()) === null);
     await settingsCheck(gridItem);

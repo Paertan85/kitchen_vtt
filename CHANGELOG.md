@@ -54,6 +54,10 @@ All notable changes to this project are documented here. The format is based on
   changes the player screen only once the mouse is let go, and zooming it
   with the wheel once the wheel rests, without pressing H first. It also
   saves the player window redrawing on every move of the mouse.
+- **Show grid**, in the View tool's bar beside **Whole map:** draws the
+  map's measured grid on the player screen, or takes it away again, without
+  opening Settings. It is the same setting as **Settings → Show the map’s
+  grid on the player screen**.
 
 ### Changed
 
