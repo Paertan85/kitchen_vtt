@@ -61,7 +61,14 @@ import { isTypingTarget, keyLabel } from '../lib/platform';
 import { smallerVideoSize } from '../lib/video';
 import type { FrameColor } from '../lib/frameColors';
 import type { PingColor, PingTool } from '../lib/ping';
-import { DEFAULT_FEET_PER_CELL, gridFromCorners } from '../lib/grid';
+import {
+  DEFAULT_FEET_PER_CELL,
+  gridFits,
+  gridFromCorners,
+  gridFromFit,
+  nearestFit,
+  type GridFit,
+} from '../lib/grid';
 import { MAX_AREAS, toDrawnAreas } from '../lib/areas';
 import { confirmAction, notify, pressedControl, type Anchor } from '../ui/notify';
 
@@ -319,7 +326,11 @@ export interface DmCalibration {
   /** The grid the corners and fields give, or null until there are two corners */
   preview: MapGrid | null;
   hasGrid: boolean;
+  /** The grids of whole squares that fit the map, fewest squares first */
+  fits: GridFit[];
   change: (calibration: Calibration) => void;
+  /** Show the next grid that fits the image: smaller (1) or larger (-1) squares */
+  stepFit: (direction: 1 | -1) => void;
   save: () => void;
   remove: () => void;
   cancel: () => void;
@@ -341,6 +352,9 @@ export interface DmController {
 }
 
 const VIEW_SAVE_DELAY_MS = 400;
+
+/** The square size the first fit to the image size is nearest, on a map without a grid (pixels) */
+const USUAL_CELL_PX = 100;
 
 /** The arrow keys' directions on screen, for nudging an area. */
 const ARROW_DIRECTIONS: Record<string, Point> = {
@@ -1328,7 +1342,7 @@ export function useDmController(): DmController {
 
   const beginCalibration = (feetPerCell = DEFAULT_FEET_PER_CELL) => {
     setSelectedAreaId(null);
-    setCalibration({ points: [], squares: '1', feet: String(feetPerCell) });
+    setCalibration({ points: [], squares: '1', feet: String(feetPerCell), fit: null });
   };
   const startCalibration = () => {
     if (mediaUrl) beginCalibration(grid?.feetPerCell);
@@ -1340,23 +1354,53 @@ export function useDmController(): DmController {
     if (meta && (await loadMap(meta))) beginCalibration(meta.grid?.feetPerCell);
   };
 
+  // The grids of whole squares that fit the map, to step through instead of
+  // measuring; worked out once each time measuring starts
+  const measuringGrid = calibration !== null;
+  const gridFitList = useMemo(
+    () => (measuringGrid && mediaSize ? gridFits(mediaSize.w, mediaSize.h) : []),
+    [measuringGrid, mediaSize],
+  );
+  const shownFit = !calibration || calibration.fit === null ? null : (gridFitList[calibration.fit] ?? null);
+
   const calibrationPreview = calibration
-    ? calibration.points.length === 2
-      ? gridFromCorners(
-          calibration.points[0],
-          calibration.points[1],
-          parseFloat(calibration.squares),
-          parseFloat(calibration.feet),
-        )
-      : null
+    ? shownFit
+      ? gridFromFit(shownFit, parseFloat(calibration.feet))
+      : calibration.points.length === 2
+        ? gridFromCorners(
+            calibration.points[0],
+            calibration.points[1],
+            parseFloat(calibration.squares),
+            parseFloat(calibration.feet),
+          )
+        : null
     : null;
 
+  // A click on the map measures by hand, leaving the fit to the image size
   const handleCalibrationPoint = (point: Point) =>
     setCalibration((current) =>
       current
-        ? { ...current, points: current.points.length >= 2 ? [point] : [...current.points, point] }
+        ? {
+            ...current,
+            fit: null,
+            points: current.points.length >= 2 || current.fit !== null ? [point] : [...current.points, point],
+          }
         : current,
     );
+
+  /**
+   * The next fit to the image size, with smaller (1) or larger (-1) squares.
+   * The first step shows the fit nearest the map's grid, or a usual square
+   * size for a map without one.
+   */
+  const stepGridFit = (direction: 1 | -1) => {
+    if (!calibration || gridFitList.length === 0) return false;
+    const fit =
+      calibration.fit === null
+        ? nearestFit(gridFitList, grid?.cell ?? USUAL_CELL_PX)
+        : clamp(calibration.fit + direction, 0, gridFitList.length - 1);
+    setCalibration({ ...calibration, points: [], fit });
+  };
 
   const saveGrid = async (next: MapGrid | null) => {
     if (!currentMapId) return;
@@ -1537,8 +1581,16 @@ export function useDmController(): DmController {
     addMaps: () => void handleAddMaps(),
     toggleLibrary: () => handleToggleLibrary(),
     toggleInterface: () => handleToggleInterface(),
-    nudgeArea: (event) =>
-      !!selectedAreaId && spellAreas.nudge(selectedAreaId, ARROW_DIRECTIONS[event.key], event.shiftKey),
+    // While the grid is measured, ← and → step through the grids that fit the image
+    nudgeArea: (event) => {
+      if (calibration) {
+        const step = ARROW_DIRECTIONS[event.key].x;
+        return step !== 0 && stepGridFit(step > 0 ? 1 : -1);
+      }
+      return (
+        !!selectedAreaId && spellAreas.nudge(selectedAreaId, ARROW_DIRECTIONS[event.key], event.shiftKey)
+      );
+    },
     // A focused button handles Enter itself
     loadSelectedMap: (event) =>
       !!selectedMapId && !(event.target instanceof HTMLButtonElement) && handleLoadMap(selectedMapId),
@@ -1860,6 +1912,7 @@ export function useDmController(): DmController {
 
   const calibrationActions = useHandlers({
     change: (next: Calibration) => setCalibration(next),
+    stepFit: stepGridFit,
     save: () => {
       if (calibrationPreview) void saveGrid(calibrationPreview);
     },
@@ -1867,7 +1920,7 @@ export function useDmController(): DmController {
     cancel: () => setCalibration(null),
   });
   const calibrationGroup: DmCalibration | null = calibration
-    ? { calibration, preview: calibrationPreview, hasGrid: !!grid, ...calibrationActions }
+    ? { calibration, preview: calibrationPreview, hasGrid: !!grid, fits: gridFitList, ...calibrationActions }
     : null;
 
   const gridCell =

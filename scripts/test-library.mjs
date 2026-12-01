@@ -812,6 +812,47 @@ app.whenReady().then(async () => {
     check('feet convert to pixels', gridLib.feetToPixels(15, measured) === 300);
     check('a zero-size grid is rejected', gridLib.normalizeGrid({ cell: 0, feetPerCell: 5 }) === null);
 
+    // ── Grids that fit the image size ────────────────────────────────────────
+    {
+      const fits = gridLib.gridFits(3000, 2000);
+      const counts = fits.map((fit) => `${fit.across}x${fit.down}`);
+      check(
+        'the grids of whole squares that fit an image are found, fewest squares first',
+        counts[0] === '3x2' &&
+          counts.includes('30x20') &&
+          counts.includes('60x40') &&
+          !counts.includes('31x21'),
+        counts.join(' '),
+      );
+      check(
+        'each fit is whole squares both ways',
+        fits.every(
+          (fit) => Math.abs(fit.across * fit.cell - 3000) <= 1 && Math.abs(fit.down * fit.cell - 2000) <= 1,
+        ),
+      );
+      // A 30 × 20 map scaled to 4000 px wide is 2667 px high, not 2666.67
+      const scaled = gridLib.gridFits(4000, 2667).find((fit) => fit.across === 30);
+      check('a map scaled to a fractional square still fits', scaled?.down === 20, JSON.stringify(scaled));
+      check(
+        'no fit has squares smaller than 16 pixels',
+        gridLib.gridFits(1000, 1000).every((fit) => fit.cell >= 16),
+      );
+      check('an image without a size has no fits', gridLib.gridFits(0, 100).length === 0);
+      check(
+        'the fit nearest a square size is picked by ratio',
+        fits[gridLib.nearestFit(fits, 98)]?.across === 30 && gridLib.nearestFit([], 100) === -1,
+      );
+      const fitted = gridLib.gridFromFit({ across: 30, down: 20, cell: 100 }, 5);
+      check(
+        'a fit gives a grid from the top-left corner',
+        fitted?.cell === 100 &&
+          fitted.offsetX === 0 &&
+          fitted.offsetY === 0 &&
+          fitted.feetPerCell === 5 &&
+          gridLib.gridFromFit({ across: 30, down: 20, cell: 100 }, 0) === null,
+      );
+    }
+
     // ── Grid size from file and folder names (the same cases as Mini Gridder) ─
     const cellOf = (names, w, h) => gridLib.cellFromNames(names, w, h);
     check('a folder name gives the grid', cellOf(['forest_map', 'forest_32x32', 'maps'], 3200, 3200) === 100);

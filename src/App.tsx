@@ -47,7 +47,9 @@ export function App() {
             calibration={calibration.calibration}
             preview={calibration.preview}
             hasGrid={calibration.hasGrid}
+            fits={calibration.fits}
             onChange={calibration.change}
+            onStepFit={calibration.stepFit}
             onSave={calibration.save}
             onRemove={calibration.remove}
             onCancel={calibration.cancel}

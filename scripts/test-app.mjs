@@ -2745,6 +2745,52 @@ app.whenReady().then(async () => {
     await press('Escape');
     await sleep(200);
     check('Esc stops measuring', !(await js(`!!document.querySelector('[aria-label="Grid calibration"]')`)));
+
+    // Fit to image size: → and ← step through the grids of whole squares that
+    // fit the map (800 × 600 here), and Save grid keeps the one shown
+    {
+      await click('[aria-label="Menu"]');
+      await sleep(100);
+      await clickText('Measure map grid…');
+      await sleep(300);
+      const fitText = () =>
+        js(`document.querySelector('[aria-label="Fit to the image size"]')?.textContent ?? ''`);
+      const parseFit = (text) => {
+        const match = /(\d+) × (\d+) squares, ([\d.]+) px/.exec(text);
+        return match && { across: Number(match[1]), down: Number(match[2]), cell: Number(match[3]) };
+      };
+      await press('ArrowRight');
+      const first = parseFit(await waitFor(fitText));
+      await press('ArrowRight');
+      const second = parseFit(await waitFor(async () => (await fitText()) !== '' && (await fitText())));
+      check(
+        '→ fits the grid to the image size, then steps to smaller squares',
+        !!first &&
+          !!second &&
+          // The bar shows the square to a tenth of a pixel
+          Math.abs(first.across * first.cell - 800) < first.across * 0.05 &&
+          Math.abs(first.down * first.cell - 600) < first.down * 0.05 &&
+          second.across > first.across &&
+          Math.abs(second.across * second.cell - 800) < second.across * 0.05,
+        JSON.stringify({ first, second }),
+      );
+      await press('ArrowLeft');
+      await sleep(100);
+      check(
+        '← steps back to larger squares',
+        JSON.stringify(parseFit(await fitText())) === JSON.stringify(first),
+      );
+      await clickText('Save grid');
+      const savedFit = await waitFor(() => {
+        const grid = readIndex().maps.find((m) => m.id === other)?.grid;
+        return !!first && Math.abs(grid?.cell * first.across - 800) < 1e-6 && grid;
+      });
+      check(
+        'Save grid keeps the fit, from the top-left corner',
+        !!savedFit && savedFit.offsetX === 0 && savedFit.offsetY === 0,
+        JSON.stringify(savedFit),
+      );
+    }
     await loadMap(loadedName);
     await waitFor(() => readIndex().settings.currentMapId === wasLoaded);
     await sleep(600);

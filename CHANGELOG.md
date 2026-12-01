@@ -35,6 +35,11 @@ All notable changes to this project are documented here. The format is based on
   view and Ctrl + wheel over the frame the player view, the other way round
   from the default. The wheel still sizes brushes, circles, markers and
   spell areas.
+- **Fit the grid to the image size**, while measuring a map's grid
+  (**Menu → Measure map grid…**): **Fit to image size**, or → and ←, steps
+  through the grids with a whole number of squares across and down the map,
+  shown over it, until one lines up. Quicker than measuring, for maps whose
+  names give no grid. A click on the map goes back to measuring by hand.
 
 ### Changed
 

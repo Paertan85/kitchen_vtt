@@ -88,6 +88,68 @@ export function cellFromNames(names: readonly string[], width: number, height: n
   return null;
 }
 
+// ─── Grids that fit the image size ────────────────────────────────────────────
+// As Mini Gridder does: most battle maps are a whole number of squares across
+// and down, so the square sizes that fit both ways are few, and the DM steps
+// through them until the grid lines up, instead of measuring.
+
+/** A grid of whole squares across and down an image, starting at its top-left corner. */
+export interface GridFit {
+  across: number;
+  down: number;
+  /** The square's side, in map pixels */
+  cell: number;
+}
+
+/** Smallest square a fit may have, in pixels: below this, almost any count fits */
+const FIT_MIN_CELL = 16;
+/**
+ * How far the squares may end from the far edge, in pixels: a map scaled to
+ * a size that isn't a whole number of pixels per square is rounded by up to
+ * half a pixel each way.
+ */
+const FIT_SLACK_PX = 1;
+
+/**
+ * The grids of whole squares that fit a `width` × `height` image both ways,
+ * fewest squares first. For each count across, the count down is the nearest
+ * whole number; it fits when the squares then end within FIT_SLACK_PX of the
+ * bottom edge. The square is the average of the two sizes.
+ */
+export function gridFits(width: number, height: number): GridFit[] {
+  if (!(width > 0 && height > 0)) return [];
+  const fits: GridFit[] = [];
+  const most = Math.floor(Math.max(width, height) / FIT_MIN_CELL);
+  for (let across = 1; across <= most; across++) {
+    const cellW = width / across;
+    const down = Math.round(height / cellW);
+    if (down < 1) continue;
+    const cellH = height / down;
+    const cell = (cellW + cellH) / 2;
+    if (cell < FIT_MIN_CELL || Math.abs(down * cellW - height) > FIT_SLACK_PX) continue;
+    fits.push({ across, down, cell });
+  }
+  return fits;
+}
+
+/** The fit whose square is nearest `cell` in size (by ratio), or -1 when there are none. */
+export function nearestFit(fits: readonly GridFit[], cell: number): number {
+  let best = -1;
+  let bestDistance = Infinity;
+  fits.forEach((fit, index) => {
+    const distance = Math.abs(Math.log(fit.cell / cell));
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  });
+  return best;
+}
+
+/** The grid a fit gives, with `feetPerCell` feet per square, or null when the feet aren't valid. */
+export const gridFromFit = (fit: GridFit, feetPerCell: number): MapGrid | null =>
+  normalizeGrid({ cell: fit.cell, offsetX: 0, offsetY: 0, feetPerCell });
+
 /** The grid squares across × down a map holds, for showing in the library. */
 export const gridSquares = (grid: MapGrid, width: number, height: number) =>
   width > 0 && height > 0
