@@ -7,6 +7,9 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 ## Next
 
 - **Grid from the image size**, as Mini Gridder does: from the map's pixel size, work out the square sizes that fit a whole number of squares both across and down, and step through them (arrow keys or wheel, say) with the grid shown over the map until it lines up. A quicker way to set a grid than measuring, for maps whose names give no grid.
+- **A short fade when the player screen changes map**, when switching maps or letting go of Hold, instead of a hard cut: the old map fades to black (about 0.4 s), and the new one fades in once it has loaded. One map is held in memory at a time. No sliding or zooming, so the map never moves under the minis.
+- **Time of day:** dawn, dusk and night tint and darken the whole map with a multiply blend (one layer with `mix-blend-mode: multiply`), so the map's texture and contrast still show through instead of turning grey, plus a brightness slider for each map. Could share its layer with the ambient darkness of Universal VTT lighting (below). Cheap over a still map; measure it with `npm run cpu` over a video map on the 4K TV first, since a blended layer over a video can stop Chromium from handing the video straight to the graphics hardware.
+- **Move the player view when you let go:** a setting in the menu (☰) so that dragging or zooming the player frame changes the player screen only once the mouse is released, without pressing H first. Hold already lets the DM find the right framing before the players see it. It would also save work: while the frame is dragged, the player window redraws on every mouse move, a fifth to a third of the CPU the drag uses (measured with `npm run cpu`).
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
 - **Universal VTT support** (`.dd2vtt`, `.uvtt`, from Dungeondraft and others), everything in the file except what needs tokens. After the rest of **Next**, since the group plays with plain images; for a DM who uses the same maps in an online VTT.
   - **The map and its grid:** the image is decoded straight to a library file, without keeping the file's base64 text or a second copy in memory (exports can be 100 MB or more), and the grid is set from the file's `resolution`, so it needs no measuring.
@@ -21,16 +24,13 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 
 - **View bookmarks:** saved framings of the player view for each map (one per room, say) to jump between.
 - **DM notes:** pins on the map that only the DM sees.
-- **Move the player view when you let go:** a setting in the menu (☰) so that dragging or zooming the player frame changes the player screen only once the mouse is released, without pressing H first. Hold already lets the DM find the right framing before the players see it. It would also save work: while the frame is dragged, the player window redraws on every mouse move, a fifth to a third of the CPU the drag uses (measured with `npm run cpu`).
 - **Smaller copies of very large maps** (maybe): when a map much larger than the screens can show is added, offer to keep a smaller copy, as the app already suggests for videos too large to play smoothly. A 318-megapixel map uses 3 GB or more while it is shown (see Known limitations in the manual), and on the game laptop (integrated graphics, player screen on a 4K TV) dragging the view lags with it, though play with a still view is fine.
 - **PDF handouts:** show a page of a PDF as a handout, with Chromium's built-in PDF viewer, which Electron has on every platform. For now, export the page as an image.
 - **Folders in the library**, so a long campaign's maps don't crowd the panel. For now, a session's maps can be kept in a saved setup (export) and loaded from files.
 
 ### Player screen
 
-- **Time of day:** dawn, dusk and night tint and darken the whole map with a multiply blend (one layer with `mix-blend-mode: multiply`), so the map's texture and contrast still show through instead of turning grey, plus a brightness slider for each map. Could share its layer with the ambient darkness of Universal VTT lighting (see **Next**). Cheap over a still map; measure it with `npm run cpu` over a video map on the 4K TV first, since a blended layer over a video can stop Chromium from handing the video straight to the graphics hardware.
 - **Mirrored handouts:** two copies of a handout side by side, one turned 180°, so both ends of the table can read it. Both copies show the same image, so it costs almost nothing.
-- **A short fade when the player screen changes map** (about 0.4 s), when switching maps or letting go of Hold, instead of a hard cut. No sliding or zooming, so the map never moves under the minis. Fading out to black and then in on the new map keeps one map in memory at a time; a crossfade would hold both maps at once, twice the memory for a very large map and two decoders for video maps.
 
 ### Grid and measuring
 
@@ -63,6 +63,7 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 - **Areas snapping to the grid by default.** Some spells start in the middle of a square and others anywhere at all, so areas move freely; holding Ctrl snaps them.
 - **Tokens and line of sight.** The group plays with minis on the table, so the app has no tokens, and without them there is nothing to see from. The walls, doors and lighting in Universal VTT files are planned without them (see **Next**): the walls keep the DM's fog tools inside a room, but nothing reveals what a figure could see.
 - **“Explored” fog** (areas the party has left shown dimmed) **and weather overlays** (rain, snow or mist over the map). Explored fog needs a second fog mask for every map, and an overlay a second video playing on top of the map, which costs on a low-end laptop. Not planned for Mini VTT; a fork is welcome to add them.
+- **A crossfade between maps.** It would hold both maps in the player window at once: twice the memory for a very large map, and two video decoders for video maps. The fade through black in **Next** holds one at a time.
 - **Drawing on the player screen.** The ruler with **Show players**, and Ping, cover pointing things out.
 - **Controlling the app from a phone.** It would need a server on the local network, and the app stays offline with nothing running in the background.
 - **Music and ambient sound for each map.** Not planned.
