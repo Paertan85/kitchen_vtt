@@ -5,6 +5,12 @@
 // Its two buttons (full screen, close handout) fade out when the mouse is idle,
 // so players see nothing but the map. A double-click anywhere else also
 // toggles full screen.
+//
+// A change of map on screen, and letting go of Hold, fade through black: the
+// old map fades out, and the new one fades in once it has loaded. What
+// arrives while the old map fades out (the new map, its framing, fog and
+// effects) is kept and shown once it is black, so nothing of the new map is
+// ever drawn over the old one. Only one map is held at a time.
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
@@ -40,6 +46,12 @@ const CONTROLS_IDLE_MS = 2000;
 const ORIGIN_DOT_PX = 12;
 /** Circle pings drawn at once; a new one past this drops the oldest */
 const MAX_PINGS = 4;
+
+/** How long the old map takes to fade to black, and the new one to fade in; as .map-fade-* in index.css */
+const MAP_FADE_MS = 400;
+
+/** Fading through black: the old map fading out, black while the new one loads, the new one fading in. */
+type MapFade = 'out' | 'black' | 'in';
 
 const INITIAL_STATE: MapState = {
   mediaUrl: null,
@@ -99,6 +111,74 @@ export function PlayerScreen() {
   const killScreenRef = useRef<KillScreen | null>(null);
   const [leavingKillScreen, setLeavingKillScreen] = useState<KillScreen | null>(null);
   const endKillScreen = useCallback(() => setLeavingKillScreen(null), []);
+  // The map rendered, which during a fade-out is still the old one, while
+  // currentMediaUrlRef already names the one coming
+  const shownMediaUrlRef = useRef<string | null>(null);
+
+  // ─── Fading through black ─────────────────────────────────────────────────
+
+  const [fade, setFade] = useState<MapFade | null>(null);
+  // For handlers registered once and for async work, which read it after an await
+  const fadeRef = useRef<MapFade | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
+  // What arrived for the screen while the old map fades out
+  const pendingRef = useRef<{ state: MapState | null; pan: Point | null }>({ state: null, pan: null });
+  /** While the old map fades out, nothing new is drawn: it waits in pendingRef and the latest refs. */
+  const fadingOut = () => fadeRef.current === 'out';
+
+  const changeFade = (next: MapFade | null, endAfterMs?: number) => {
+    if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+    fadeTimerRef.current = null;
+    fadeRef.current = next;
+    setFade(next);
+    // On a timer rather than animationend, which a hidden window may never fire
+    if (endAfterMs !== undefined) {
+      fadeTimerRef.current = window.setTimeout(() => {
+        fadeTimerRef.current = null;
+        if (fadeRef.current === 'out') finishFadeOut();
+        else changeFade(null);
+      }, endAfterMs);
+    }
+  };
+  useEffect(
+    () => () => {
+      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+    },
+    [],
+  );
+
+  /** Fade the map on screen to black; what arrives meanwhile shows once it is black. */
+  const startFadeOut = () => {
+    pendingRef.current = { state: null, pan: null };
+    // Pings and the ping dot stop at once
+    mapShownRef.current = false;
+    trailRef.current?.clear();
+    changeFade('out', MAP_FADE_MS);
+  };
+
+  const startFadeIn = () => changeFade('in', MAP_FADE_MS);
+
+  /** Black: show what arrived meanwhile. A new map fades in once loaded; the same one at once. */
+  const finishFadeOut = () => {
+    const { state: next, pan: nextPan } = pendingRef.current;
+    pendingRef.current = { state: null, pan: null };
+    const changed = !!next?.mediaUrl && next.mediaUrl !== shownMediaUrlRef.current;
+    changeFade('black');
+    if (next) showState(next);
+    if (nextPan) setPan(nextPan);
+    // A new map: handleMediaLoad fades it in
+    if (changed) return;
+    void (async () => {
+      // Hold let go on the same map: its fog and effects as they are now
+      if (latestFogRef.current) await applySnapshot(latestFogRef.current);
+      else {
+        const ctx = fogContext();
+        if (ctx) fillMask(ctx, PLAYER_FOG_COLOR);
+      }
+      await applyEffects();
+      if (fadeRef.current === 'black') startFadeIn();
+    })();
+  };
 
   // ─── Fog ──────────────────────────────────────────────────────────────────
 
@@ -109,12 +189,12 @@ export function PlayerScreen() {
 
   // The DM's whole stroke arrives as one snapshot, so a room is revealed at once
   const applySnapshot = async (dataUrl: string) => {
-    if (!fogContext()) return;
+    if (!fogContext() || fadingOut()) return;
     const seq = ++snapshotSeqRef.current;
     try {
       const image = await loadImage(dataUrl);
       const ctx = fogContext();
-      if (seq === snapshotSeqRef.current && ctx) drawSnapshot(ctx, image, PLAYER_FOG_COLOR);
+      if (seq === snapshotSeqRef.current && ctx && !fadingOut()) drawSnapshot(ctx, image, PLAYER_FOG_COLOR);
     } catch {
       // A damaged snapshot: keep showing the previous fog
     }
@@ -136,7 +216,7 @@ export function PlayerScreen() {
 
   const applyEffects = async () => {
     const canvas = effectsCanvasRef.current;
-    if (!canvas) return;
+    if (!canvas || fadingOut()) return;
     const seq = ++effectsSeqRef.current;
     const dataUrl = latestEffectsRef.current;
     if (!dataUrl) {
@@ -145,7 +225,7 @@ export function PlayerScreen() {
     }
     try {
       const image = await loadImage(dataUrl);
-      if (seq === effectsSeqRef.current) showLayer(canvas, image);
+      if (seq === effectsSeqRef.current && !fadingOut()) showLayer(canvas, image);
     } catch {
       // A damaged snapshot: keep showing the previous layer
     }
@@ -164,12 +244,28 @@ export function PlayerScreen() {
       latestFogRef.current = null;
       // A snapshot of the old map still decoding must not draw on the new one
       snapshotSeqRef.current += 1;
+      latestEffectsRef.current = null;
+      effectsSeqRef.current += 1;
+      // Another map over the one on screen fades through black; no map at
+      // all is a cut, so a map being removed lets go of its file at once
+      if (next.mediaUrl && mapShownRef.current && !fadingOut()) startFadeOut();
+      else if (!next.mediaUrl && fadingOut()) changeFade(null);
+    }
+    if (fadingOut()) pendingRef.current.state = next;
+    else showState(next);
+  };
+
+  /** Render `next`; a new map stays hidden until its fog is in place (handleMediaLoad). */
+  const showState = (next: MapState) => {
+    if (next.mediaUrl !== shownMediaUrlRef.current) {
+      shownMediaUrlRef.current = next.mediaUrl;
       setRuler(null);
       // In the same render as the new map, so its image's load (handleMediaLoad)
       // always comes after: an effect could run after a cached image had loaded
       setMediaSize(null);
-      latestEffectsRef.current = null;
       void applyEffects();
+      // No map to fade in
+      if (!next.mediaUrl && fadeRef.current) changeFade(null);
     }
     // A hidden kill screen stays while it fades back to the map
     if (!next.killScreen && killScreenRef.current) setLeavingKillScreen(killScreenRef.current);
@@ -178,15 +274,19 @@ export function PlayerScreen() {
     setState(next);
   };
 
-  // Size the fog for the newly loaded map, fully fogged until a snapshot applies
-  const handleMediaLoad = (event: React.SyntheticEvent<HTMLImageElement | HTMLVideoElement>) => {
+  // Size the fog for the newly loaded map, fully fogged until a snapshot applies,
+  // then fade it in if it came through black
+  const handleMediaLoad = async (event: React.SyntheticEvent<HTMLImageElement | HTMLVideoElement>) => {
     const element = event.currentTarget;
     const size =
       element instanceof HTMLVideoElement
         ? { w: element.videoWidth, h: element.videoHeight }
         : { w: element.naturalWidth, h: element.naturalHeight };
     const canvas = fogCanvasRef.current;
-    if (!canvas || !size.w || !size.h) return;
+    if (!canvas || !size.w || !size.h) {
+      handleMediaError();
+      return;
+    }
     const mask = fogMaskSize(size);
     canvas.width = mask.width;
     canvas.height = mask.height;
@@ -194,8 +294,14 @@ export function PlayerScreen() {
     setMediaSize(size);
     const ctx = canvas.getContext('2d');
     if (ctx) fillMask(ctx, PLAYER_FOG_COLOR);
-    if (latestFogRef.current) void applySnapshot(latestFogRef.current);
     void applyEffects();
+    if (latestFogRef.current) await applySnapshot(latestFogRef.current);
+    if (fadeRef.current === 'black') startFadeIn();
+  };
+
+  // A map that won't load isn't waited for under black
+  const handleMediaError = () => {
+    if (fadeRef.current === 'black') changeFade(null);
   };
 
   // ─── Subscriptions (registered before the first viewport report) ──────────
@@ -224,7 +330,7 @@ export function PlayerScreen() {
         snapshotSeqRef.current += 1;
         latestFogRef.current = null;
         const ctx = fogContext();
-        if (ctx) fillMask(ctx, PLAYER_FOG_COLOR);
+        if (ctx && !fadingOut()) fillMask(ctx, PLAYER_FOG_COLOR);
       }),
       api?.onFogSnapshot((snapshot) => {
         live.fog = true;
@@ -236,9 +342,17 @@ export function PlayerScreen() {
       }),
       api?.onViewportPan((x, y) => {
         live.pan = true;
-        setPan({ x, y });
+        if (fadingOut()) pendingRef.current.pan = { x, y };
+        else setPan({ x, y });
       }),
-      api?.onRuler(setRuler),
+      // Hold let go: whatever changed shows through black
+      api?.onMapFade(() => {
+        if (mapShownRef.current && !fadingOut()) startFadeOut();
+      }),
+      // Not kept while the old map fades out: it shows from its next change
+      api?.onRuler((next) => {
+        if (!fadingOut()) setRuler(next);
+      }),
       api?.onPing((mark) => {
         if (!mapShownRef.current) return;
         const id = ++pingIdRef.current;
@@ -347,7 +461,7 @@ export function PlayerScreen() {
     return { x: (at.x - pan.x) * state.zoom, y: (at.y - pan.y) * state.zoom };
   };
   toScreenRef.current = toScreen;
-  mapShownRef.current = !!(mediaSize && pan && state.mediaUrl && !mapCovered);
+  mapShownRef.current = !!(mediaSize && pan && state.mediaUrl && !mapCovered && fade !== 'out');
   const oriented = mediaSize && (state.rotation % 180 === 0 ? mediaSize : { w: mediaSize.h, h: mediaSize.w });
   // A map stays hidden until its fog is sized and filled (handleMediaLoad sets
   // mediaSize in the same step). An image is drawn as its bytes arrive, so it
@@ -400,6 +514,7 @@ export function PlayerScreen() {
                 muted
                 playsInline
                 onLoadedMetadata={handleMediaLoad}
+                onError={handleMediaError}
                 className="block"
                 style={mediaStyle}
               />
@@ -410,6 +525,7 @@ export function PlayerScreen() {
                 alt=""
                 draggable={false}
                 onLoad={handleMediaLoad}
+                onError={handleMediaError}
                 className="block"
                 style={mediaStyle}
               />
@@ -463,6 +579,17 @@ export function PlayerScreen() {
             );
           })}
         </div>
+      )}
+
+      {/* Over the map and what is drawn on it; under handouts and the rest */}
+      {fade && (
+        <div
+          aria-hidden="true"
+          data-map-fade={fade}
+          className={`pointer-events-none absolute inset-0 z-[5] bg-black ${
+            fade === 'out' ? 'map-fade-out' : fade === 'in' ? 'map-fade-in' : ''
+          }`}
+        />
       )}
 
       {/* The ping dot's trail; 0 × 0 while there is none */}

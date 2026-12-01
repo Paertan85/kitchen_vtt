@@ -460,6 +460,17 @@ app.whenReady().then(async () => {
         'a player screen reloaded while held still shows the held map',
         (await playerMap()) === shownBefore,
       );
+      // Each fade layer the player screen shows, with the map under it
+      await js(
+        `window.__fades = [];
+        window.__fadeWatch = new MutationObserver(() => {
+          const fade = document.querySelector('[data-map-fade]');
+          const seen = fade && fade.dataset.mapFade + ' ' + (document.querySelector('main img')?.getAttribute('src') ?? '');
+          if (seen && window.__fades.at(-1) !== seen) window.__fades.push(seen);
+        });
+        window.__fadeWatch.observe(document.querySelector('main'), { subtree: true, childList: true, attributes: true });`,
+        player,
+      );
       await press('h');
       check(
         'H again shows players the map the DM has',
@@ -467,10 +478,25 @@ app.whenReady().then(async () => {
           (await waitFor(playerShowsMap)) === true,
         String(await playerMap()),
       );
+      const noFade = () => js(`!document.querySelector('[data-map-fade]')`, player);
+      await waitFor(noFade);
+      const heldFades = await js('window.__fades.splice(0)', player);
+      check(
+        'letting go of Hold fades the held map to black and the new one in',
+        heldFades.join() === 'out map-media://m_alpha,black map-media://m_beta,in map-media://m_beta',
+        heldFades.join(' | '),
+      );
       await loadMap('Alpha');
       await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
       await waitFor(async () => (await playerMap()) === 'map-media://m_alpha');
       await waitFor(playerShowsMap);
+      check('and the fade ends', (await waitFor(noFade)) === true);
+      const switchFades = await js('window.__fadeWatch.disconnect(); window.__fades', player);
+      check(
+        'switching maps fades through black too',
+        switchFades[0] === 'out map-media://m_beta' && switchFades.at(-1) === 'in map-media://m_alpha',
+        switchFades.join(' | '),
+      );
       await sleep(600);
     }
 
@@ -3168,6 +3194,8 @@ app.whenReady().then(async () => {
     try {
       check('Add maps… loads the new map', await addFromDialog());
       {
+        // The player screen puts it in place once the map before has faded out
+        await waitFor(() => js('window.__mapsShown.length > 0', player));
         const shown = await js(`window.__mapObserver.disconnect(); window.__mapsShown`, player);
         check(
           'the player screen keeps the new map hidden until its fog is in place',

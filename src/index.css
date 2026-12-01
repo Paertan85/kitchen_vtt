@@ -113,6 +113,20 @@
     animation: kill-fade 700ms ease-out 450ms both;
   }
 
+  /*
+    The player screen changing map, or letting go of Hold: black fades in over
+    the old map, stays while the new one loads, then fades out over it. As
+    MAP_FADE_MS in PlayerScreen.tsx. Opacity only, and the layer is there only
+    while it fades.
+  */
+  .map-fade-out {
+    animation: kill-fade 400ms ease-in both;
+  }
+
+  .map-fade-in {
+    animation: kill-fade-out 400ms ease-out both;
+  }
+
   /* A rule hint over the blackout or slideshow, on its dark band; fades in with the picture */
   .loading-hint {
     color: rgb(255 255 255 / 0.85);

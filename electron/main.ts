@@ -457,6 +457,21 @@ function shownState(state: MapState): MapState {
   return { ...state, ...Object.fromEntries(HELD_FIELDS.map((field) => [field, kept[field]])) };
 }
 
+/** Whether the held map, its framing, fog or effects differ from what the DM window has now. */
+function heldChanged(kept: PlayerSync): boolean {
+  const before = kept.state;
+  const now = latest.state;
+  if (!before || !now) return before !== now;
+  return (
+    HELD_FIELDS.some((field) => JSON.stringify(before[field]) !== JSON.stringify(now[field])) ||
+    kept.pan?.x !== latest.pan?.x ||
+    kept.pan?.y !== latest.pan?.y ||
+    // A new snapshot is a new object, so a stroke while held counts
+    kept.fog !== latest.fog ||
+    kept.effects !== latest.effects
+  );
+}
+
 /** What a player window that opens or reloads starts with. */
 const shownSync = (): PlayerSync =>
   held ? { ...held, state: latest.state && shownState(latest.state) } : { ...latest };
@@ -468,7 +483,10 @@ ipcMain.on('player:hold', (_event, hold: unknown) => {
     sendToPlayer('ruler:update', null);
     sendToPlayer('ping:dot', null);
   } else if (hold === false && held) {
+    const changed = heldChanged(held);
     held = null;
+    // Through black, unless the DM changed nothing while it was held
+    if (changed) sendToPlayer('player:fade');
     // Everything at once, the state first so the rest is checked against its map
     if (latest.state) sendToPlayer('player:state', latest.state);
     if (latest.pan) sendToPlayer('viewport:pan', latest.pan.x, latest.pan.y);

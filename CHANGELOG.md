@@ -40,6 +40,10 @@ All notable changes to this project are documented here. The format is based on
   through the grids with a whole number of squares across and down the map,
   shown over it, until one lines up. Quicker than measuring, for maps whose
   names give no grid. A click on the map goes back to measuring by hand.
+- **The player screen fades through black** when it changes map or Hold is
+  let go: the old map fades out, and the new one fades in once it has
+  loaded, instead of a hard cut. Nothing of the new map is drawn over the
+  old one, and only one map is held at a time.
 - **Menu → Move the player view when you let go:** dragging the player frame
   changes the player screen only once the mouse is let go, and zooming it
   with the wheel once the wheel rests, without pressing H first. It also

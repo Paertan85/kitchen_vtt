@@ -121,6 +121,8 @@ const api = {
    * window moves on; false shows players what the DM window has.
    */
   holdPlayer: (hold: boolean): void => ipcRenderer.send('player:hold', hold),
+  /** Main process → player window: Hold was let go, so what changed meanwhile fades in through black. */
+  onMapFade: (callback: () => void) => subscribe('player:fade', callback),
   /** DM window → player window: the full render state. */
   sendMapState: (state: MapState): void => ipcRenderer.send('player:state', state),
   onMapState: (callback: (state: MapState) => void) => subscribe('player:state', callback),
