@@ -518,6 +518,12 @@ export const Toolbar = memo(function Toolbar({
           items={[
             { label: 'Settings…', onSelect: app.openSettings, hint: keyLabel('Ctrl+,') },
             { label: 'Measure map grid…', onSelect: tools.measureGrid, disabled: !hasMap },
+            {
+              label: 'Move the player view when you let go',
+              checked: settings.moveViewOnRelease,
+              onSelect: settings.toggleMoveViewOnRelease,
+              separated: true,
+            },
             { label: 'Keyboard shortcuts…', onSelect: app.openShortcuts, hint: '?', separated: true },
             { label: 'Welcome…', onSelect: app.openWelcome },
             { label: 'Export project…', onSelect: app.exportProject, separated: true },

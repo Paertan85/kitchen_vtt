@@ -731,6 +731,63 @@ app.whenReady().then(async () => {
       );
     }
 
+    // Menu → Move the player view when you let go: players see a drag of the
+    // frame once the mouse is let go, and a wheel zoom once the wheel rests
+    {
+      const playerView = () => js(`document.querySelector('main > div')?.style.transform ?? ''`, player);
+      const toggleRelease = async () => {
+        await click('[aria-label="Menu"]');
+        await sleep(100);
+        await js(
+          `[...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.includes('Move the player view when you let go')).click()`,
+        );
+      };
+      await toggleRelease();
+      check(
+        'Menu → Move the player view when you let go is a setting',
+        (await waitFor(() => readIndex().settings.moveViewOnRelease === true)) === true,
+      );
+      const before = await playerView();
+      const from = await centerOf('[aria-label="Player view"]');
+      mouse('mouseDown', from.x, from.y);
+      for (let i = 1; i <= 5; i++) {
+        mouse('mouseMove', from.x + 8 * i, from.y + 6 * i);
+        await sleep(30);
+      }
+      await sleep(300);
+      const during = await playerView();
+      mouse('mouseUp', from.x + 40, from.y + 30);
+      const after = await waitFor(async () => {
+        const shown = await playerView();
+        return shown !== before && shown;
+      }, 3000);
+      check(
+        'while the frame is dragged, players keep their view',
+        during === before,
+        `${before} → ${during}`,
+      );
+      check('and get the new one when the mouse is let go', !!after, String(after));
+      const zoomBefore = await zoomText();
+      const wheelOn = await centerOf('[aria-label="Player view"]');
+      await js(`document.querySelector('canvas[aria-label="Fog of war"]').dispatchEvent(new WheelEvent('wheel',
+        { clientX: ${wheelOn.x}, clientY: ${wheelOn.y}, deltaY: -100, bubbles: true, cancelable: true }))`);
+      await sleep(100);
+      const zoomedEarly = await playerView();
+      const zoomedLater = await waitFor(async () => {
+        const shown = await playerView();
+        return shown !== after && shown;
+      }, 3000);
+      check(
+        'a wheel zoom of the frame reaches players once the wheel rests',
+        (await zoomText()) !== zoomBefore && zoomedEarly === after && !!zoomedLater,
+        `${after} → ${zoomedEarly} → ${zoomedLater}`,
+      );
+      await press('-');
+      await toggleRelease();
+      await waitFor(() => readIndex().settings.moveViewOnRelease === false);
+      await sleep(600);
+    }
+
     // Fog tool: paint, then undo restores the previous mask (on disk too)
     await sleep(700);
     const fogBefore = fogHash();

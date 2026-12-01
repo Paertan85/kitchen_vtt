@@ -86,6 +86,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   showRulerToPlayers: { default: false, parse: boolean },
   showGridToPlayers: { default: false, parse: boolean },
   lockZoom: { default: false, parse: boolean },
+  moveViewOnRelease: { default: false, parse: boolean },
   frameColor: { default: DEFAULT_FRAME_COLOR, parse: (value) => (isFrameColor(value) ? value : undefined) },
   pingColor: { default: DEFAULT_PING_COLOR, parse: (value) => (isPingColor(value) ? value : undefined) },
   fogNewMaps: { default: false, parse: boolean },

@@ -40,6 +40,10 @@ All notable changes to this project are documented here. The format is based on
   through the grids with a whole number of squares across and down the map,
   shown over it, until one lines up. Quicker than measuring, for maps whose
   names give no grid. A click on the map goes back to measuring by hand.
+- **Menu → Move the player view when you let go:** dragging the player frame
+  changes the player screen only once the mouse is let go, and zooming it
+  with the wheel once the wheel rests, without pressing H first. It also
+  saves the player window redrawing on every move of the mouse.
 
 ### Changed
 

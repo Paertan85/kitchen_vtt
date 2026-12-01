@@ -254,6 +254,9 @@ export interface DmSettings {
   /** The wheel zooms the DM view, and Ctrl + wheel the player view: the other way round */
   wheelZoomsView: boolean;
   toggleWheelZoomsView: () => void;
+  /** Players see the frame dragged or zoomed only once the mouse is let go (or the wheel stops) */
+  moveViewOnRelease: boolean;
+  toggleMoveViewOnRelease: () => void;
   /** Whether maps start fully fogged when they are added */
   fogNewMaps: boolean;
   toggleFogNewMaps: () => void;
@@ -352,6 +355,9 @@ export interface DmController {
 }
 
 const VIEW_SAVE_DELAY_MS = 400;
+
+/** With Move the player view when you let go: how long the wheel rests before players see its zoom */
+const WHEEL_GESTURE_MS = 400;
 
 /** The square size the first fit to the image size is nearest, on a map without a grid (pixels) */
 const USUAL_CELL_PX = 100;
@@ -484,6 +490,8 @@ export function useDmController(): DmController {
     showAreaSquares,
     // Locks the player view zoom: the wheel, the keys and the toolbar leave it alone
     lockZoom: zoomLocked,
+    // Players see a drag or wheel zoom of the frame once it ends
+    moveViewOnRelease,
     playerScreenDiagonal: screenDiagonal,
     gridSize,
     // New maps and handouts taller than wide are turned this much (the main process applies it)
@@ -594,11 +602,26 @@ export function useDmController(): DmController {
   const frameSizeRef = useRef<Size | null>(null);
   const panFrameRequest = useRef<number | null>(null);
 
+  // Settings → Move the player view when you let go. While the frame is
+  // dragged, or zoomed with the wheel until it stops, players keep the view
+  // from before: `viewGesture` keeps its zoom, and the pan isn't sent. When
+  // it ends, both are sent once. A ref as well, read by applyPan, which
+  // a drag calls before this re-renders.
+  const [viewGesture, setViewGesture] = useState<{ zoom: number } | null>(null);
+  const gestureRef = useRef({ drag: false, wheel: false });
+  const holdingViewRef = useRef(false);
+  const panHeldRef = useRef(false);
+  const wheelGestureTimer = useRef<number | null>(null);
+  const holdingView = moveViewOnRelease && viewGesture !== null;
+  holdingViewRef.current = holdingView;
+  const playerZoom = holdingView && viewGesture ? viewGesture.zoom : zoom;
+
   const applyPan = useCallback(
     (next: MapPan | null, frameSize: Size | null) => {
       panRef.current = next;
       frameSizeRef.current = frameSize;
-      if (next) api?.sendViewportPan(next.x, next.y);
+      if (next && holdingViewRef.current) panHeldRef.current = true;
+      else if (next) api?.sendViewportPan(next.x, next.y);
       if (panFrameRequest.current === null) {
         panFrameRequest.current = requestAnimationFrame(() => {
           panFrameRequest.current = null;
@@ -607,6 +630,35 @@ export function useDmController(): DmController {
       }
     },
     [api],
+  );
+
+  /** A drag of the frame, or a wheel zoom of it, begins: players keep their view until it ends. */
+  const startViewGesture = (kind: 'drag' | 'wheel') => {
+    if (!moveViewOnRelease) return;
+    gestureRef.current[kind] = true;
+    holdingViewRef.current = true;
+    setViewGesture((current) => current ?? { zoom });
+  };
+  // Only refs and setters, so a timer may call it from an earlier render
+  const endViewGesture = useCallback((kind: 'drag' | 'wheel') => {
+    gestureRef.current[kind] = false;
+    if (!gestureRef.current.drag && !gestureRef.current.wheel) setViewGesture(null);
+  }, []);
+  /** A wheel step zooms the frame: the gesture ends once the wheel has stopped for a moment. */
+  const wheelViewGesture = () => {
+    if (!moveViewOnRelease) return;
+    startViewGesture('wheel');
+    if (wheelGestureTimer.current !== null) window.clearTimeout(wheelGestureTimer.current);
+    wheelGestureTimer.current = window.setTimeout(() => {
+      wheelGestureTimer.current = null;
+      endViewGesture('wheel');
+    }, WHEEL_GESTURE_MS);
+  };
+  useEffect(
+    () => () => {
+      if (wheelGestureTimer.current !== null) window.clearTimeout(wheelGestureTimer.current);
+    },
+    [],
   );
 
   const frameSize = viewportSize ? { w: viewportSize.w / zoom, h: viewportSize.h / zoom } : null;
@@ -1125,7 +1177,7 @@ export function useDmController(): DmController {
     api?.sendMapState({
       mediaUrl,
       mediaType,
-      zoom,
+      zoom: playerZoom,
       rotation,
       mirrorHorizontal,
       mirrorVertical,
@@ -1148,7 +1200,7 @@ export function useDmController(): DmController {
     api,
     mediaUrl,
     mediaType,
-    zoom,
+    playerZoom,
     rotation,
     mirrorHorizontal,
     mirrorVertical,
@@ -1160,6 +1212,15 @@ export function useDmController(): DmController {
     effectOpacity,
     areaOpacity,
   ]);
+
+  // The drag or wheel zoom players didn't see has ended: the pan follows the
+  // zoom just sent, so they get the new view at once
+  useEffect(() => {
+    if (holdingView || !panHeldRef.current) return;
+    panHeldRef.current = false;
+    const current = panRef.current;
+    if (current) api?.sendViewportPan(current.x, current.y);
+  }, [api, holdingView]);
 
   // A new random phrase each time, facing the way portrait handouts are turned
   const handleToggleKillScreen = () => {
@@ -1493,6 +1554,7 @@ export function useDmController(): DmController {
   const handleToggleGridToPlayers = () => updateSettings({ showGridToPlayers: !showGridToPlayers });
   const handleToggleToolHints = () => updateSettings({ showToolHints: !showToolHints });
   const handleToggleWheelZoomsView = () => updateSettings({ wheelZoomsView: !wheelZoomsView });
+  const handleToggleMoveViewOnRelease = () => updateSettings({ moveViewOnRelease: !moveViewOnRelease });
   const handleToggleAreaSquares = () => updateSettings({ showAreaSquares: !showAreaSquares });
   const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
@@ -1816,6 +1878,7 @@ export function useDmController(): DmController {
     toggleFogNewMaps: handleToggleFogNewMaps,
     toggleToolHints: handleToggleToolHints,
     toggleWheelZoomsView: handleToggleWheelZoomsView,
+    toggleMoveViewOnRelease: handleToggleMoveViewOnRelease,
     toggleAreaSquares: handleToggleAreaSquares,
     setMovementRule: handleMovementRuleChange,
     setShowRulerToPlayers: handleShowRulerToPlayers,
@@ -1835,6 +1898,7 @@ export function useDmController(): DmController {
       showGridToPlayers,
       showToolHints,
       wheelZoomsView,
+      moveViewOnRelease,
       showAreaSquares,
       fogNewMaps,
       movementRule,
@@ -1857,6 +1921,7 @@ export function useDmController(): DmController {
       showGridToPlayers,
       showToolHints,
       wheelZoomsView,
+      moveViewOnRelease,
       showAreaSquares,
       fogNewMaps,
       movementRule,
@@ -1955,10 +2020,17 @@ export function useDmController(): DmController {
     gridCell,
     constrainPan,
     onPanChange: (next) => applyPan(next, frameSize),
+    onFrameDrag: (dragging) => (dragging ? startViewGesture('drag') : endViewGesture('drag')),
     zoomLocked,
     frameColor,
-    onZoomWheel: (factor) => setZoom((current) => clampZoom(current * factor)),
-    onZoomPercentStep: (steps) => setZoom((current) => clampZoom((Math.round(current * 100) + steps) / 100)),
+    onZoomWheel: (factor) => {
+      wheelViewGesture();
+      setZoom((current) => clampZoom(current * factor));
+    },
+    onZoomPercentStep: (steps) => {
+      wheelViewGesture();
+      setZoom((current) => clampZoom((Math.round(current * 100) + steps) / 100));
+    },
     grid,
     diagonalRule: measureStraight ? 'straight' : movementRule,
     onRulerChange: handleRulerChange,

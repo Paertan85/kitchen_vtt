@@ -134,6 +134,8 @@ export interface MapStageProps {
   gridCell: number;
   constrainPan: (pan: MapPan) => MapPan;
   onPanChange: (pan: MapPan) => void;
+  /** A drag of the player frame starts (true) or ends (false) */
+  onFrameDrag: (dragging: boolean) => void;
   /** The player view zoom is locked: the wheel over the frame leaves it alone */
   zoomLocked: boolean;
   /** Colour of the player view frame */
@@ -756,6 +758,7 @@ export function MapStage(props: MapStageProps) {
       startPan: pan,
       pointerId: event.pointerId,
     };
+    props.onFrameDrag(true);
   };
 
   const handleViewPointerMove = (event: React.PointerEvent<HTMLElement>) => {
@@ -802,7 +805,10 @@ export function MapStage(props: MapStageProps) {
     }
     if (viewDragRef.current?.pointerId === event.pointerId) viewDragRef.current = null;
     if (rightPressRef.current?.pointerId === event.pointerId) rightPressRef.current = null;
-    if (altFrameDragRef.current?.pointerId === event.pointerId) altFrameDragRef.current = null;
+    if (altFrameDragRef.current?.pointerId === event.pointerId) {
+      altFrameDragRef.current = null;
+      props.onFrameDrag(false);
+    }
   };
 
   // ─── Ping tools ────────────────────────────────────────────────────────────
@@ -851,6 +857,7 @@ export function MapStage(props: MapStageProps) {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     frameDragRef.current = { start: { x: event.clientX, y: event.clientY }, startPan: pan };
+    props.onFrameDrag(true);
   };
 
   const handleFramePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -859,7 +866,9 @@ export function MapStage(props: MapStageProps) {
   };
 
   const endFrameDrag = () => {
+    if (!frameDragRef.current) return;
     frameDragRef.current = null;
+    props.onFrameDrag(false);
   };
 
   // ─── Grid calibration: clicks pick the corners ────────────────────────────

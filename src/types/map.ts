@@ -281,6 +281,11 @@ export interface LibrarySettings {
   showRulerToPlayers: boolean;
   /** Whether the player view zoom is locked, so a stray wheel or key can't change it */
   lockZoom: boolean;
+  /**
+   * Whether dragging the player frame, or zooming it with the wheel, changes
+   * the player screen only once the mouse is let go (or the wheel stops)
+   */
+  moveViewOnRelease: boolean;
   /** Colour of the player view frame in the DM window */
   frameColor: FrameColor;
   /** The colour of the View tool's pings */
