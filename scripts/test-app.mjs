@@ -313,8 +313,10 @@ app.whenReady().then(async () => {
       'a range past the end is refused',
       (await fetchMedia(`bytes=${alphaBytes.length}-`)).status === 416,
     );
-    await sleep(600);
-    check('pre-1.1 settings are migrated', readIndex().settings.playerScreenDiagonal === 27);
+    check(
+      'pre-1.1 settings are migrated',
+      (await waitFor(() => readIndex().settings.playerScreenDiagonal === 27)) === true,
+    );
 
     // True scale before the player screen is open: a note right beneath the
     // button (it is in the toolbar) says so, with a button that opens it
@@ -1017,11 +1019,9 @@ app.whenReady().then(async () => {
       (await js(`!document.querySelector('[aria-label="Undo"]').disabled`)) === true,
     );
     await press('z', { ctrlKey: true });
-    await sleep(900);
-    check('undo restores the previous fog', fogHash() === fogBefore);
+    check('undo restores the previous fog', (await waitFor(() => fogHash() === fogBefore)) === true);
     await press('z', { ctrlKey: true, shiftKey: true });
-    await sleep(900);
-    check('redo re-applies the stroke', fogHash() === fogAfter);
+    check('redo re-applies the stroke', (await waitFor(() => fogHash() === fogAfter)) === true);
 
     // An undo still decoding when a stroke is painted is dropped whole: the
     // history keeps matching the canvas, so the next undo takes that stroke
@@ -1044,8 +1044,10 @@ app.whenReady().then(async () => {
     const fogRaced = fogHash();
     check('a stroke painted while an undo decodes is kept', fogRaced !== fogAfter && fogRaced !== fogBefore);
     await press('z', { ctrlKey: true });
-    await sleep(900);
-    check('and the next undo takes that stroke back, not the one before', fogHash() === fogAfter);
+    check(
+      'and the next undo takes that stroke back, not the one before',
+      (await waitFor(() => fogHash() === fogAfter)) === true,
+    );
 
     // Players see a stroke only when it ends, so a room is revealed at once
     const playerFog = () =>
@@ -1060,8 +1062,10 @@ app.whenReady().then(async () => {
     await sleep(500);
     check('the player screen waits while fog is painted', (await playerFog()) === playerFogBefore);
     mouse('mouseUp', start.x + 120, start.y);
-    await sleep(900);
-    check('releasing the mouse reveals the stroke to players', (await playerFog()) !== playerFogBefore);
+    check(
+      'releasing the mouse reveals the stroke to players',
+      (await waitFor(async () => (await playerFog()) !== playerFogBefore)) === true,
+    );
     await press('z', { ctrlKey: true });
     await sleep(900);
 
@@ -1103,13 +1107,20 @@ app.whenReady().then(async () => {
       (await fogAlphaAt(0.75, 0.75)) > 0 && (await playerFog()) === playerBeforeShape,
     );
     mouse('mouseUp', corners[3].x, corners[3].y);
-    await sleep(900);
-    check('releasing reveals the whole inside', (await fogAlphaAt(0.75, 0.75)) === 0);
+    check(
+      'releasing reveals the whole inside',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) === 0)) === true,
+    );
     check('outside the shape stays fogged', (await fogAlphaAt(0.95, 0.95)) > 0);
-    check('players see the revealed area', (await playerFog()) !== playerBeforeShape);
+    check(
+      'players see the revealed area',
+      (await waitFor(async () => (await playerFog()) !== playerBeforeShape)) === true,
+    );
     await press('z', { ctrlKey: true });
-    await sleep(900);
-    check('one undo removes the shape', (await fogAlphaAt(0.75, 0.75)) > 0);
+    check(
+      'one undo removes the shape',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0)) === true,
+    );
     await press('l');
     await sleep(100);
 
@@ -1136,21 +1147,33 @@ app.whenReady().then(async () => {
     await sleep(200);
     check('a rectangle changes nothing while it is dragged', (await fogAlphaAt(0.75, 0.75)) > 0);
     mouse('mouseUp', rectTo.x, rectTo.y);
-    await sleep(900);
-    check('releasing reveals the rectangle', (await fogAlphaAt(0.75, 0.75)) === 0);
+    check(
+      'releasing reveals the rectangle',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) === 0)) === true,
+    );
     check(
       'outside the rectangle stays fogged',
       (await fogAlphaAt(0.95, 0.95)) > 0 && (await fogAlphaAt(0.6, 0.75)) > 0,
     );
-    check('players see the revealed rectangle', (await playerFog()) !== playerBeforeRect);
+    check(
+      'players see the revealed rectangle',
+      (await waitFor(async () => (await playerFog()) !== playerBeforeRect)) === true,
+    );
     await drag(at(0.6, 0.6), area.w * 0.3, area.h * 0.3, 'right');
-    await sleep(900);
-    check('a right-drag covers a rectangle', (await fogAlphaAt(0.75, 0.75)) > 0);
+    check(
+      'a right-drag covers a rectangle',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0)) === true,
+    );
     await press('z', { ctrlKey: true });
-    await sleep(900);
+    check(
+      'undo takes the cover back',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) === 0)) === true,
+    );
     await press('z', { ctrlKey: true });
-    await sleep(900);
-    check('undo takes rectangles back', (await fogAlphaAt(0.75, 0.75)) > 0);
+    check(
+      'undo takes rectangles back',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0)) === true,
+    );
     await press('r');
     await sleep(100);
     check('R again goes back to the brush', (await pressed('Brush')) === 'true');
@@ -1183,6 +1206,7 @@ app.whenReady().then(async () => {
       fogHash() === fogBeforeRoom && (await fogAlphaAt(0.75, 0.75)) > 0,
     );
     await drag(at(0.1, 0.1), 2, 2);
+    // Nothing to wait for: the check is that no room is added
     await sleep(600);
     check('a click marks out no room', savedRooms().length === 1);
     const roomStatus = (label = 'Room 1') =>
@@ -1195,37 +1219,50 @@ app.whenReady().then(async () => {
     let inside = await roomInside();
     mouse('mouseDown', inside.x, inside.y);
     mouse('mouseUp', inside.x, inside.y);
-    await sleep(900);
     check(
       'a click inside a room reveals it',
-      (await fogAlphaAt(0.75, 0.75)) === 0 && (await fogAlphaAt(0.95, 0.95)) > 0,
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) === 0)) === true &&
+        (await fogAlphaAt(0.95, 0.95)) > 0,
     );
-    check('players see the revealed room', (await playerFog()) !== playerBeforeRoom);
-    check('its bar says it is open', (await roomStatus()) === 'Open', await roomStatus());
+    check(
+      'players see the revealed room',
+      (await waitFor(async () => (await playerFog()) !== playerBeforeRoom)) === true,
+    );
+    check(
+      'its bar says it is open',
+      (await waitFor(async () => (await roomStatus()) === 'Open')) === true,
+      await roomStatus(),
+    );
     mouse('mouseDown', inside.x, inside.y, 'right');
     mouse('mouseUp', inside.x, inside.y, 'right');
-    await sleep(900);
     check(
       'a right-click inside covers it again',
-      (await fogAlphaAt(0.75, 0.75)) > 0 && (await roomStatus()) === 'Hidden',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0 && (await roomStatus()) === 'Hidden')) ===
+        true,
       await roomStatus(),
     );
     const roomButton = (label) => `document.querySelector('button[aria-label="${label}"]')`;
     await js(`${roomButton('Reveal Room 1')}.click()`);
-    await sleep(900);
-    check('the bar’s eye reveals it too', (await fogAlphaAt(0.75, 0.75)) === 0);
+    check(
+      'the bar’s eye reveals it too',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) === 0)) === true,
+    );
     await js(`${roomButton('Cover Room 1')}.click()`);
-    await sleep(900);
-    check('and, once it is open, covers it', (await fogAlphaAt(0.75, 0.75)) > 0);
+    check(
+      'and, once it is open, covers it',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0)) === true,
+    );
     await press('z', { ctrlKey: true });
-    await sleep(900);
-    check('undo takes back a room’s cover', (await fogAlphaAt(0.75, 0.75)) === 0);
+    check(
+      'undo takes back a room’s cover',
+      (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) === 0)) === true,
+    );
     // Back to the fog from before the rooms, exactly: later tests compare with it
     for (let i = 0; i < 3; i++) {
       await press('z', { ctrlKey: true });
       await sleep(900);
     }
-    check('undo takes every room change back', fogHash() === fogBeforeRoom);
+    check('undo takes every room change back', (await waitFor(() => fogHash() === fogBeforeRoom)) === true);
 
     // Dragging a room moves it, dragging an edge resizes it; the fog stays
     const fogBeforeMove = fogHash();
@@ -1259,8 +1296,11 @@ app.whenReady().then(async () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
       for (const key of ['r', 'b', 'l']) input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     })()`);
-    await sleep(900);
-    check('a room’s name is saved', savedRooms()[0]?.name === 'Throne room', JSON.stringify(savedRooms()[0]));
+    check(
+      'a room’s name is saved',
+      (await waitFor(() => savedRooms()[0]?.name === 'Throne room')) === true,
+      JSON.stringify(savedRooms()[0]),
+    );
     check(
       'its buttons use the name',
       (await js(`!!${roomButton('Reveal Throne room')} && !!${roomButton('Delete Throne room')}`)) === true,
@@ -1322,10 +1362,9 @@ app.whenReady().then(async () => {
     await sleep(900);
 
     await js(`${roomButton('Delete Throne room')}.click()`);
-    await sleep(900);
     check(
       'Delete removes the room, and the fog stays',
-      savedRooms().length === 0 && (await fogAlphaAt(0.75, 0.75)) > 0,
+      (await waitFor(() => savedRooms().length === 0)) === true && (await fogAlphaAt(0.75, 0.75)) > 0,
     );
     await clickText('Brush');
     await sleep(100);
@@ -1339,14 +1378,18 @@ app.whenReady().then(async () => {
       [...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.trim() === 'Cover entire map').click();
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     })()`);
-    await sleep(1200);
-    check('an undo pressed while a change is encoding undoes that change', fogHash() === fogBeforeCover);
+    check(
+      'an undo pressed while a change is encoding undoes that change',
+      (await waitFor(() => fogHash() === fogBeforeCover)) === true,
+    );
     check(
       'and redo brings it back',
       await (async () => {
         await press('z', { ctrlKey: true, shiftKey: true });
-        await sleep(900);
-        return (await fogAlphaAt(0.75, 0.75)) > 0 && fogHash() !== fogBeforeCover;
+        return (
+          (await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0 && fogHash() !== fogBeforeCover)) ===
+          true
+        );
       })(),
     );
     await press('z', { ctrlKey: true });
