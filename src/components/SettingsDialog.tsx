@@ -291,6 +291,15 @@ function PlayerScreenSection({
       </div>
 
       <div className="mt-4">
+        <Check
+          label="Show lighting on the player screen"
+          note="The lights, shadows and darkness saved in Universal VTT maps (.dd2vtt, .uvtt). Turn off on a slower computer: nothing is drawn then."
+          checked={settings.showLighting}
+          onChange={settings.toggleLighting}
+        />
+      </div>
+
+      <div className="mt-4">
         <p className="text-[13px] text-ink">New maps and handouts taller than wide</p>
         <div className="mt-1.5">
           <ButtonGroup label="New maps and handouts taller than wide">

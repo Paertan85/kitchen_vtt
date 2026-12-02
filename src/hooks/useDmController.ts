@@ -40,7 +40,10 @@ import { useAreas } from './useAreas';
 import { useLoadedMap } from './useLoadedMap';
 import { useRoomEdits } from './useRoomEdits';
 import { useMarkers } from './useMarkers';
+import { useScene } from './useScene';
 import { usePlayerOverlays } from './usePlayerOverlays';
+import { useLightingSync } from './useLightingSync';
+import { blockingSegments } from '../lib/scene';
 import { commandFor, type Command } from '../lib/shortcuts';
 import {
   clamp,
@@ -278,6 +281,9 @@ export interface DmSettings {
   /** Whether the blackout and slideshow show players a rule hint along the bottom */
   showRuleHints: boolean;
   toggleRuleHints: () => void;
+  /** Whether Universal VTT maps' lights and darkness are drawn on the player screen */
+  showLighting: boolean;
+  toggleLighting: () => void;
   /** The player screen's diagonal, for the true-scale grid; null when not set */
   screenDiagonal: number | null;
   setScreenDiagonal: (diagonal: number | null) => void;
@@ -437,6 +443,7 @@ export function useDmController(): DmController {
     markers,
     timeOfDay,
     brightness,
+    scene,
   } = loadedMap.map;
   const {
     setMediaSize,
@@ -460,7 +467,9 @@ export function useDmController(): DmController {
   const [brushSize, setBrushSize] = useState(80);
   const fog = useFog();
   const effects = useEffectLayer();
-  const { whenIdle: fogIdle } = fog;
+  const { whenIdle: fogIdle, setBlockers: setFogBlockers } = fog;
+  // Fog strokes and shapes stop at the map's walls and closed doors
+  useEffect(() => setFogBlockers(scene ? blockingSegments(scene) : null), [scene, setFogBlockers]);
   const { whenIdle: effectsIdle } = effects;
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
   // Fog tool: brush, freehand lasso, rectangle, circle, or marking out rooms
@@ -511,6 +520,8 @@ export function useDmController(): DmController {
     areaOpacity,
     slideshowSeconds,
     showRuleHints,
+    // Lights and darkness of Universal VTT maps on the player screen
+    showLighting,
   } = settings;
   const showRulerRef = useRef(false);
   showRulerRef.current = showRulerToPlayers;
@@ -526,6 +537,16 @@ export function useDmController(): DmController {
 
   // ─── Markers (per map, part of the loaded map; saved with its view) ──────────
   const markerTool = useMarkers(currentMapId, markers, setMarkers, grid);
+
+  // ─── Walls and doors (per map, part of the loaded map; saved as they change) ─
+  const markHasScene = useCallback(
+    (id: string) =>
+      setMaps((entries) =>
+        entries.map((entry) => (entry.id === id && !entry.hasScene ? { ...entry, hasScene: true } : entry)),
+      ),
+    [],
+  );
+  const sceneTool = useScene(currentMapId, scene, loadedMap.setScene, markHasScene);
   const { edits: markerEdits, selectedId: selectedMarkerId } = markerTool;
 
   // ─── Player screen ──────────────────────────────────────────────────────────
@@ -535,6 +556,8 @@ export function useDmController(): DmController {
   // What players see in place of the map or over it: blackout, slideshow,
   // kill screen and the rule hint (usePlayerOverlays)
   const overlays = usePlayerOverlays({ portraitRotation, slideshowSeconds, showRuleHints });
+  // The map's lights and darkness, sent when the map, a door or the setting changes
+  useLightingSync(currentMapId, scene, showLighting);
   const { sent: overlayState, blackout, killScreen, slideshowListing } = overlays;
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
@@ -1474,6 +1497,7 @@ export function useDmController(): DmController {
   const handleToggleAreaSquares = () => updateSettings({ showAreaSquares: !showAreaSquares });
   const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
+  const handleToggleLighting = () => updateSettings({ showLighting: !showLighting });
 
   const handleMovementRuleChange = (rule: MovementRule) => updateSettings({ diagonalRule: rule });
   const handleOpacityChange = (layer: OpacityLayer, value: number, save: boolean) =>
@@ -1507,8 +1531,15 @@ export function useDmController(): DmController {
     [],
   );
 
-  // Undo and redo apply to the layer of the active tool: effects, markers, otherwise fog
-  const history = tool === 'effect' ? effects : tool === 'markers' ? markerTool.history : fog;
+  // Undo and redo apply to the layer of the active tool: effects, markers, walls (the Fog tool's Walls), otherwise fog
+  const history =
+    tool === 'effect'
+      ? effects
+      : tool === 'markers'
+        ? markerTool.history
+        : tool === 'fog' && fogShape === 'walls'
+          ? sceneTool.history
+          : fog;
   const viewControls = useRef<ViewControls | null>(null);
   const hasMap = !!mediaUrl;
 
@@ -1585,6 +1616,7 @@ export function useDmController(): DmController {
     lasso: () => toggleFogShape('lasso'),
     rectangle: () => toggleFogShape('rect'),
     fogCircle: () => toggleFogShape('circle'),
+    walls: () => toggleFogShape('walls'),
     effectsTool: () => hasMap && showEffectTools && changeTool('effect'),
     shapesTool: () => hasMap && showEffectTools && changeTool('shapes'),
     measureTool: () => hasMap && changeTool('measure'),
@@ -1815,6 +1847,7 @@ export function useDmController(): DmController {
     setOpacity: handleOpacityChange,
     setSlideshowSeconds: (seconds: number) => updateSettings({ slideshowSeconds: seconds }),
     toggleRuleHints: handleToggleRuleHints,
+    toggleLighting: handleToggleLighting,
     setScreenDiagonal: (diagonal: number | null) => updateSettings({ playerScreenDiagonal: diagonal }),
     setGridSize: (size: number) => updateSettings({ gridSize: size }),
     setPortraitRotation: (value: number) => updateSettings({ portraitRotation: value }),
@@ -1838,6 +1871,7 @@ export function useDmController(): DmController {
       areaOpacity,
       slideshowSeconds,
       showRuleHints,
+      showLighting,
       screenDiagonal,
       gridSize,
       portraitRotation,
@@ -1861,6 +1895,7 @@ export function useDmController(): DmController {
       areaOpacity,
       slideshowSeconds,
       showRuleHints,
+      showLighting,
       screenDiagonal,
       gridSize,
       portraitRotation,
@@ -1988,6 +2023,8 @@ export function useDmController(): DmController {
     markerColor,
     markerRadius: markerTool.radius,
     markerEdits,
+    scene,
+    sceneEdits: sceneTool.edits,
     calibrationPoints: calibration?.points ?? null,
     onCalibrationPoint: handleCalibrationPoint,
     // The main process passes them on only while players see this map

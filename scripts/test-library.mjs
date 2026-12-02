@@ -63,6 +63,7 @@ app.whenReady().then(async () => {
   const killLib = await import('../dist-electron/killScreen.test.mjs');
   const hintsLib = await import('../dist-electron/loadingHints.test.mjs');
   const placementLib = await import('../dist-electron/playerPlacement.test.mjs');
+  const lightingLib = await import('../dist-electron/lighting.test.mjs');
   const fixtures = path.join(tmp, 'fixtures');
   await fs.mkdir(fixtures, { recursive: true });
   const fixture = async (name, bytes) => {
@@ -1522,6 +1523,77 @@ app.whenReady().then(async () => {
       );
     }
 
+    // ── Lighting (Universal VTT maps) ───────────────────────────────────────
+    {
+      const { lightingFrom, lightReaches, normalizeLighting, visibilityPolygon } = lightingLib;
+      const light = { x: 0, y: 0, range: 100, color: '#ffcc88', intensity: 1 };
+      // A wall from (50, -20) to (50, 20), between the light and (80, 0)
+      const wall = [50, -20, 50, 20];
+      check(
+        'a light reaches a point within its range with nothing between',
+        lightReaches(light, 80, 0, []) && !lightReaches(light, 120, 0, []),
+      );
+      check(
+        'a wall between a light and a point casts a shadow over it',
+        !lightReaches(light, 80, 0, wall) &&
+          lightReaches(light, 80, 40, wall) &&
+          lightReaches(light, 30, 0, wall),
+      );
+      const scene = (open) => ({
+        walls: [],
+        doors: [{ id: 'd1', a: { x: 50, y: -20 }, b: { x: 50, y: 20 }, open }],
+        lights: [light],
+        ambient: '#202020',
+        bakedLighting: false,
+      });
+      const closed = lightingFrom('m_lit', scene(false));
+      const opened = lightingFrom('m_lit', scene(true));
+      check(
+        'a closed door casts a shadow, an open one lets the light through',
+        !lightReaches(light, 80, 0, closed.segments) && lightReaches(light, 80, 0, opened.segments),
+      );
+      check('a torch on a wall still lights its room', lightReaches({ ...light, x: 50, y: 0 }, 20, 0, wall));
+      check(
+        'a scene without lights or darkness sends no lighting; baked lights send only the darkness',
+        lightingFrom('m_lit', { ...scene(false), lights: [], ambient: '#ffffff' }) === null &&
+          lightingFrom('m_lit', { ...scene(false), bakedLighting: true }).lights.length === 0,
+      );
+      check(
+        'lighting sent over IPC is checked',
+        normalizeLighting(closed)?.segments.length === 4 &&
+          normalizeLighting({ ...closed, mapId: '../x' }) === null &&
+          normalizeLighting({ ...closed, segments: [1, 2, 3] }) === null &&
+          normalizeLighting({ ...closed, segments: [1, 2, 3, Infinity] }) === null &&
+          normalizeLighting({ ...closed, lights: [{ ...light, color: 'red' }] }) === null &&
+          normalizeLighting({ ...closed, segments: new Array(52_000 * 4).fill(0) }) === null,
+      );
+      // About what a large Dungeondraft map has: 2000 wall segments on a
+      // 40 × 40 square map (256 px a square), 20 lights reaching 6 squares
+      const cell = 256;
+      const segments = [];
+      let seed = 1;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 2000; i++) {
+        const x = random() * 40 * cell;
+        const y = random() * 40 * cell;
+        segments.push(x, y, x + (random() - 0.5) * cell * 2, y + (random() - 0.5) * cell * 2);
+      }
+      const lights = Array.from({ length: 20 }, () => ({
+        x: random() * 40 * cell,
+        y: random() * 40 * cell,
+        range: 6 * cell,
+      }));
+      const started = performance.now();
+      let points = 0;
+      for (const each of lights) points += visibilityPolygon(each.x, each.y, each.range, segments).length / 2;
+      const ms = performance.now() - started;
+      check(
+        '20 lights among 2000 walls take well under a second to work out',
+        ms < 1000,
+        `${ms.toFixed(1)} ms, ${points} points`,
+      );
+    }
+
     // Player window placement: full screen on a display the DM window isn't on
     {
       const { pickPlayerDisplay, centredIn } = placementLib;
@@ -2707,6 +2779,231 @@ app.whenReady().then(async () => {
     const missed = Object.keys(mistakes).filter((name) => fitsSchema(mistakes[name]));
     check('the schema catches the usual mistakes', missed.length === 0, missed.join(', '));
 
+    // ── Universal VTT files (.dd2vtt, .uvtt) ─────────────────────────────────
+    {
+      // The image is a solid-colour PNG, as elsewhere in these tests. Its
+      // base64 escapes slashes (`\/`), as some exporters write it, and a long
+      // field before it puts the image across the reader's 1 MB chunks.
+      const uvttImage = makePng({ width: 64, height: 32, rgb: [128, 128, 128] });
+      const uvttJson = (fields, image = uvttImage.toString('base64')) => {
+        const text = JSON.stringify({ format: 0.3, ...fields, image: '@IMAGE@' });
+        return Buffer.from(text.replace('"@IMAGE@"', `"${image.replace(/\//g, '\\/')}"`));
+      };
+      const dungeon = {
+        resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 2, y: 1 }, pixels_per_grid: 32 },
+        notes: 'x'.repeat(1024 * 1024 + 7),
+        // An "image" further in is part of the JSON, not the map's image
+        objects: [{ image: 'not the map' }],
+        line_of_sight: [
+          [
+            { x: 0, y: 0 },
+            { x: 2, y: 0 },
+          ],
+          [
+            { x: 1, y: 0 },
+            { x: 1, y: 'a' },
+            { x: 1, y: 1 },
+          ],
+        ],
+        portals: [
+          {
+            position: { x: 1, y: 0.5 },
+            bounds: [
+              { x: 1, y: 0.25 },
+              { x: 1, y: 0.75 },
+            ],
+            closed: true,
+          },
+          {
+            position: { x: 1.5, y: 0 },
+            bounds: [
+              { x: 1.25, y: 0 },
+              { x: 1.75, y: 0 },
+            ],
+            closed: false,
+          },
+        ],
+        lights: [
+          { position: { x: 0.5, y: 0.5 }, range: 2, intensity: 0.8, color: 'ffeccd8b', shadows: true },
+        ],
+        environment: { baked_lighting: false, ambient_light: 'ff202040' },
+      };
+      const uvtt = await lib.addMap(await fixture('Crypt.dd2vtt', uvttJson(dungeon)));
+      check(
+        'a .dd2vtt file adds its image as a map',
+        uvtt?.name === 'Crypt' && uvtt.mediaType === 'image' && uvtt.width === 64 && uvtt.height === 32,
+        JSON.stringify(uvtt && { name: uvtt.name, width: uvtt.width, height: uvtt.height }),
+      );
+      const uvttDir = path.join(tmp, 'library', uvtt.id);
+      const uvttFiles = (await fs.readdir(uvttDir)).sort();
+      check(
+        'the image is decoded to a PNG in the map folder, beside its scene',
+        (await fs.readFile(path.join(uvttDir, 'image.png'))).equals(uvttImage) &&
+          ['image.png', 'scene.json', 'thumb.png'].every((name) => uvttFiles.includes(name)) &&
+          !uvttFiles.some((name) => name.startsWith('image.decoding')),
+        uvttFiles.join(','),
+      );
+      check(
+        'its grid comes from the file: one square is pixels_per_grid',
+        uvtt.grid?.cell === 32 &&
+          uvtt.grid.offsetX === 0 &&
+          uvtt.grid.offsetY === 0 &&
+          uvtt.hasScene === true,
+        JSON.stringify(uvtt.grid),
+      );
+      const scene = await lib.loadMapScene(uvtt.id);
+      check(
+        'walls are kept in map pixels; a point that isn’t one is left out',
+        JSON.stringify(scene?.walls) ===
+          JSON.stringify([
+            [0, 0, 64, 0],
+            [32, 0, 32, 32],
+          ]),
+        JSON.stringify(scene?.walls),
+      );
+      check(
+        'doors are kept, closed or open as the file says',
+        scene?.doors.length === 2 &&
+          scene.doors[0].open === false &&
+          scene.doors[0].a.x === 32 &&
+          scene.doors[0].a.y === 8 &&
+          scene.doors[0].b.y === 24 &&
+          scene.doors[1].open === true,
+        JSON.stringify(scene?.doors),
+      );
+      check(
+        'lights keep their place, reach in pixels, colour and intensity; the darkness its colour',
+        JSON.stringify(scene?.lights) ===
+          JSON.stringify([{ x: 16, y: 16, range: 64, color: '#eccd8b', intensity: 0.8 }]) &&
+          scene.ambient === '#202040' &&
+          scene.bakedLighting === false,
+        JSON.stringify(scene),
+      );
+      check(
+        'a map from a plain image has no scene',
+        (await lib.loadMapScene(a.id)) === null &&
+          (await lib.loadSnapshot()).maps.find((m) => m.id === a.id)?.hasScene !== true,
+      );
+
+      // An image a different size from what `resolution` says: everything fits the image
+      const scaled = await lib.addMap(
+        await fixture(
+          'Scaled.uvtt',
+          uvttJson({
+            ...dungeon,
+            notes: undefined,
+            resolution: { ...dungeon.resolution, pixels_per_grid: 64 },
+          }),
+        ),
+      );
+      const scaledScene = await lib.loadMapScene(scaled?.id);
+      check(
+        'an image scaled after export keeps its grid and walls in place',
+        scaled?.grid?.cell === 32 && JSON.stringify(scaledScene?.walls[0]) === '[0,0,64,0]',
+        JSON.stringify({ grid: scaled?.grid, wall: scaledScene?.walls[0] }),
+      );
+
+      const dataUrl = await lib.addMap(
+        await fixture(
+          'Data url.uvtt',
+          uvttJson(
+            { resolution: dungeon.resolution },
+            `data:image/png;base64,${uvttImage.toString('base64')}`,
+          ),
+        ),
+      );
+      check(
+        'an image written as a data URL is read too; a file without walls has no scene',
+        dataUrl?.width === 64 &&
+          dataUrl.hasScene === undefined &&
+          (await lib.loadMapScene(dataUrl.id)) === null,
+      );
+
+      const folderCount = async () => (await fs.readdir(path.join(tmp, 'library'))).length;
+      const before = await folderCount();
+      const noImage = await lib.addMap(
+        await fixture('Empty.dd2vtt', Buffer.from(JSON.stringify({ resolution: dungeon.resolution }))),
+      );
+      const notJson = await lib.addMap(
+        await fixture('Broken.dd2vtt', Buffer.from('{"image":"iVBORw0KGgo=", oops')),
+      );
+      const notImage = await lib.addMap(
+        await fixture(
+          'Text.dd2vtt',
+          uvttJson({ resolution: dungeon.resolution }, Buffer.from('hello').toString('base64')),
+        ),
+      );
+      check(
+        'a file without an image, not JSON, or with an image that isn’t one is skipped, leaving no folder',
+        noImage === null && notJson === null && notImage === null && (await folderCount()) === before,
+      );
+
+      // A door opened in the DM window, and a scene sent with junk in it
+      const opened = { ...scene, doors: scene.doors.map((door) => ({ ...door, open: true })) };
+      check('a changed scene is saved', (await lib.saveMapScene(uvtt.id, opened)) === true);
+      check(
+        'the door stays open',
+        (await lib.loadMapScene(uvtt.id))?.doors.every((door) => door.open === true),
+      );
+      const corner = { x: 0, y: 0 };
+      const across = { x: 1, y: 1 };
+      await lib.saveMapScene(uvtt.id, {
+        walls: [
+          [0, 0, 10],
+          [0, 0, 'x', 1],
+          [0, 0, 5, 5],
+        ],
+        doors: [
+          { id: '../../x', a: corner, b: across },
+          { id: 'ok', a: corner, b: across },
+          { id: 'ok', a: corner, b: across },
+        ],
+        lights: [
+          { x: 1, y: 1, range: -1, color: '#ffffff', intensity: 1 },
+          { x: 1, y: 1, range: 5, color: 'red', intensity: 1 },
+        ],
+        ambient: 'black',
+        bakedLighting: 'yes',
+      });
+      const cleaned = await lib.loadMapScene(uvtt.id);
+      check(
+        'a saved scene is checked: malformed walls, doors and lights are left out',
+        JSON.stringify(cleaned) ===
+          JSON.stringify({
+            walls: [[0, 0, 5, 5]],
+            doors: [{ id: 'ok', a: corner, b: across, open: false }],
+            lights: [],
+            ambient: '#ffffff',
+            bakedLighting: false,
+          }),
+        JSON.stringify(cleaned),
+      );
+      check(
+        'a scene is refused for a handout, a map not in the library, or a bad id',
+        (await lib.saveMapScene('h_nope', opened)) === false &&
+          (await lib.saveMapScene('m_missing', opened)) === false &&
+          (await lib.saveMapScene('../x', opened)) === false,
+      );
+      await lib.saveMapScene(uvtt.id, opened);
+
+      // Project files carry the scene
+      const uvttProject = path.join(fixtures, 'uvtt.minivtt');
+      await lib.exportProject(uvttProject);
+      const reimported = await lib.importProject(uvttProject);
+      const copy = (await lib.loadSnapshot()).maps.find((m) => m.name === 'Crypt' && m.id !== uvtt.id);
+      check(
+        'a project file carries a map’s walls, doors and lights',
+        reimported.maps > 0 &&
+          copy?.hasScene === true &&
+          JSON.stringify(await lib.loadMapScene(copy.id)) === JSON.stringify(await lib.loadMapScene(uvtt.id)),
+      );
+      // The project brought a copy of every map (all added at one time): those go again, with these
+      const known = new Set([uvtt.id, scaled?.id, dataUrl?.id]);
+      for (const map of (await lib.loadSnapshot()).maps) {
+        if (known.has(map.id) || map.addedAt === copy?.addedAt) await lib.removeMap(map.id);
+      }
+    }
+
     // ── Settings from libraries written before 1.1 ──────────────────────────
     const indexPath = path.join(tmp, 'library', 'index.json');
     const stored = JSON.parse(await fs.readFile(indexPath, 'utf8'));
@@ -2838,6 +3135,116 @@ app.whenReady().then(async () => {
     await lib.removeLeftovers();
     check('with an unreadable index, unlisted folders are left alone', await exists(stillKept));
     await fs.rm(unreadable, { recursive: true, force: true });
+
+    // ── Fog stops at walls (src/lib/wallRegion.ts) ───────────────────────────
+    {
+      const wallLib = await import('../dist-electron/wallRegion.test.mjs');
+      const { rasterizeWalls, floodRegion, regionPixels, pixelBox } = wallLib;
+      const size = 100;
+      const at = (region, x, y) => region[y * size + x];
+      // A square room, 20 to 60, with a doorway in its right wall from y 35 to 45
+      const room = [60, 35, 60, 20, 60, 20, 20, 20, 20, 20, 20, 60, 20, 60, 60, 60, 60, 60, 60, 45];
+      const door = [60, 35, 60, 45];
+      const region = new Uint8Array(size * size);
+      const closed = rasterizeWalls([...room, ...door], size, size, 1, 1);
+      check(
+        'fog stops at walls: from inside a room with its door closed, only the room',
+        floodRegion(closed, size, size, 40, 40, region) &&
+          at(region, 40, 40) === 1 &&
+          at(region, 80, 40) === 0 &&
+          at(region, 5, 5) === 0,
+      );
+      const open = rasterizeWalls(room, size, size, 1, 1);
+      check(
+        'fog stops at walls: an open door lets it through',
+        floodRegion(open, size, size, 40, 40, region) && at(region, 80, 40) === 1 && at(region, 5, 5) === 1,
+      );
+      const diagonal = rasterizeWalls([0, 100, 100, 0], size, size, 1, 1);
+      check(
+        'fog stops at walls: a diagonal wall holds',
+        floodRegion(diagonal, size, size, 10, 10, region) &&
+          at(region, 10, 10) === 1 &&
+          at(region, 90, 90) === 0,
+      );
+      // Walls are given in map pixels: a map twice the mask's size
+      const scaled = rasterizeWalls(
+        [...room, ...door].map((value) => value * 2),
+        size,
+        size,
+        0.5,
+        0.5,
+      );
+      check(
+        'fog stops at walls: walls are scaled to the mask',
+        floodRegion(scaled, size, size, 40, 40, region) &&
+          at(region, 40, 40) === 1 &&
+          at(region, 80, 40) === 0,
+      );
+      check(
+        'fog stops at walls: a stroke started on a wall counts from beside it',
+        floodRegion(closed, size, size, 20, 40, region) && region.some((value) => value === 1),
+      );
+      check(
+        'fog stops at walls: a stroke started off the mask finds no side, so it stays as painted',
+        !floodRegion(closed, size, size, -5, 40, region) && !region.some((value) => value === 1),
+      );
+      floodRegion(closed, size, size, 40, 40, region);
+      const box = { x0: 0, y0: 0, x1: size, y1: size };
+      const pixels = regionPixels(region, closed, size, size, box);
+      const opaque = (x, y) => pixels[(y * size + x) * 4 + 3] === 255;
+      check(
+        'fog stops at walls: the walls along the room are revealed with it, nothing past them',
+        opaque(40, 40) &&
+          opaque(20, 40) &&
+          opaque(21, 40) &&
+          opaque(60, 40) &&
+          !opaque(10, 40) &&
+          !opaque(80, 40),
+      );
+      const cut = pixelBox([{ x: 10, y: 10 }], 30, size, size, 1, 1);
+      check(
+        'fog stops at walls: the box a stroke painted in stays on the mask',
+        cut?.x0 === 0 &&
+          cut?.y0 === 0 &&
+          cut?.x1 === 42 &&
+          cut?.y1 === 42 &&
+          pixelBox([{ x: 500, y: 500 }], 10, size, size, 1, 1) === null,
+      );
+
+      // The cost on the largest mask: a dungeon of 30 × 30 rooms, each with a door
+      const big = 1920;
+      const cell = big / 30;
+      const segments = [];
+      for (let i = 0; i <= 30; i++) {
+        for (let j = 0; j < 30; j++) {
+          // A wall with a door-sized gap in each room's side, closed by a door
+          segments.push(i * cell, j * cell, i * cell, j * cell + cell * 0.4);
+          segments.push(i * cell, j * cell + cell * 0.6, i * cell, (j + 1) * cell);
+          segments.push(i * cell, j * cell + cell * 0.4, i * cell, j * cell + cell * 0.6);
+          segments.push(j * cell, i * cell, (j + 1) * cell, i * cell);
+        }
+      }
+      const bigRegion = new Uint8Array(big * big);
+      let started = performance.now();
+      const bigWalls = rasterizeWalls(segments, big, big, 1, 1);
+      const rasterMs = performance.now() - started;
+      started = performance.now();
+      floodRegion(bigWalls, big, big, cell * 1.5, cell * 1.5, bigRegion);
+      const roomMs = performance.now() - started;
+      // The worst case: one open area as large as the mask
+      const empty = rasterizeWalls([], big, big, 1, 1);
+      started = performance.now();
+      floodRegion(empty, big, big, 10, 10, bigRegion);
+      const fullMs = performance.now() - started;
+      started = performance.now();
+      regionPixels(bigRegion, empty, big, big, { x0: 0, y0: 0, x1: 400, y1: 400 });
+      const pixelsMs = performance.now() - started;
+      check(
+        'fog stops at walls: a 1920 × 1920 mask is worked out quickly',
+        fullMs < 1000,
+        `walls ${rasterMs.toFixed(1)} ms, one room ${roomMs.toFixed(1)} ms, whole mask ${fullMs.toFixed(1)} ms, 400 × 400 box ${pixelsMs.toFixed(1)} ms`,
+      );
+    }
   } catch (err) {
     check('test run completed without throwing', false, err?.stack ?? String(err));
   }

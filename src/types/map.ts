@@ -493,6 +493,24 @@ export interface PlayerSync {
   pan: Point | null;
   fog: FogSnapshot | null;
   effects: EffectSnapshot | null;
+  /** The lights and darkness drawn over the map, for the map it names */
+  lighting: PlayerLighting | null;
+}
+
+/**
+ * What the player screen needs to draw a map's lighting (src/lib/lighting.ts),
+ * sent apart from MapState, which changes often: when the map, a door, or the
+ * Lighting setting changes. Map natural pixels.
+ */
+export interface PlayerLighting {
+  mapId: string;
+  /** What casts shadows, the walls and closed doors: x1, y1, x2, y2 for each segment */
+  segments: number[];
+  lights: SceneLight[];
+  /** '#rrggbb', the light where no light reaches */
+  ambient: string;
+  /** The lights are painted into the image: only the ambient darkness is drawn */
+  bakedLighting: boolean;
 }
 
 /** A full copy of a map's fog mask, as a PNG data URL. */

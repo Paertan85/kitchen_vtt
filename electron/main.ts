@@ -31,6 +31,8 @@ import type {
 import { mediaUrlOf } from '../src/lib/media';
 import { isKillPhrase } from '../src/lib/killScreen';
 import { isLoadingHint } from '../src/lib/loadingHints';
+import { normalizeLighting } from '../src/lib/lighting';
+import { UVTT_EXTENSIONS } from '../src/lib/scene';
 import {
   DEFAULT_SETTINGS,
   isDisplayId,
@@ -82,7 +84,7 @@ const DM_WINDOW = { width: 1280, height: 860 };
 // Matches the UI's background colour, so windows don't flash white on open
 const WINDOW_BACKGROUND = '#131417';
 
-const MAP_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'webm'];
+const MAP_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'webm', ...UVTT_EXTENSIONS];
 const HANDOUT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
 
 let dmWindow: BrowserWindow | null = null;
@@ -94,7 +96,7 @@ let lastPlayerDisplayId: number | null = null;
 
 // Everything the player screen shows, so a player window that opens or
 // reloads later starts in sync (see "Player window and relayed messages")
-const latest: PlayerSync = { state: null, pan: null, fog: null, effects: null };
+const latest: PlayerSync = { state: null, pan: null, fog: null, effects: null, lighting: null };
 // While the DM holds the player screen (Hold, H): what it showed then, which
 // it keeps showing while `latest` follows the DM window; null when not held
 let held: PlayerSync | null = null;
@@ -498,7 +500,8 @@ function heldChanged(kept: PlayerSync): boolean {
     kept.pan?.y !== latest.pan?.y ||
     // A new snapshot is a new object, so a stroke while held counts
     kept.fog !== latest.fog ||
-    kept.effects !== latest.effects
+    kept.effects !== latest.effects ||
+    kept.lighting !== latest.lighting
   );
 }
 
@@ -523,6 +526,7 @@ ipcMain.on('player:hold', (_event, hold: unknown) => {
     if (latest.fog) sendToPlayer('fog:snapshot', latest.fog);
     else sendToPlayer('fog:reset');
     if (latest.effects) sendToPlayer('effects:snapshot', latest.effects);
+    sendToPlayer('scene:lighting', latest.lighting);
   }
 });
 
@@ -534,6 +538,8 @@ ipcMain.on('player:state', (_event, value: unknown) => {
   if (state.mediaUrl !== latest.state?.mediaUrl)
     Object.assign(latest, { pan: null, fog: null, effects: null });
   latest.state = state;
+  // Lighting can arrive before the state of the map it is for: only another map's is dropped
+  if (latest.lighting && !isShown(latest.lighting.mapId)) latest.lighting = null;
   sendToPlayer('player:state', shownState(state));
 });
 ipcMain.handle('player:requestSync', async (): Promise<PlayerSync> => shownSync());
@@ -621,6 +627,15 @@ ipcMain.on('effects:snapshot', (_event, value: unknown) => {
     if (!held) sendToPlayer('effects:snapshot', snapshot);
   }
   if (snapshot.persist) effectSaves.schedule(snapshot.mapId, snapshot.dataUrl);
+});
+
+// The loaded map's lighting, kept for whichever map it names: it can come
+// before that map's state. Sent when the map, a door or the setting changes.
+ipcMain.on('scene:lighting', (_event, value: unknown) => {
+  const lighting = value === null ? null : normalizeLighting(value);
+  if (value !== null && !lighting) return;
+  latest.lighting = lighting;
+  if (!held) sendToPlayer('scene:lighting', lighting);
 });
 
 ipcMain.on('viewport:size', (_event, width: unknown, height: unknown) => {
@@ -721,7 +736,7 @@ async function importFromDialog(kind: 'map' | 'handout'): Promise<ImportResult |
     properties: ['openFile', 'multiSelections'],
     filters:
       kind === 'map'
-        ? [{ name: 'Images and WebM videos', extensions: MAP_EXTENSIONS }]
+        ? [{ name: 'Images, WebM videos and Universal VTT files', extensions: MAP_EXTENSIONS }]
         : [{ name: 'Images', extensions: HANDOUT_EXTENSIONS }],
   });
   if (chosen.canceled || chosen.filePaths.length === 0) return null;

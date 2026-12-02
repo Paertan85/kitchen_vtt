@@ -17,6 +17,8 @@ const FOG_HINTS: Record<FogShape, string> = {
     'Click to reveal a circle, right-click to cover one. Mouse wheel sizes it, or drag out from its centre. Ctrl centres it on a square.',
   rooms:
     'Drag to mark out a room. Click inside a room to reveal it, right-click to cover it. Ctrl snaps to the grid.',
+  walls:
+    'Drag to draw a wall; its ends snap to walls nearby, Ctrl to the grid. Click a door to open or close it, right-click a wall or door to remove it.',
 };
 
 const TOOL_HINTS: Record<Exclude<Tool, 'fog'>, string> = {

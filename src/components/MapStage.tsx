@@ -11,6 +11,10 @@
 //         measure tool  drag to measure a distance in feet
 //         markers tool  click puts down a marker only the DM sees, drag
 //                       moves one, right-click removes it (MarkersLayer)
+//         walls         the Fog tool's Walls: drag draws a wall, click opens
+//                       or closes a door, right-click removes a wall segment
+//                       or door (SceneLines); in the View tool too, a door's
+//                       handle opens or closes it (DoorHandles)
 //         any tool      Shift + left/right paints fog
 //         ping tools    View tool, Circle or Dot on: a click pulses a ring
 //                       (onPing), a held button moves a dot with a short
@@ -53,6 +57,7 @@ import type {
   MapGrid,
   MapMarker,
   MapPan,
+  MapScene,
   MarkerColor,
   MediaType,
   Point,
@@ -63,6 +68,9 @@ import type { EffectLayer } from '../hooks/useEffectLayer';
 import { useFogShapeDrag } from '../hooks/useFogShapeDrag';
 import type { RoomEdits } from '../hooks/useRoomEdits';
 import type { MarkerEdits } from '../hooks/useMarkers';
+import type { SceneEdits } from '../hooks/useScene';
+import { EMPTY_SCENE } from '../lib/scene';
+import { DoorHandles, SceneLines } from './SceneLayer';
 import { EFFECT_STYLES } from '../lib/effects';
 import { areaContains, nearestStep, stepSize, toDrawnAreas } from '../lib/areas';
 import { feetToPixels, pixelsToFeet, snapToCell } from '../lib/grid';
@@ -93,9 +101,10 @@ export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers';
 
 /**
  * How the Fog tool draws: a round brush, a freehand lasso, a rectangle, a
- * circle sized in feet, or (Rooms) rooms to reveal later
+ * circle sized in feet, (Rooms) rooms to reveal later, or (Walls) fixes to
+ * the map's walls
  */
-export type FogShape = 'brush' | 'lasso' | 'rect' | 'circle' | 'rooms';
+export type FogShape = 'brush' | 'lasso' | 'rect' | 'circle' | 'rooms' | 'walls';
 
 export interface MapStageProps {
   mediaUrl: string | null;
@@ -190,6 +199,10 @@ export interface MapStageProps {
   markerColor: MarkerColor;
   markerRadius: number;
   markerEdits: MarkerEdits;
+
+  /** The map's walls, doors and lights (Universal VTT); null for a plain image or video */
+  scene: MapScene | null;
+  sceneEdits: SceneEdits;
 
   /** Corners clicked so far while calibrating the grid; null when not calibrating */
   calibrationPoints: Point[] | null;
@@ -353,7 +366,14 @@ export function MapStage(props: MapStageProps) {
   // always the brush. In Rooms nothing is painted: FogRoomsLayer takes the mouse.
   const fogDraw: FogShape = tool === 'fog' ? fogShape : 'brush';
   const paintsEffects = tool === 'effect' && !shiftHeld;
-  const canPaint = fogDraw !== 'rooms' && (tool === 'fog' || tool === 'effect' || shiftHeld);
+  const canPaint =
+    fogDraw !== 'rooms' && fogDraw !== 'walls' && (tool === 'fog' || tool === 'effect' || shiftHeld);
+  // The Fog tool's Walls: the walls take the mouse, and can be drawn on a map without any
+  const editingWalls = tool === 'fog' && fogShape === 'walls' && !shiftHeld && !calibrationPoints;
+  const scene = props.scene ?? (editingWalls ? EMPTY_SCENE : null);
+  // Doors open and close with a click in the View tool (no ping in use) and in Walls
+  const doorsClickable =
+    editingWalls || (tool === 'view' && !props.pingTool && !shiftHeld && !calibrationPoints);
   const drawsShape = canPaint && (fogDraw === 'lasso' || fogDraw === 'rect') ? fogDraw : null;
   // The circle is sized in feet, so it needs the map's grid; without one it does nothing
   const drawsCircle = canPaint && fogDraw === 'circle' && !!grid;
@@ -502,7 +522,12 @@ export function MapStage(props: MapStageProps) {
       // A click uses the circle's size; a drag sets it, for the next click too
       const radiusFt = circle.radiusFt ?? props.fogCircleFt;
       if (point && grid) {
-        fog.fillOutline(circleOutline(circle.center, feetToPixels(radiusFt, grid)), circle.mode);
+        // Walls stop it on the side of them its middle is on, as light would
+        fog.fillOutline(
+          circleOutline(circle.center, feetToPixels(radiusFt, grid)),
+          circle.mode,
+          circle.center,
+        );
       }
       if (circle.radiusFt !== null) props.onFogCircleResize(circle.radiusFt);
       sizeCursor(circleDiameter(radiusFt), feetLabel(radiusFt));
@@ -1027,6 +1052,18 @@ export function MapStage(props: MapStageProps) {
                 edits={props.markerEdits}
               />
             )}
+            {/* Walls and doors: over the fog and markers, for the DM only */}
+            {mediaSize && scene && (
+              <SceneLines
+                scene={scene}
+                media={mediaSize}
+                grid={grid}
+                displayScale={displayScale}
+                editing={editingWalls}
+                toMapPoint={toMapPoint}
+                edits={props.sceneEdits}
+              />
+            )}
             {/* A lasso or rectangle while it is drawn; a lasso's closing edge is implied */}
             {mediaSize && drawsShape && (
               <svg
@@ -1062,6 +1099,16 @@ export function MapStage(props: MapStageProps) {
               subscribeMask={fog.subscribe}
               edits={props.roomEdits}
               onFill={(room, mode) => fog.fillOutline(rectCorners(room), mode)}
+            />
+          )}
+
+          {mediaSize && scene && doorsClickable && (
+            <DoorHandles
+              doors={scene.doors}
+              media={mediaSize}
+              orientation={orientation}
+              displayScale={displayScale}
+              onToggle={props.sceneEdits.toggleDoor}
             />
           )}
 

@@ -49,7 +49,8 @@ function appendToOutline(polygon: SVGPolygonElement | null, point: Point) {
 }
 
 export function useFogShapeDrag(
-  fill: (outline: Point[], mode: FogMode) => void,
+  /** `clipFrom`: on a map with walls, only the side of them this point is on changes */
+  fill: (outline: Point[], mode: FogMode, clipFrom?: Point | null) => void,
   grid: MapGrid | null,
   displayScale: number,
 ): FogShapeDrag {
@@ -103,12 +104,18 @@ export function useFogShapeDrag(
       if (!drag || !point) return;
       const { fill: fillShape, displayScale: scale } = latest.current;
       if (drag.kind === 'lasso') {
-        // The outline is where the mouse went; a click or a line encloses nothing
-        fillShape(drag.points, drag.mode);
+        // The outline is where the mouse went; a click or a line encloses nothing.
+        // Walls stop it on the side of them where it was started.
+        fillShape(drag.points, drag.mode, drag.start);
         return;
       }
       const rect = rectTo(drag, point, snap);
-      if (Math.min(rect.width, rect.height) * scale >= MIN_RECT_PX) fillShape(rectCorners(rect), drag.mode);
+      // A rectangle is usually drawn around a room, its corners past the walls:
+      // walls stop it on the side of them its middle is on
+      const middle = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      if (Math.min(rect.width, rect.height) * scale >= MIN_RECT_PX) {
+        fillShape(rectCorners(rect), drag.mode, middle);
+      }
     },
     [rectTo],
   );

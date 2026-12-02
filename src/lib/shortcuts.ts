@@ -36,6 +36,7 @@ export type Command =
   | 'lasso'
   | 'rectangle'
   | 'fogCircle'
+  | 'walls'
   | 'effectsTool'
   | 'shapesTool'
   | 'measureTool'
@@ -102,6 +103,8 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'lasso', key: 'l', label: 'L' },
   { command: 'rectangle', key: 'r', label: 'R' },
   { command: 'fogCircle', key: 'c', label: 'C' },
+  // W for walls: fixing a map's walls and opening its doors
+  { command: 'walls', key: 'w', label: 'W' },
   { command: 'effectsTool', key: 'e', label: 'E' },
   { command: 'shapesTool', key: 's', label: 'S' },
   { command: 'measureTool', key: 'm', label: 'M' },
@@ -227,6 +230,16 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Snap to the grid', ['Ctrl + drag']],
       ['Copy a room', ['Ctrl+C'], 'With the mouse pointer over it'],
       ['Paste it at the mouse pointer', ['Ctrl+V'], 'On the grid if the room was'],
+    ],
+  },
+  {
+    title: 'Walls and doors',
+    note: 'From Universal VTT maps (.dd2vtt, .uvtt); only you see them',
+    shortcuts: [
+      ['Walls on or off', [keys('walls')], 'In the Fog tool'],
+      ['Open or close a door', ['Click its handle'], 'In the View tool and in Walls'],
+      ['Draw a wall', ['Drag'], 'In Walls; its ends snap to the walls nearby, Ctrl to the grid'],
+      ['Remove a wall or door', ['Right-click it'], 'In Walls'],
     ],
   },
   {

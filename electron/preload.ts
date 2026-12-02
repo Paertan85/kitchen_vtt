@@ -15,6 +15,7 @@ import type {
   MapScene,
   MapState,
   MapView,
+  PlayerLighting,
   PlayerScreenOption,
   PlayerSync,
   ProjectImportSummary,
@@ -162,6 +163,12 @@ const api = {
   sendEffectsSnapshot: (snapshot: EffectSnapshot): void => ipcRenderer.send('effects:snapshot', snapshot),
   onEffectsSnapshot: (callback: (snapshot: EffectSnapshot) => void) =>
     subscribe('effects:snapshot', callback),
+
+  // ─── Lighting (DM window → player window) ───────────────────────────────────
+
+  /** The loaded map's lights and darkness (src/lib/lighting.ts), or null for none. */
+  sendLighting: (lighting: PlayerLighting | null): void => ipcRenderer.send('scene:lighting', lighting),
+  onLighting: (callback: (lighting: PlayerLighting | null) => void) => subscribe('scene:lighting', callback),
 
   // ─── Player viewport ────────────────────────────────────────────────────────
 

@@ -21,6 +21,7 @@ import type {
   LoadingHint,
   MapState,
   PlayerGrid,
+  PlayerLighting,
   Point,
   RulerState,
   Slideshow,
@@ -37,6 +38,7 @@ import { releaseVideo } from '../lib/video';
 import { slideshowPictureUrl } from '../lib/slideshow';
 import { PING_COLOR_STYLES, PingTrail, type PingMark } from '../lib/ping';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, lightColor } from '../lib/timeOfDay';
+import { drawLighting, lightingCanvasSize } from '../lib/lighting';
 
 const PLAYER_FOG_COLOR = '#000000';
 const MIN_HANDOUT_ZOOM = 0.1;
@@ -110,6 +112,11 @@ export function PlayerScreen() {
   const effectsCanvasRef = useRef<HTMLCanvasElement>(null);
   const latestEffectsRef = useRef<string | null>(null);
   const effectsSeqRef = useRef(0);
+  // Lighting: the latest the DM window sent (for whichever map it names), and
+  // the one drawn over the map on screen
+  const latestLightingRef = useRef<PlayerLighting | null>(null);
+  const [shownLighting, setShownLighting] = useState<PlayerLighting | null>(null);
+  const lightingCanvasRef = useRef<HTMLCanvasElement>(null);
   // The kill screen shown, and the one fading out after the DM hid it
   const killScreenRef = useRef<KillScreen | null>(null);
   const [leavingKillScreen, setLeavingKillScreen] = useState<KillScreen | null>(null);
@@ -240,6 +247,24 @@ export function PlayerScreen() {
     void applyEffects();
   };
 
+  // ─── Lighting (drawn only when it, the map or the time of day changes) ────
+
+  /**
+   * Show the latest lighting if it is for the map on screen. Lighting for a
+   * map still on its way leaves the current one until that map is shown.
+   */
+  const applyLighting = () => {
+    if (fadingOut()) return;
+    const lighting = latestLightingRef.current;
+    if (!lighting) setShownLighting(null);
+    else if (isShown(lighting.mapId)) setShownLighting(lighting);
+  };
+
+  const receiveLighting = (lighting: PlayerLighting | null) => {
+    latestLightingRef.current = lighting;
+    applyLighting();
+  };
+
   const receiveState = (next: MapState) => {
     // A different map: the stored snapshots belong to the old one
     if (next.mediaUrl !== currentMediaUrlRef.current) {
@@ -267,6 +292,8 @@ export function PlayerScreen() {
       // always comes after: an effect could run after a cached image had loaded
       setMediaSize(null);
       void applyEffects();
+      const lighting = latestLightingRef.current;
+      setShownLighting(lighting && isShown(lighting.mapId) ? lighting : null);
       // No map to fade in
       if (!next.mediaUrl && fadeRef.current) changeFade(null);
     }
@@ -314,7 +341,7 @@ export function PlayerScreen() {
     // Everything as the main process has it, for one map. A part that has
     // already arrived live is newer and wins; the state comes first, so the
     // snapshots are checked against the right map.
-    const live = { state: false, pan: false, fog: false, effects: false };
+    const live = { state: false, pan: false, fog: false, effects: false, lighting: false };
     void (async () => {
       const sync = await api?.requestPlayerSync();
       if (!sync) return;
@@ -322,6 +349,7 @@ export function PlayerScreen() {
       if (sync.pan && !live.pan) setPan(sync.pan);
       if (sync.fog && !live.fog) receiveSnapshot(sync.fog);
       if (sync.effects && !live.effects) receiveEffects(sync.effects);
+      if (sync.lighting && !live.lighting) receiveLighting(sync.lighting);
     })();
     const unsubscribe = [
       api?.onMapState((state) => {
@@ -342,6 +370,10 @@ export function PlayerScreen() {
       api?.onEffectsSnapshot((snapshot) => {
         live.effects = true;
         receiveEffects(snapshot);
+      }),
+      api?.onLighting((lighting) => {
+        live.lighting = true;
+        receiveLighting(lighting);
       }),
       api?.onViewportPan((x, y) => {
         live.pan = true;
@@ -448,6 +480,25 @@ export function PlayerScreen() {
   }, []);
   // Follows the map as the view pans and zooms; nothing when there is no dot
   useEffect(() => trailRef.current?.redraw());
+
+  // Draw the light map once per change of the lighting, the map or its time of
+  // day; without lighting the canvas is let go (0 × 0)
+  const mapMounted = !!(state.mediaUrl && pan);
+  const timeTint = lightColor(state.timeOfDay, state.brightness);
+  useEffect(() => {
+    const canvas = lightingCanvasRef.current;
+    if (!canvas) return;
+    if (!shownLighting || !mediaSize) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+    const size = lightingCanvasSize(mediaSize);
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const ctx = canvas.getContext('2d');
+    if (ctx) drawLighting(ctx, shownLighting, mediaSize, timeTint);
+  }, [shownLighting, mediaSize, timeTint, mapMounted]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -474,6 +525,8 @@ export function PlayerScreen() {
     : { visibility: 'hidden' as const };
   // Dawn, dusk, night and the brightness: one colour the map is multiplied by, or none
   const light = lightColor(state.timeOfDay, state.brightness);
+  // A map's lighting has the time of day's colour folded in, so the map gets one layer, not two
+  const lit = !!(shownLighting && mediaSize);
   const controlClass = `absolute z-30 flex h-9 w-9 items-center justify-center rounded border border-white/15 bg-black/60 text-white/80 transition-opacity duration-300 hover:text-white ${
     controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
   }`;
@@ -545,7 +598,16 @@ export function PlayerScreen() {
               style={{ opacity: state.effectOpacity }}
             />
             {/* Over the map and its effects, so the map's own texture shows through */}
-            {light && (
+            {/* 0 × 0 while the map has no lighting (or the setting is off) */}
+            <canvas
+              ref={lightingCanvasRef}
+              aria-label={lit ? 'Lighting' : undefined}
+              width={0}
+              height={0}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              style={{ mixBlendMode: 'multiply', display: lit ? undefined : 'none' }}
+            />
+            {light && !lit && (
               <div
                 aria-label="Time of day"
                 className="pointer-events-none absolute inset-0"

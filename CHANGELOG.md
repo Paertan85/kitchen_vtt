@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Universal VTT maps** (`.dd2vtt`, `.uvtt`, from Dungeondraft and
+  others), added like any map. The image is decoded straight into the
+  library, without holding the file's text or a second copy in memory (a
+  210 MB file takes under half a second), and the grid comes from the file.
+  Walls and doors show in the DM window only; a click on a door's handle in
+  the View tool opens or closes it, kept for each map, and **Walls** (W) in
+  the Fog tool's bar draws or removes walls the export got wrong. The fog
+  tools stop at walls and closed doors, on the side where a stroke or lasso
+  starts (a rectangle or circle: its middle). The file's lights, with shadows from walls and closed doors, and
+  its darkness show on the player screen, drawn only when a light, a door or
+  the map changes; **Settings → Show lighting on the player screen** turns
+  them off, and then nothing is drawn or run. Project files carry the walls,
+  doors and lights.
 - **Choose the player screen:** an arrow beside **Player screen** lists the
   computer's screens, with their size and which one the DM window is on, and
   puts the player screen on the one picked, moving it there if it is open.

@@ -110,6 +110,12 @@ const FOG_SHAPES: { shape: FogShape; label: string; title: string }[] = [
     title:
       'Rooms: mark out rooms ahead of time, then reveal or cover each with one click. Only you see them; Ctrl snaps to the grid.',
   },
+  {
+    shape: 'walls',
+    label: 'Walls',
+    title:
+      'Walls (W): fix the walls a Universal VTT map brought, or draw walls on any map. Drag draws a wall, right-click removes one; click a door to open or close it. Only you see them.',
+  },
 ];
 
 // Memoized: the DM window re-renders on every frame of a drag, and the toolbar
