@@ -84,6 +84,8 @@ All notable changes to this project are documented here. The format is based on
   quarter turn stopped the player screen from following the DM while it was
   picked; it is now shown unturned. A map's zoom or view position that isn't
   a number now falls back to its default.
+- Picking another map and then, before it had loaded, the map already on
+  screen loaded the other map anyway. The latest pick now counts.
 - A map or handout added from a file with a very long name kept all of it,
   until it was renamed. It now keeps the first 80 characters, as a rename
   and a project file do.

@@ -927,7 +927,11 @@ export function useDmController(): DmController {
 
   const handleLoadMap = (id: string) => {
     const meta = maps.find((entry) => entry.id === id);
-    if (meta && id !== currentMapId) void loadMap(meta);
+    if (!meta) return;
+    // The map on screen again: a load still on its way (another map picked a
+    // moment ago) is dropped, so the latest pick counts
+    if (id === currentMapId) loadTokenRef.current++;
+    else void loadMap(meta);
   };
 
   const handleRenameMap = async (id: string, name: string) => {

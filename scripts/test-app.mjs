@@ -3114,6 +3114,23 @@ app.whenReady().then(async () => {
       );
     }
 
+    // Another map picked, then the one on screen again before the other has
+    // loaded: the latest pick counts, and the map on screen stays
+    await js(`(() => {
+      const pick = (name) =>
+        document.querySelector('button[aria-label="' + name + '"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      pick('Beta');
+      pick('Alpha');
+    })()`);
+    // A pause, not a wait: the check is that Beta never loads
+    await sleep(1500);
+    check(
+      'picking the map on screen again while another loads keeps it',
+      readIndex().settings.currentMapId === 'm_alpha' &&
+        (await js(`document.querySelector('main img')?.getAttribute('src')`)) === 'map-media://m_alpha',
+      readIndex().settings.currentMapId,
+    );
+
     // True scale on a map with a grid applies straight away
     const trueZoom = pixelsPerInch / readIndex().maps.find((m) => m.id === 'm_alpha').grid.cell;
     await clickText('True scale');
