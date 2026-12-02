@@ -466,6 +466,14 @@ app.whenReady().then(async () => {
 
     // ── Rename and reorder ───────────────────────────────────────────────────
     check('rename rejects a blank name', (await lib.renameMap(a.id, '   ')) === false);
+    const longName = 'Long'.repeat(30);
+    const long = await lib.addMap(await fixture(`${longName}.png`, makePng()));
+    check(
+      'a map added from a long file name keeps 80 characters of it, as a rename does',
+      long?.name === longName.slice(0, 80),
+      long?.name,
+    );
+    await lib.removeMap(long.id);
     check('reorder accepts a full permutation', (await lib.reorderMaps([a.id, b.id])) === true);
     check('reorder is applied', (await lib.loadSnapshot()).maps[0].id === a.id);
     check('reorder rejects a partial list', (await lib.reorderMaps([a.id])) === false);

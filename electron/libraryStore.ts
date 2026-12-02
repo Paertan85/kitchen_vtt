@@ -39,6 +39,9 @@ export const newId = (prefix: string) =>
   `${prefix}${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 export const isHandoutId = (id: string) => id.startsWith(HANDOUT_ID_PREFIX);
 
+/** The longest name a map or handout keeps, however it got it. */
+export const MAX_NAME_LENGTH = 80;
+
 export const handoutsDir = () => path.join(LIBRARY_DIR(), 'handouts');
 export const handoutDir = (id: string) => path.join(handoutsDir(), id);
 

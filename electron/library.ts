@@ -27,6 +27,7 @@ import {
   handoutDir,
   handoutsDir,
   IN_USE_CODES,
+  MAX_NAME_LENGTH,
   isHandoutId,
   mapDir,
   mapValuesFrom,
@@ -89,6 +90,13 @@ const REMOVED_PREFIX = '.removed-';
 // old, so an import that is still copying its file is never touched
 const LEFTOVER_AGE_MS = 10 * 60 * 1000;
 
+/** A new map's or handout's name: its file's, without the extension, kept as long as a rename keeps it. */
+const nameFromPath = (sourcePath: string) =>
+  path
+    .basename(sourcePath)
+    .replace(/\.[^.]+$/, '')
+    .slice(0, MAX_NAME_LENGTH);
+
 export async function addHandout(sourcePath: string): Promise<HandoutMeta | null> {
   const header = await readHeader(sourcePath, HEADER_BYTES);
   const ext = detectExt(header);
@@ -105,7 +113,7 @@ export async function addHandout(sourcePath: string): Promise<HandoutMeta | null
 
   const handout: HandoutMeta = {
     id,
-    name: path.basename(sourcePath).replace(/\.[^.]+$/, ''),
+    name: nameFromPath(sourcePath),
     width: size.width,
     height: size.height,
     rotation: 0,
@@ -343,7 +351,7 @@ export async function addMap(sourcePath: string): Promise<MapEntryMeta | null> {
 
   const entry: MapEntryMeta = {
     id,
-    name: path.basename(sourcePath).replace(/\.[^.]+$/, ''),
+    name: nameFromPath(sourcePath),
     mediaType: ext === 'webm' ? 'video' : 'image',
     width: size.width,
     height: size.height,
@@ -523,7 +531,7 @@ export async function saveMapGrid(id: unknown, grid: unknown): Promise<boolean> 
 
 export async function renameMap(id: unknown, name: unknown): Promise<boolean> {
   if (!isLibraryId(id) || typeof name !== 'string') return false;
-  const trimmed = name.trim().slice(0, 80);
+  const trimmed = name.trim().slice(0, MAX_NAME_LENGTH);
   if (!trimmed) return false;
   return mutateIndex((index) => {
     const map = index.maps.find((m) => m.id === id);

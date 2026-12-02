@@ -25,6 +25,7 @@ import {
   HANDOUT_ID_PREFIX,
   LIBRARY_DIR,
   MAP_ID_PREFIX,
+  MAX_NAME_LENGTH,
   handoutDir,
   loadSnapshot,
   mapDir,
@@ -508,7 +509,7 @@ const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
 const cleanName = (value: unknown, fallback: string) => {
-  const trimmed = typeof value === 'string' ? value.trim().slice(0, 80) : '';
+  const trimmed = typeof value === 'string' ? value.trim().slice(0, MAX_NAME_LENGTH) : '';
   return trimmed || fallback;
 };
 
