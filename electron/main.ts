@@ -67,6 +67,11 @@ process.env.APP_ROOT = path.join(__dirname, '..');
 const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
 const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 
+// Development only (npm run dev): MINI_VTT_USER_DATA gives the app another
+// folder for its library, so a trial run never touches the real one
+const devUserData = process.env['MINI_VTT_USER_DATA'];
+if (VITE_DEV_SERVER_URL && devUserData) app.setPath('userData', path.resolve(devUserData));
+
 // Windows takes the icon from the executable, except in unpacked runs (npm run
 // dev). Linux has no executable icon, and an AppImage that isn't integrated
 // into the desktop has no .desktop file either, so the window always sets it.
