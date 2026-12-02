@@ -133,6 +133,7 @@ src/
   hooks/useLayerHistory.ts     Undo, redo and sync, shared by fog and effects
   hooks/useAreas.ts            Spell areas: the list, the selection and every edit
   hooks/useSettings.ts         The DM's settings, saved as they change
+  hooks/usePlayerOverlays.ts   Blackout, slideshow, kill screen and rule hints: what covers the map
   components/MapStage.tsx      Map, fog canvas, player frame and brush
   components/AreaHandles.tsx   Spell areas' handles and toolbar
   components/FogRoomsLayer.tsx Fog rooms: outlines, and in Rooms marking out and changing them (DM only)

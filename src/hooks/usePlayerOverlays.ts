@@ -1,0 +1,175 @@
+// What players can see in place of the map, or over it: the blackout, the
+// slideshow (pictures from a folder) and the kill screen, and the rule hint
+// along the bottom of the blackout and the slideshow. None of it depends on
+// the map, so it lives here rather than in useDmController, which sends it
+// to the player screen with the rest of the player state.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { KillScreen, LoadingHint, Slideshow, SlideshowListing } from '../types/map';
+import { pickKillPhrase } from '../lib/killScreen';
+import { pickLoadingHint } from '../lib/loadingHints';
+import { notify } from '../ui/notify';
+
+export interface PlayerOverlays {
+  blackout: boolean;
+  /** The kill screen players see, or null */
+  killScreen: KillScreen | null;
+  /** The slideshow as the player screen gets it; the same object until it changes */
+  playerSlideshow: Slideshow | null;
+  /** The rule hint over the blackout or slideshow; the same object until it changes */
+  playerHint: LoadingHint | null;
+  /** The slideshow's folder and how many pictures it has, while players see it */
+  slideshowListing: SlideshowListing | null;
+  /** Blackout and the slideshow take each other's place */
+  toggleBlackout: () => void;
+  /** A new random phrase each time */
+  toggleKillScreen: () => void;
+  /** Lists the folder afresh and shows it (it replaces a blackout), or stops it */
+  toggleSlideshow: () => Promise<void>;
+  chooseSlideshowFolder: () => Promise<void>;
+  revealSlideshowFolder: () => Promise<void>;
+}
+
+interface OverlaySettings {
+  /** How portrait handouts are turned: the kill screen and hints face the same way */
+  portraitRotation: number;
+  slideshowSeconds: number;
+  showRuleHints: boolean;
+}
+
+export function usePlayerOverlays({
+  portraitRotation,
+  slideshowSeconds,
+  showRuleHints,
+}: OverlaySettings): PlayerOverlays {
+  const api = window.electronAPI;
+  const [blackout, setBlackout] = useState(false);
+  // The slideshow folder's pictures while players see them, in place of the map
+  const [slideshowListing, setSlideshowListing] = useState<SlideshowListing | null>(null);
+  const listingSlideshowRef = useRef(false);
+  const [killScreen, setKillScreen] = useState<KillScreen | null>(null);
+  // So the next kill screen says something else
+  const lastKillPhraseRef = useRef<string | null>(null);
+  // The rule hint for the blackout or slideshow: a new one each time either
+  // starts, and each time the player screen says the next picture is shown
+  const [loadingHint, setLoadingHint] = useState<string | null>(null);
+  const lastLoadingHintRef = useRef<string | null>(null);
+  const nextLoadingHint = useCallback(() => {
+    const hint = pickLoadingHint(lastLoadingHintRef.current);
+    lastLoadingHintRef.current = hint;
+    setLoadingHint(hint);
+  }, []);
+
+  // The same object until the listing or a setting changes, so other changes send it unchanged
+  const playerSlideshow = useMemo<Slideshow | null>(
+    () =>
+      slideshowListing && {
+        listing: slideshowListing.listing,
+        count: slideshowListing.count,
+        seconds: slideshowSeconds,
+        portraitRotation,
+      },
+    [slideshowListing, slideshowSeconds, portraitRotation],
+  );
+  // Turned like portrait maps and handouts; the same object until it changes
+  const hintShown = showRuleHints && (blackout || !!playerSlideshow);
+  const playerHint = useMemo<LoadingHint | null>(
+    () => (hintShown && loadingHint ? { text: loadingHint, rotation: portraitRotation } : null),
+    [hintShown, loadingHint, portraitRotation],
+  );
+
+  // The next picture of the slideshow on screen: a new hint under it
+  useEffect(() => {
+    const listing = slideshowListing?.listing;
+    if (!listing) return;
+    return api?.onSlideshowPictureShown((shown) => {
+      if (shown === listing) nextLoadingHint();
+    });
+  }, [api, slideshowListing, nextLoadingHint]);
+
+  // A new random phrase each time, facing the way portrait handouts are turned
+  const toggleKillScreen = () => {
+    if (killScreen) {
+      setKillScreen(null);
+      return;
+    }
+    const text = pickKillPhrase(lastKillPhraseRef.current);
+    lastKillPhraseRef.current = text;
+    setKillScreen({ text, rotation: portraitRotation });
+  };
+
+  // Blackout and the slideshow take each other's place: one key swaps them
+  const toggleBlackout = () => {
+    setSlideshowListing(null);
+    // A new hint for the next blackout (picked when lifting it too, which shows nothing)
+    nextLoadingHint();
+    setBlackout((value) => !value);
+  };
+
+  /** Show a fresh listing of the slideshow folder, or say there is nothing in it. */
+  const showSlideshow = (listing: SlideshowListing) => {
+    if (listing.count === 0) {
+      setSlideshowListing(null);
+      notify(
+        `There are no pictures in the slideshow folder “${listing.folderName}”. Add some, or choose another folder, under Settings → Slideshow.`,
+        'error',
+        { durationMs: 9000 },
+      );
+      return;
+    }
+    // Its first picture, so a new hint too
+    nextLoadingHint();
+    setSlideshowListing(listing);
+    setBlackout(false);
+  };
+
+  // The folder is listed afresh each time, so pictures added since are in it
+  const toggleSlideshow = async () => {
+    if (slideshowListing) {
+      setSlideshowListing(null);
+      return;
+    }
+    if (!api || listingSlideshowRef.current) return;
+    listingSlideshowRef.current = true;
+    try {
+      showSlideshow(await api.listSlideshow());
+    } catch (err) {
+      console.error('Could not list the slideshow folder.', err);
+      notify('Couldn’t read the slideshow folder.', 'error');
+    } finally {
+      listingSlideshowRef.current = false;
+    }
+  };
+
+  // While the slideshow is on, it changes to the new folder's pictures at once
+  const chooseSlideshowFolder = async () => {
+    const listing = await api?.chooseSlideshowFolder();
+    if (!listing) return;
+    if (slideshowListing) showSlideshow(listing);
+    else if (listing.count === 0) {
+      notify(`There are no pictures in “${listing.folderName}” yet.`, 'info', { durationMs: 6000 });
+    } else {
+      const pictures = `${listing.count} picture${listing.count === 1 ? '' : 's'}`;
+      notify(`The slideshow shows ${pictures} from “${listing.folderName}”.`, 'info');
+    }
+  };
+
+  const revealSlideshowFolder = async () => {
+    if (!(await api?.revealSlideshowFolder())) {
+      notify('Couldn’t open the slideshow folder. Choose it again under Settings → Slideshow.', 'error');
+    }
+  };
+
+  return {
+    blackout,
+    killScreen,
+    playerSlideshow,
+    playerHint,
+    slideshowListing,
+    toggleBlackout,
+    toggleKillScreen,
+    toggleSlideshow,
+    chooseSlideshowFolder,
+    revealSlideshowFolder,
+  };
+}

@@ -16,8 +16,6 @@ import type {
   EffectKind,
   HandoutMeta,
   ImportResult,
-  KillScreen,
-  LoadingHint,
   LibrarySnapshot,
   MapEntryMeta,
   MapGrid,
@@ -29,8 +27,6 @@ import type {
   PlayerScreenOption,
   Point,
   RulerState,
-  Slideshow,
-  SlideshowListing,
 } from '../types/map';
 import { forgetThumb } from '../components/MapLibraryPanel';
 import type { FogShape, MapStageProps, Tool, ViewControls } from '../components/MapStage';
@@ -44,9 +40,8 @@ import { useAreas } from './useAreas';
 import { useLoadedMap } from './useLoadedMap';
 import { useRoomEdits } from './useRoomEdits';
 import { useMarkers } from './useMarkers';
+import { usePlayerOverlays } from './usePlayerOverlays';
 import { commandFor, type Command } from '../lib/shortcuts';
-import { pickKillPhrase } from '../lib/killScreen';
-import { pickLoadingHint } from '../lib/loadingHints';
 import {
   clamp,
   clampZoom,
@@ -537,22 +532,10 @@ export function useDmController(): DmController {
   const [playerOpen, setPlayerOpen] = useState(false);
   const [viewportSize, setViewportSize] = useState<Size | null>(null);
   const [fillScreen, setFillScreen] = useState(false);
-  const [blackout, setBlackout] = useState(false);
-  // The slideshow folder's pictures while players see them, in place of the map
-  const [slideshowListing, setSlideshowListing] = useState<SlideshowListing | null>(null);
-  const listingSlideshowRef = useRef(false);
-  const [killScreen, setKillScreen] = useState<KillScreen | null>(null);
-  // So the next kill screen says something else
-  const lastKillPhraseRef = useRef<string | null>(null);
-  // The rule hint for the blackout or slideshow: a new one each time either
-  // starts, and each time the player screen says the next picture is shown
-  const [loadingHint, setLoadingHint] = useState<string | null>(null);
-  const lastLoadingHintRef = useRef<string | null>(null);
-  const nextLoadingHint = useCallback(() => {
-    const hint = pickLoadingHint(lastLoadingHintRef.current);
-    lastLoadingHintRef.current = hint;
-    setLoadingHint(hint);
-  }, []);
+  // What players see in place of the map or over it: blackout, slideshow,
+  // kill screen and the rule hint (usePlayerOverlays)
+  const overlays = usePlayerOverlays({ portraitRotation, slideshowSeconds, showRuleHints });
+  const { blackout, killScreen, playerSlideshow, playerHint, slideshowListing } = overlays;
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
   );
@@ -1176,33 +1159,6 @@ export function useDmController(): DmController {
     [showAreaSquares, grid, movementRule],
   );
 
-  // The same object until the listing or a setting changes, so other changes send it unchanged
-  const playerSlideshow = useMemo<Slideshow | null>(
-    () =>
-      slideshowListing && {
-        listing: slideshowListing.listing,
-        count: slideshowListing.count,
-        seconds: slideshowSeconds,
-        portraitRotation,
-      },
-    [slideshowListing, slideshowSeconds, portraitRotation],
-  );
-  // Turned like portrait maps and handouts; the same object until it changes
-  const hintShown = showRuleHints && (blackout || !!playerSlideshow);
-  const playerHint = useMemo<LoadingHint | null>(
-    () => (hintShown && loadingHint ? { text: loadingHint, rotation: portraitRotation } : null),
-    [hintShown, loadingHint, portraitRotation],
-  );
-
-  // The next picture of the slideshow on screen: a new hint under it
-  useEffect(() => {
-    const listing = slideshowListing?.listing;
-    if (!listing) return;
-    return api?.onSlideshowPictureShown((shown) => {
-      if (shown === listing) nextLoadingHint();
-    });
-  }, [api, slideshowListing, nextLoadingHint]);
-
   useEffect(() => {
     api?.sendMapState({
       mediaUrl,
@@ -1255,78 +1211,6 @@ export function useDmController(): DmController {
     const current = panRef.current;
     if (current) api?.sendViewportPan(current.x, current.y);
   }, [api, holdingView]);
-
-  // A new random phrase each time, facing the way portrait handouts are turned
-  const handleToggleKillScreen = () => {
-    if (killScreen) {
-      setKillScreen(null);
-      return;
-    }
-    const text = pickKillPhrase(lastKillPhraseRef.current);
-    lastKillPhraseRef.current = text;
-    setKillScreen({ text, rotation: portraitRotation });
-  };
-
-  // Blackout and the slideshow take each other's place: one key swaps them
-  const handleToggleBlackout = () => {
-    setSlideshowListing(null);
-    // A new hint for the next blackout (picked when lifting it too, which shows nothing)
-    nextLoadingHint();
-    setBlackout((value) => !value);
-  };
-
-  /** Show a fresh listing of the slideshow folder, or say there is nothing in it. */
-  const showSlideshow = (listing: SlideshowListing) => {
-    if (listing.count === 0) {
-      setSlideshowListing(null);
-      notify(
-        `There are no pictures in the slideshow folder “${listing.folderName}”. Add some, or choose another folder, under Settings → Slideshow.`,
-        'error',
-        { durationMs: 9000 },
-      );
-      return;
-    }
-    // Its first picture, so a new hint too
-    nextLoadingHint();
-    setSlideshowListing(listing);
-    setBlackout(false);
-  };
-
-  // The folder is listed afresh each time, so pictures added since are in it
-  const handleToggleSlideshow = async () => {
-    if (slideshowListing) {
-      setSlideshowListing(null);
-      return;
-    }
-    if (!api || listingSlideshowRef.current) return;
-    listingSlideshowRef.current = true;
-    try {
-      showSlideshow(await api.listSlideshow());
-    } catch (err) {
-      console.error('Could not list the slideshow folder.', err);
-      notify('Couldn’t read the slideshow folder.', 'error');
-    } finally {
-      listingSlideshowRef.current = false;
-    }
-  };
-
-  // While the slideshow is on, it changes to the new folder's pictures at once
-  const handleChooseSlideshowFolder = async () => {
-    const listing = await api?.chooseSlideshowFolder();
-    if (!listing) return;
-    if (slideshowListing) showSlideshow(listing);
-    else if (listing.count === 0) {
-      notify(`There are no pictures in “${listing.folderName}” yet.`, 'info', { durationMs: 6000 });
-    } else {
-      notify(`The slideshow shows ${plural(listing.count, 'picture')} from “${listing.folderName}”.`, 'info');
-    }
-  };
-
-  const handleRevealSlideshowFolder = async () => {
-    if (!(await api?.revealSlideshowFolder())) {
-      notify('Couldn’t open the slideshow folder. Choose it again under Settings → Slideshow.', 'error');
-    }
-  };
 
   // The last stroke reaches the player screen before it is held
   const handleToggleHold = async () => {
@@ -1706,7 +1590,7 @@ export function useDmController(): DmController {
     shapesTool: () => hasMap && showEffectTools && changeTool('shapes'),
     measureTool: () => hasMap && changeTool('measure'),
     markersTool: () => hasMap && changeTool('markers'),
-    blackout: () => handleToggleBlackout(),
+    blackout: () => overlays.toggleBlackout(),
     // A held H toggles once
     hold: (event) => {
       if (!event.repeat) void handleToggleHold();
@@ -1716,11 +1600,11 @@ export function useDmController(): DmController {
     pingDot: (event) => (event.repeat ? undefined : togglePing('dot')),
     // A held Shift+B toggles once
     slideshow: (event) => {
-      if (!event.repeat) void handleToggleSlideshow();
+      if (!event.repeat) void overlays.toggleSlideshow();
     },
     // A held Ctrl+K toggles once
     killScreen: (event) => {
-      if (!event.repeat) handleToggleKillScreen();
+      if (!event.repeat) overlays.toggleKillScreen();
     },
   };
   // Read by the key listener, which is registered once
@@ -1882,9 +1766,9 @@ export function useDmController(): DmController {
     togglePlayer: handleTogglePlayer,
     listScreens: async () => (await api?.listPlayerScreens()) ?? [],
     openPlayerOn: (id: number) => void handleOpenPlayerOn(id),
-    toggleBlackout: handleToggleBlackout,
+    toggleBlackout: overlays.toggleBlackout,
     hideHandout: () => setActiveHandout(null),
-    toggleSlideshow: () => void handleToggleSlideshow(),
+    toggleSlideshow: () => void overlays.toggleSlideshow(),
     toggleHold: () => void handleToggleHold(),
   });
   const activeHandoutId = activeHandout?.id ?? null;
@@ -1994,8 +1878,8 @@ export function useDmController(): DmController {
     exportProject: () => void handleExportProject(),
     importProject: () => void handleImportProject(),
     revealLibraryFolder: () => void api?.revealLibraryFolder(),
-    chooseSlideshowFolder: () => void handleChooseSlideshowFolder(),
-    revealSlideshowFolder: () => void handleRevealSlideshowFolder(),
+    chooseSlideshowFolder: () => void overlays.chooseSlideshowFolder(),
+    revealSlideshowFolder: () => void overlays.revealSlideshowFolder(),
     toggleFullScreen: () => void api?.toggleFullScreen(),
     reload: async () => {
       await settleSaves();
