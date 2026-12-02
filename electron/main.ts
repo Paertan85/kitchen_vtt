@@ -17,9 +17,7 @@ import type {
   KillScreen,
   LoadingHint,
   LibrarySnapshot,
-  MapGrid,
   MapState,
-  MapView,
   PlayerSync,
   ProjectImportSummary,
   Point,
@@ -33,7 +31,13 @@ import type {
 import { mediaUrlOf } from '../src/lib/media';
 import { isKillPhrase } from '../src/lib/killScreen';
 import { isLoadingHint } from '../src/lib/loadingHints';
-import { DEFAULT_SETTINGS, isDisplayId, parseOpacity, PORTRAIT_ROTATIONS } from '../src/lib/settings';
+import {
+  DEFAULT_SETTINGS,
+  isDisplayId,
+  isLibraryId,
+  parseOpacity,
+  PORTRAIT_ROTATIONS,
+} from '../src/lib/settings';
 import { isPingColor, type PingMark } from '../src/lib/ping';
 import { isListingName, isSlideshowSeconds } from '../src/lib/slideshow';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
@@ -279,14 +283,18 @@ const flushAllSaves = () => Promise.all([fogSaves.flush(), effectSaves.flush()])
 // the wrong parts. The player window checks the same, and `latest` only ever
 // holds what belongs to the map on screen: a new map starts it afresh.
 
-const MEDIA_URL = /^map-media:\/\/[A-Za-z0-9_-]{1,64}$/;
+// A media URL's start, as mediaUrlOf gives it for an id
+const MEDIA_URL_PREFIX = mediaUrlOf('');
 const PNG_DATA_URL = 'data:image/png;base64,';
 const QUARTER_TURNS = [0, 90, 180, 270];
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 const isMediaUrl = (value: unknown): value is string | null =>
-  value === null || (typeof value === 'string' && MEDIA_URL.test(value));
+  value === null ||
+  (typeof value === 'string' &&
+    value.startsWith(MEDIA_URL_PREFIX) &&
+    isLibraryId(value.slice(MEDIA_URL_PREFIX.length)));
 const isPngDataUrl = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith(PNG_DATA_URL);
 
@@ -593,13 +601,10 @@ ipcMain.on('fog:reset', () => {
   if (!held) sendToPlayer('fog:reset');
 });
 
-ipcMain.on('fog:snapshot', (_event, value: FogSnapshot) => {
-  if (!value || typeof value.mapId !== 'string' || !isPngDataUrl(value.dataUrl)) return;
-  const snapshot: FogSnapshot = {
-    mapId: value.mapId,
-    dataUrl: value.dataUrl,
-    persist: value.persist === true,
-  };
+ipcMain.on('fog:snapshot', (_event, value: unknown) => {
+  const { mapId, dataUrl, persist } = (value ?? {}) as Record<string, unknown>;
+  if (!isLibraryId(mapId) || !isPngDataUrl(dataUrl)) return;
+  const snapshot: FogSnapshot = { mapId, dataUrl, persist: persist === true };
   if (isShown(snapshot.mapId)) {
     latest.fog = snapshot;
     if (!held) sendToPlayer('fog:snapshot', snapshot);
@@ -607,14 +612,10 @@ ipcMain.on('fog:snapshot', (_event, value: FogSnapshot) => {
   if (snapshot.persist) fogSaves.schedule(snapshot.mapId, snapshot.dataUrl);
 });
 
-ipcMain.on('effects:snapshot', (_event, value: EffectSnapshot) => {
-  if (!value || typeof value.mapId !== 'string') return;
-  if (value.dataUrl !== null && !isPngDataUrl(value.dataUrl)) return;
-  const snapshot: EffectSnapshot = {
-    mapId: value.mapId,
-    dataUrl: value.dataUrl,
-    persist: value.persist === true,
-  };
+ipcMain.on('effects:snapshot', (_event, value: unknown) => {
+  const { mapId, dataUrl, persist } = (value ?? {}) as Record<string, unknown>;
+  if (!isLibraryId(mapId) || (dataUrl !== null && !isPngDataUrl(dataUrl))) return;
+  const snapshot: EffectSnapshot = { mapId, dataUrl, persist: persist === true };
   if (isShown(snapshot.mapId)) {
     latest.effects = snapshot;
     if (!held) sendToPlayer('effects:snapshot', snapshot);
@@ -738,25 +739,27 @@ ipcMain.handle('library:importMaps', async (_e, paths: unknown) => importFiles(p
 ipcMain.handle('library:importPasted', async (_e, kind: unknown, bytes: unknown) =>
   importPasted(kind, bytes),
 );
-ipcMain.handle('library:loadMapMedia', async (_e, id: string) => library.loadMapMediaUrl(id));
-ipcMain.handle('library:loadMapThumb', async (_e, id: string) => library.loadMapThumb(id));
-ipcMain.handle('library:loadVideoCodec', async (_e, id: string) => library.loadVideoCodec(id));
+ipcMain.handle('library:loadMapMedia', async (_e, id: unknown) => library.loadMapMediaUrl(id));
+ipcMain.handle('library:loadMapThumb', async (_e, id: unknown) => library.loadMapThumb(id));
+ipcMain.handle('library:loadVideoCodec', async (_e, id: unknown) => library.loadVideoCodec(id));
 ipcMain.handle('library:saveThumb', async (_e, id: unknown, png: unknown) => library.saveThumb(id, png));
-ipcMain.handle('library:loadMapFog', async (_e, id: string) => {
+ipcMain.handle('library:loadMapFog', async (_e, id: unknown) => {
   // A save may still be pending for this map: write it first so the read is current
   await fogSaves.flushFor(id);
   return library.loadMapFog(id);
 });
-ipcMain.handle('library:loadMapEffects', async (_e, id: string) => {
+ipcMain.handle('library:loadMapEffects', async (_e, id: unknown) => {
   await effectSaves.flushFor(id);
   return library.loadMapEffects(id);
 });
-ipcMain.handle('library:saveMapView', async (_e, id: string, view: MapView) => library.saveMapView(id, view));
-ipcMain.handle('library:saveMapGrid', async (_e, id: string, grid: MapGrid | null) =>
+ipcMain.handle('library:saveMapView', async (_e, id: unknown, view: unknown) =>
+  library.saveMapView(id, view),
+);
+ipcMain.handle('library:saveMapGrid', async (_e, id: unknown, grid: unknown) =>
   library.saveMapGrid(id, grid),
 );
-ipcMain.handle('library:renameMap', async (_e, id: string, name: string) => library.renameMap(id, name));
-ipcMain.handle('library:removeMap', async (_e, id: string) => {
+ipcMain.handle('library:renameMap', async (_e, id: unknown, name: unknown) => library.renameMap(id, name));
+ipcMain.handle('library:removeMap', async (_e, id: unknown) => {
   // Write a waiting fog or effects save first: before the folder goes, so no
   // late save recreates it, and so nothing painted is lost if the map can't be
   // removed after all (its video still in use)
@@ -764,7 +767,7 @@ ipcMain.handle('library:removeMap', async (_e, id: string) => {
   await effectSaves.flushFor(id);
   return library.removeMap(id);
 });
-ipcMain.handle('library:reorderMaps', async (_e, ids: string[]) => library.reorderMaps(ids));
+ipcMain.handle('library:reorderMaps', async (_e, ids: unknown) => library.reorderMaps(ids));
 ipcMain.handle('library:saveSettings', async (_e, patch: unknown) => library.saveSettings(patch));
 ipcMain.handle('library:revealFolder', async () => {
   try {
@@ -865,14 +868,14 @@ ipcMain.handle('library:importProject', async (): Promise<ProjectResult<ProjectI
 
 ipcMain.handle('library:importHandoutsFromDialog', async () => importFromDialog('handout'));
 ipcMain.handle('library:importHandouts', async (_e, paths: unknown) => importFiles(paths, 'handout'));
-ipcMain.handle('library:loadHandoutMedia', async (_e, id: string) =>
-  (await library.resolveHandoutPath(id)) ? mediaUrlOf(id) : null,
+ipcMain.handle('library:loadHandoutMedia', async (_e, id: unknown) =>
+  isLibraryId(id) && (await library.resolveHandoutPath(id)) ? mediaUrlOf(id) : null,
 );
-ipcMain.handle('library:loadHandoutThumb', async (_e, id: string) => library.loadHandoutThumb(id));
-ipcMain.handle('library:rotateHandout', async (_e, id: string, rotation: number) =>
+ipcMain.handle('library:loadHandoutThumb', async (_e, id: unknown) => library.loadHandoutThumb(id));
+ipcMain.handle('library:rotateHandout', async (_e, id: unknown, rotation: unknown) =>
   library.rotateHandout(id, rotation),
 );
-ipcMain.handle('library:removeHandout', async (_e, id: string) => library.removeHandout(id));
+ipcMain.handle('library:removeHandout', async (_e, id: unknown) => library.removeHandout(id));
 
 /** The file a map-media:// id names, and its content type: a map, a handout or a slideshow picture. */
 async function resolveMedia(id: string): Promise<{ file: string; type: string } | null> {

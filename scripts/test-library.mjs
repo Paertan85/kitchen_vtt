@@ -439,6 +439,31 @@ app.whenReady().then(async () => {
       await lib.setSlideshowFolder(chosen);
     }
 
+    // ── Ids from the windows ─────────────────────────────────────────────────
+    // An id that isn't a string is refused, not turned into one: ['m_x'] and
+    // undefined would pass a pattern test as the strings "m_x" and "undefined"
+    const calls = [[a.id], ['h_x'], undefined, null, 123].flatMap((id) => [
+      lib.removeMap(id),
+      lib.removeHandout(id),
+      lib.rotateHandout(id, 90),
+      lib.renameMap(id, 'Renamed'),
+      lib.saveMapView(id, { zoom: 1, pan: null, rotation: 0 }),
+      lib.saveMapGrid(id, null),
+      lib.loadMapFog(id),
+      lib.loadMapMediaUrl(id),
+      lib.loadHandoutThumb(id),
+      lib.reorderMaps([id, b.id]),
+    ]);
+    const answers = await Promise.allSettled(calls);
+    check(
+      'an id that isn’t a string is refused, not read as one',
+      answers.every(({ status, value }) => status === 'fulfilled' && (value === false || value === null)) &&
+        (await lib.loadSnapshot()).maps.some((map) => map.id === a.id),
+      answers
+        .map(({ status, value, reason }) => (status === 'fulfilled' ? value : reason?.message))
+        .join(', '),
+    );
+
     // ── Rename and reorder ───────────────────────────────────────────────────
     check('rename rejects a blank name', (await lib.renameMap(a.id, '   ')) === false);
     check('reorder accepts a full permutation', (await lib.reorderMaps([a.id, b.id])) === true);

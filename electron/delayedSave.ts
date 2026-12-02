@@ -15,7 +15,7 @@ export interface DelayedMapSave<T> {
   /** Write the waiting save now; resolves once every save so far is on disk. */
   flush(): Promise<void>;
   /** Resolves once this map's latest change is on disk. */
-  flushFor(mapId: string): Promise<void>;
+  flushFor(mapId: unknown): Promise<void>;
   /** Whether a save is waiting or being written. */
   isBusy(): boolean;
 }

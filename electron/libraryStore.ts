@@ -20,7 +20,7 @@ import type {
   LibrarySnapshot,
   MapEntryMeta,
 } from '../src/types/map';
-import { DEFAULT_SETTINGS, LIBRARY_ID, normalizeSettings } from '../src/lib/settings';
+import { DEFAULT_SETTINGS, isLibraryId, normalizeSettings } from '../src/lib/settings';
 import { EXTENSIONS } from './mediaFiles';
 import { type AreaReport, normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
@@ -38,9 +38,6 @@ export const HANDOUT_ID_PREFIX = 'h_';
 export const newId = (prefix: string) =>
   `${prefix}${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 export const isHandoutId = (id: string) => id.startsWith(HANDOUT_ID_PREFIX);
-
-// Only allow ids we generated, so a corrupt index can't escape the library dir
-export const SAFE_ID = LIBRARY_ID;
 
 export const handoutsDir = () => path.join(LIBRARY_DIR(), 'handouts');
 export const handoutDir = (id: string) => path.join(handoutsDir(), id);
@@ -178,7 +175,7 @@ function parseIndex(raw: string): IndexShape {
   return {
     settings: normalizeSettings(parsed.settings),
     handouts: (parsed.handouts ?? [])
-      .filter((entry) => entry && typeof entry.id === 'string' && SAFE_ID.test(entry.id))
+      .filter((entry) => entry && isLibraryId(entry.id))
       .map((entry) => ({
         ...entry,
         // In quarter turns, as the player screen shows handouts
@@ -186,7 +183,7 @@ function parseIndex(raw: string): IndexShape {
       })),
     // Drop entries with a malformed id so a bad file can't escape the dir
     maps: (parsed.maps ?? [])
-      .filter((m) => m && typeof m.id === 'string' && SAFE_ID.test(m.id))
+      .filter((m) => m && isLibraryId(m.id))
       .map((m) => ({
         ...m,
         mediaType: m.mediaType === 'video' ? 'video' : 'image',
@@ -373,8 +370,8 @@ export async function readOptional(filePath: string): Promise<Buffer | null> {
   }
 }
 
-export async function resolveHandoutPath(id: string): Promise<string | null> {
-  if (!SAFE_ID.test(id) || !isHandoutId(id)) return null;
+export async function resolveHandoutPath(id: unknown): Promise<string | null> {
+  if (!isLibraryId(id) || !isHandoutId(id)) return null;
   const dir = handoutDir(id);
   for (const ext of EXTENSIONS) {
     if (ext === 'webm') continue;
@@ -389,8 +386,8 @@ export async function resolveHandoutPath(id: string): Promise<string | null> {
   return null;
 }
 
-export async function resolveMapMediaPath(id: string): Promise<string | null> {
-  if (!SAFE_ID.test(id)) return null;
+export async function resolveMapMediaPath(id: unknown): Promise<string | null> {
+  if (!isLibraryId(id)) return null;
   for (const ext of EXTENSIONS) {
     const assetPath = path.join(mapDir(id), `image.${ext}`);
     try {

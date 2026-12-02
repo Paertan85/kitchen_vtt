@@ -12,8 +12,15 @@ import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
 import { DEFAULT_PING_COLOR, isPingColor } from './ping';
 import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
 
-/** Ids the library generates; anything else is refused, so no path can escape its folder. */
-export const LIBRARY_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const LIBRARY_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * An id as the library generates them; anything else is refused, so no path
+ * can escape its folder. The type is checked first: a pattern test would read
+ * ['m_x'] or undefined as the strings "m_x" and "undefined".
+ */
+export const isLibraryId = (value: unknown): value is string =>
+  typeof value === 'string' && LIBRARY_ID.test(value);
 
 /** Settings only the main process sets: the slideshow folder and the player window's screen. */
 type MainOnly = 'slideshowFolder' | 'playerDisplayId';
@@ -63,8 +70,7 @@ export const PORTRAIT_ROTATIONS = [0, 90, 270] as const;
 const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   currentMapId: {
     default: null,
-    parse: (value) =>
-      value === null || (typeof value === 'string' && LIBRARY_ID.test(value)) ? value : undefined,
+    parse: (value) => (value === null || isLibraryId(value) ? value : undefined),
   },
   // null: no screen size, so no grid in the frame
   playerScreenDiagonal: { default: null, parse: (value) => (value === null ? null : positive(value)) },
@@ -122,9 +128,7 @@ export function normalizeSettings(stored: unknown): LibrarySettings {
     KEYS.map((key) => [key, RULES[key].parse(values[key]) ?? RULES[key].default]),
   ) as unknown as LibrarySettings;
   if (Array.isArray(raw.mapOrder)) {
-    settings.mapOrder = raw.mapOrder.filter(
-      (id): id is string => typeof id === 'string' && LIBRARY_ID.test(id),
-    );
+    settings.mapOrder = raw.mapOrder.filter(isLibraryId);
   }
   const folder = raw.slideshowFolder;
   if (typeof folder === 'string' && folder.length > 0 && folder.length <= MAX_FOLDER_PATH) {

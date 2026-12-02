@@ -10,21 +10,20 @@
 import { nativeImage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import type { HandoutMeta, MapEntryMeta, MapGrid, MapView, VideoCodec } from '../src/types/map';
+import type { HandoutMeta, MapEntryMeta, MapGrid, VideoCodec } from '../src/types/map';
 import { cellFromNames, DEFAULT_FEET_PER_CELL, NAME_FOLDER_LEVELS, normalizeGrid } from '../src/lib/grid';
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
 import { isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { mediaUrlOf } from '../src/lib/media';
-import { cleanSettingsPatch } from '../src/lib/settings';
+import { cleanSettingsPatch, isLibraryId } from '../src/lib/settings';
 import {
   CORRUPT_INDEX_SUFFIX,
   HANDOUT_ID_PREFIX,
   INDEX_FILE,
   LIBRARY_DIR,
   MAP_ID_PREFIX,
-  SAFE_ID,
   handoutDir,
   handoutsDir,
   IN_USE_CODES,
@@ -119,9 +118,9 @@ export async function addHandout(sourcePath: string): Promise<HandoutMeta | null
   return handout;
 }
 
-export async function rotateHandout(id: string, rotation: number): Promise<boolean> {
-  if (!SAFE_ID.test(id) || !isHandoutId(id)) return false;
-  if (!Number.isFinite(rotation)) return false;
+export async function rotateHandout(id: unknown, rotation: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || !isHandoutId(id)) return false;
+  if (typeof rotation !== 'number' || !Number.isFinite(rotation)) return false;
   return mutateIndex((index) => {
     const handout = index.handouts.find((entry) => entry.id === id);
     if (!handout) return false;
@@ -130,8 +129,8 @@ export async function rotateHandout(id: string, rotation: number): Promise<boole
   });
 }
 
-export async function removeHandout(id: string): Promise<boolean> {
-  if (!SAFE_ID.test(id) || !isHandoutId(id)) return false;
+export async function removeHandout(id: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || !isHandoutId(id)) return false;
   return removeEntry(
     handoutDir(id),
     (index) => index.handouts.some((entry) => entry.id === id),
@@ -236,8 +235,7 @@ export async function removeLeftovers(): Promise<void> {
       const dir = path.join(parent, name);
       try {
         const setAsideBefore = name.startsWith(REMOVED_PREFIX);
-        const unlisted =
-          listed !== null && name.startsWith(prefix) && SAFE_ID.test(name) && !listed.has(name);
+        const unlisted = listed !== null && name.startsWith(prefix) && isLibraryId(name) && !listed.has(name);
         if (!setAsideBefore && !unlisted) continue;
         const stats = await fs.stat(dir);
         if (!stats.isDirectory() || (unlisted && stats.mtimeMs > cutoff)) continue;
@@ -249,8 +247,8 @@ export async function removeLeftovers(): Promise<void> {
   }
 }
 
-export async function loadHandoutThumb(id: string): Promise<string | null> {
-  if (!SAFE_ID.test(id) || !isHandoutId(id)) return null;
+export async function loadHandoutThumb(id: unknown): Promise<string | null> {
+  if (!isLibraryId(id) || !isHandoutId(id)) return null;
   try {
     const bytes = await fs.readFile(path.join(handoutDir(id), 'thumb.png'));
     return toDataUrl(bytes, 'png');
@@ -269,7 +267,7 @@ const MAX_THUMB_EDGE = 4096;
  * entry in the library, and never replaces a thumbnail already there.
  */
 export async function saveThumb(id: unknown, png: unknown): Promise<boolean> {
-  if (typeof id !== 'string' || !SAFE_ID.test(id)) return false;
+  if (!isLibraryId(id)) return false;
   if (!(png instanceof Uint8Array) || png.length === 0 || png.length > MAX_THUMB_BYTES) return false;
   const bytes = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
   if (detectExt(bytes) !== 'png') return false;
@@ -290,8 +288,8 @@ export async function saveThumb(id: unknown, png: unknown): Promise<boolean> {
   }
 }
 
-export async function reorderMaps(ids: string[]): Promise<boolean> {
-  if (!Array.isArray(ids)) return false;
+export async function reorderMaps(ids: unknown): Promise<boolean> {
+  if (!Array.isArray(ids) || !ids.every(isLibraryId)) return false;
   return mutateIndex((index) => {
     if (
       ids.length !== index.maps.length ||
@@ -382,7 +380,7 @@ async function saveRevealedFog(dir: string): Promise<boolean> {
 }
 
 /** A video map's codec, read from the start of its file; null for images. */
-export async function loadVideoCodec(id: string): Promise<VideoCodec | null> {
+export async function loadVideoCodec(id: unknown): Promise<VideoCodec | null> {
   const mediaPath = await resolveMapMediaPath(id);
   if (!mediaPath?.endsWith('.webm')) return null;
   try {
@@ -393,8 +391,8 @@ export async function loadVideoCodec(id: string): Promise<VideoCodec | null> {
 }
 
 /** Read one of a map's assets, trying each known extension. */
-async function findAsset(id: string, base: string): Promise<{ bytes: Buffer; ext: string } | null> {
-  if (!SAFE_ID.test(id)) return null;
+async function findAsset(id: unknown, base: string): Promise<{ bytes: Buffer; ext: string } | null> {
+  if (!isLibraryId(id)) return null;
   for (const ext of EXTENSIONS) {
     try {
       return { bytes: await fs.readFile(path.join(mapDir(id), `${base}.${ext}`)), ext };
@@ -405,11 +403,11 @@ async function findAsset(id: string, base: string): Promise<{ bytes: Buffer; ext
   return null;
 }
 
-export async function loadMapMediaUrl(id: string): Promise<string | null> {
-  return (await resolveMapMediaPath(id)) ? mediaUrlOf(id) : null;
+export async function loadMapMediaUrl(id: unknown): Promise<string | null> {
+  return isLibraryId(id) && (await resolveMapMediaPath(id)) ? mediaUrlOf(id) : null;
 }
 
-export async function loadMapThumb(id: string): Promise<string | null> {
+export async function loadMapThumb(id: unknown): Promise<string | null> {
   const found = await findAsset(id, 'thumb');
   return found ? toDataUrl(found.bytes, 'png') : null;
 }
@@ -418,8 +416,8 @@ export async function loadMapThumb(id: string): Promise<string | null> {
  * Fog masks round-trip perfectly as PNG: the canvas holds a *binary* mask
  * (opaque where fog exists, transparent where revealed), and PNG is lossless.
  */
-export async function loadMapFog(id: string): Promise<string | null> {
-  if (!SAFE_ID.test(id)) return null;
+export async function loadMapFog(id: unknown): Promise<string | null> {
+  if (!isLibraryId(id)) return null;
   const bytes = await readOptional(path.join(mapDir(id), 'fog.png'));
   return bytes && isCompletePng(bytes) ? toDataUrl(bytes, 'png') : null;
 }
@@ -433,8 +431,8 @@ function pngFromDataUrl(dataUrl: unknown): Buffer | null {
   return isCompletePng(bytes) ? bytes : null;
 }
 
-export async function saveMapFog(id: string, dataUrl: string): Promise<boolean> {
-  if (!SAFE_ID.test(id)) return false;
+export async function saveMapFog(id: unknown, dataUrl: unknown): Promise<boolean> {
+  if (!isLibraryId(id)) return false;
   const bytes = pngFromDataUrl(dataUrl);
   if (!bytes) return false;
   // A late save for a map that was just deleted must not recreate its folder
@@ -457,15 +455,15 @@ export async function saveMapFog(id: string, dataUrl: string): Promise<boolean> 
 }
 
 /** A map's painted effect layer as a PNG data URL, or null when it has none. */
-export async function loadMapEffects(id: string): Promise<string | null> {
-  if (!SAFE_ID.test(id)) return null;
+export async function loadMapEffects(id: unknown): Promise<string | null> {
+  if (!isLibraryId(id)) return null;
   const bytes = await readOptional(path.join(mapDir(id), 'effects.png'));
   return bytes && isCompletePng(bytes) ? toDataUrl(bytes, 'png') : null;
 }
 
 /** Save a map's effect layer; null removes it, so unused maps keep no file. */
-export async function saveMapEffects(id: string, dataUrl: string | null): Promise<boolean> {
-  if (!SAFE_ID.test(id) || isHandoutId(id)) return false;
+export async function saveMapEffects(id: unknown, dataUrl: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || isHandoutId(id)) return false;
   const bytes = dataUrl === null ? null : pngFromDataUrl(dataUrl);
   if (dataUrl !== null && !bytes) return false;
   // A late save for a map that was just deleted must not recreate its folder
@@ -482,18 +480,22 @@ export async function saveMapEffects(id: string, dataUrl: string | null): Promis
   }
 }
 
-export async function saveMapView(id: string, view: MapView): Promise<boolean> {
-  if (!SAFE_ID.test(id) || !view || typeof view !== 'object') return false;
-  const { zoom, pan, rotation, mirrorHorizontal, mirrorVertical } = view;
-  if (!Number.isFinite(zoom) || zoom <= 0) return false;
+/** A map's view as the DM window sends it (a MapView), checked here. */
+export async function saveMapView(id: unknown, value: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || !value || typeof value !== 'object') return false;
+  const view = value as Record<string, unknown>;
+  const { zoom, rotation, mirrorHorizontal, mirrorVertical } = view;
+  if (typeof zoom !== 'number' || !Number.isFinite(zoom) || zoom <= 0) return false;
   // pan === null means the player frame was never positioned: keep the old value
-  if (pan !== null && (!pan || !Number.isFinite(pan.x) || !Number.isFinite(pan.y))) return false;
+  const { x, y } = (view.pan ?? {}) as Record<string, unknown>;
+  const pan = typeof x === 'number' && typeof y === 'number' ? { x, y } : null;
+  if (view.pan !== null && (!pan || !Number.isFinite(pan.x) || !Number.isFinite(pan.y))) return false;
   return mutateIndex((index) => {
     const map = index.maps.find((m) => m.id === id);
     if (!map) return false;
     map.zoom = zoom;
-    if (pan) map.pan = { x: pan.x, y: pan.y };
-    map.rotation = normalizeRotation(rotation);
+    if (pan) map.pan = pan;
+    map.rotation = normalizeRotation(typeof rotation === 'number' ? rotation : 0);
     map.mirrorHorizontal = mirrorHorizontal === true;
     map.mirrorVertical = mirrorVertical === true;
     if (Array.isArray(view.circles)) map.circles = normalizeAreas(view.circles);
@@ -507,8 +509,8 @@ export async function saveMapView(id: string, view: MapView): Promise<boolean> {
 }
 
 /** Save a map's measured grid; null removes the calibration. */
-export async function saveMapGrid(id: string, grid: MapGrid | null): Promise<boolean> {
-  if (!SAFE_ID.test(id)) return false;
+export async function saveMapGrid(id: unknown, grid: unknown): Promise<boolean> {
+  if (!isLibraryId(id)) return false;
   const clean = grid === null ? null : normalizeGrid(grid);
   if (grid !== null && !clean) return false;
   return mutateIndex((index) => {
@@ -519,8 +521,8 @@ export async function saveMapGrid(id: string, grid: MapGrid | null): Promise<boo
   });
 }
 
-export async function renameMap(id: string, name: string): Promise<boolean> {
-  if (!SAFE_ID.test(id) || typeof name !== 'string') return false;
+export async function renameMap(id: unknown, name: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || typeof name !== 'string') return false;
   const trimmed = name.trim().slice(0, 80);
   if (!trimmed) return false;
   return mutateIndex((index) => {
@@ -532,8 +534,8 @@ export async function renameMap(id: string, name: string): Promise<boolean> {
 }
 
 /** Delete a map's folder and drop it from the index; false if its file is still in use. */
-export async function removeMap(id: string): Promise<boolean> {
-  if (!SAFE_ID.test(id)) return false;
+export async function removeMap(id: unknown): Promise<boolean> {
+  if (!isLibraryId(id)) return false;
   return removeEntry(
     mapDir(id),
     (index) => index.maps.some((m) => m.id === id),
