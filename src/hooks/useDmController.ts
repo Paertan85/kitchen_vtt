@@ -780,10 +780,11 @@ export function useDmController(): DmController {
       // The last stroke reaches the disk before this map's fog is read back
       await settleSaves();
       // A map just added has fog saved too, unless it starts fully fogged
-      const [url, savedFog, savedEffects] = await Promise.all([
+      const [url, savedFog, savedEffects, scene] = await Promise.all([
         api?.loadMapMedia(meta.id),
         api?.loadMapFog(meta.id),
         api?.loadMapEffects(meta.id),
+        meta.hasScene ? api?.loadMapScene(meta.id) : null,
       ]);
       // Another map was picked while this one's files were read
       if (token !== loadTokenRef.current) return false;
@@ -813,7 +814,7 @@ export function useDmController(): DmController {
         fog: savedFog ?? null,
         effects: savedEffects ?? null,
       };
-      loadMapState(meta, url);
+      loadMapState(meta, url, scene ?? null);
       setSelectedMapId(meta.id);
       loadAreas(meta.circles);
       setCalibration(null);

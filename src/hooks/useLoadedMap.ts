@@ -8,7 +8,7 @@
 // restored by loadMap in useDmController.
 
 import { useCallback, useState } from 'react';
-import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MediaType } from '../types/map';
+import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MapScene, MediaType } from '../types/map';
 import type { Size } from '../lib/geometry';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, type TimeOfDay } from '../lib/timeOfDay';
 
@@ -32,6 +32,8 @@ export interface LoadedMap {
   /** Time of day and brightness on the player screen */
   timeOfDay: TimeOfDay;
   brightness: number;
+  /** Walls, doors and lights from a Universal VTT file; null for a plain image or video */
+  scene: MapScene | null;
 }
 
 const NO_MAP: LoadedMap = {
@@ -48,10 +50,11 @@ const NO_MAP: LoadedMap = {
   markers: [],
   timeOfDay: DEFAULT_TIME_OF_DAY,
   brightness: DEFAULT_BRIGHTNESS,
+  scene: null,
 };
 
 /** A library entry, loaded from `mediaUrl`; its size follows once the media has loaded. */
-const loadedFrom = (meta: MapEntryMeta, mediaUrl: string): LoadedMap => ({
+const loadedFrom = (meta: MapEntryMeta, mediaUrl: string, scene: MapScene | null): LoadedMap => ({
   id: meta.id,
   mediaUrl,
   mediaType: meta.mediaType,
@@ -65,6 +68,7 @@ const loadedFrom = (meta: MapEntryMeta, mediaUrl: string): LoadedMap => ({
   markers: meta.markers,
   timeOfDay: meta.timeOfDay,
   brightness: meta.brightness,
+  scene,
 });
 
 type Change<T> = T | ((current: T) => T);
@@ -86,7 +90,11 @@ export function useLoadedMap() {
 
   return {
     map,
-    load: useCallback((meta: MapEntryMeta, mediaUrl: string) => setMap(loadedFrom(meta, mediaUrl)), []),
+    load: useCallback(
+      (meta: MapEntryMeta, mediaUrl: string, scene: MapScene | null) =>
+        setMap(loadedFrom(meta, mediaUrl, scene)),
+      [],
+    ),
     unload: useCallback(() => setMap(NO_MAP), []),
     setMediaSize: useCallback((size: Size) => set('mediaSize', size), [set]),
     setZoom: useCallback((change: Change<number>) => set('zoom', change), [set]),
@@ -98,5 +106,6 @@ export function useLoadedMap() {
     setMarkers: useCallback((change: Change<MapMarker[]>) => set('markers', change), [set]),
     setTimeOfDay: useCallback((time: TimeOfDay) => set('timeOfDay', time), [set]),
     setBrightness: useCallback((brightness: number) => set('brightness', brightness), [set]),
+    setScene: useCallback((change: Change<MapScene | null>) => set('scene', change), [set]),
   };
 }

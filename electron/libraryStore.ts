@@ -8,6 +8,7 @@
 //   <userData>/library/<id>/thumb.png        small panel preview
 //   <userData>/library/<id>/fog.png          saved fog mask (optional)
 //   <userData>/library/<id>/effects.png      painted effect layer (only once used)
+//   <userData>/library/<id>/scene.json       walls, doors and lights (Universal VTT maps)
 //   <userData>/library/handouts/<id>/...     handouts, same layout
 
 import { app } from 'electron';

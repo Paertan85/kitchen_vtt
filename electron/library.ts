@@ -10,11 +10,12 @@
 import { nativeImage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import type { HandoutMeta, MapEntryMeta, MapGrid, VideoCodec } from '../src/types/map';
+import type { HandoutMeta, MapEntryMeta, MapGrid, MapScene, VideoCodec } from '../src/types/map';
 import { cellFromNames, DEFAULT_FEET_PER_CELL, NAME_FOLDER_LEVELS, normalizeGrid } from '../src/lib/grid';
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
+import { normalizeScene } from '../src/lib/scene';
 import { isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { mediaUrlOf } from '../src/lib/media';
 import { cleanSettingsPatch, isLibraryId } from '../src/lib/settings';
@@ -82,6 +83,9 @@ export {
   slideshowFolder,
   slideshowPicture,
 } from './slideshow';
+
+/** A map's walls, doors and lights, beside its image */
+const SCENE_FILE = 'scene.json';
 
 // A removed map's or handout's folder is first renamed with this prefix, then
 // deleted. The dot keeps it from ever matching an id.
@@ -487,6 +491,46 @@ export async function saveMapEffects(id: unknown, dataUrl: unknown): Promise<boo
     return false;
   }
 }
+
+/** A map's walls, doors and lights, or null when it has none (or they can't be read). */
+export async function loadMapScene(id: unknown): Promise<MapScene | null> {
+  if (!isLibraryId(id) || isHandoutId(id)) return null;
+  const bytes = await readOptional(path.join(mapDir(id), SCENE_FILE));
+  if (!bytes) return null;
+  try {
+    return normalizeScene(JSON.parse(bytes.toString('utf8')));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Save a map's walls, doors and lights as the DM window sends them (a door
+ * opened or closed, a wall fixed), checked and kept within the limits.
+ */
+export async function saveMapScene(id: unknown, value: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || isHandoutId(id) || !value || typeof value !== 'object') return false;
+  const scene = normalizeScene(value);
+  // A late save for a map that was just deleted must not recreate its folder
+  const exists = await withIndex((index) => index.maps.some((m) => m.id === id));
+  if (!exists) return false;
+  try {
+    await writeScene(mapDir(id), scene);
+    await mutateIndex((index) => {
+      const map = index.maps.find((m) => m.id === id);
+      if (!map || map.hasScene) return false;
+      map.hasScene = true;
+      return true;
+    });
+    return true;
+  } catch (err) {
+    console.error('Failed to save walls and doors:', err);
+    return false;
+  }
+}
+
+const writeScene = (dir: string, scene: MapScene) =>
+  writeFileAtomic(path.join(dir, SCENE_FILE), Buffer.from(JSON.stringify(scene)));
 
 /** A map's view as the DM window sends it (a MapView), checked here. */
 export async function saveMapView(id: unknown, value: unknown): Promise<boolean> {

@@ -106,6 +106,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
     parse: (value) => (isSlideshowSeconds(value) ? value : undefined),
   },
   showRuleHints: { default: true, parse: boolean },
+  showLighting: { default: true, parse: boolean },
 };
 
 const KEYS = Object.keys(RULES) as (keyof SettingsPatch)[];

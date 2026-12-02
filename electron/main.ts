@@ -758,6 +758,10 @@ ipcMain.handle('library:saveMapView', async (_e, id: unknown, view: unknown) =>
 ipcMain.handle('library:saveMapGrid', async (_e, id: unknown, grid: unknown) =>
   library.saveMapGrid(id, grid),
 );
+ipcMain.handle('library:loadMapScene', async (_e, id: unknown) => library.loadMapScene(id));
+ipcMain.handle('library:saveMapScene', async (_e, id: unknown, scene: unknown) =>
+  library.saveMapScene(id, scene),
+);
 ipcMain.handle('library:renameMap', async (_e, id: unknown, name: unknown) => library.renameMap(id, name));
 ipcMain.handle('library:removeMap', async (_e, id: unknown) => {
   // Write a waiting fog or effects save first: before the folder goes, so no

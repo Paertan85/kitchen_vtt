@@ -195,6 +195,47 @@ export interface MapGrid {
   feetPerCell: number;
 }
 
+/**
+ * A wall from a Universal VTT file (or drawn by the DM): a polyline in map
+ * natural pixels, unrotated, as a flat list x0, y0, x1, y1, … of at least two points.
+ */
+export type WallLine = number[];
+
+/** A door: a segment that blocks like a wall while closed. Map natural pixels. */
+export interface SceneDoor {
+  id: string;
+  a: Point;
+  b: Point;
+  open: boolean;
+}
+
+/** A light from a Universal VTT file. Map natural pixels. */
+export interface SceneLight {
+  x: number;
+  y: number;
+  /** How far it reaches, in map pixels */
+  range: number;
+  /** '#rrggbb' */
+  color: string;
+  /** 0 to 1 */
+  intensity: number;
+}
+
+/**
+ * The walls, doors and lights a Universal VTT file (.dd2vtt, .uvtt) brought
+ * with a map, kept beside it in scene.json. Only the DM sees walls and doors;
+ * the lights, cut off by walls and closed doors, darken the player screen.
+ */
+export interface MapScene {
+  walls: WallLine[];
+  doors: SceneDoor[];
+  lights: SceneLight[];
+  /** The light where no light reaches, '#rrggbb'; '#ffffff' is no darkness */
+  ambient: string;
+  /** The lights are already painted into the image: only the ambient darkness is drawn */
+  bakedLighting: boolean;
+}
+
 /** The shapes of spell areas: sphere (circle), cube (square), cone, line/wall and emanation. */
 export type AreaShape = 'circle' | 'square' | 'cone' | 'line' | 'emanation';
 
@@ -236,6 +277,8 @@ export interface MapEntryMeta {
   mirrorVertical: boolean;
   /** Whether a fog mask has been saved for this map */
   hasFog: boolean;
+  /** Whether the map has walls, doors or lights (scene.json), from a Universal VTT file */
+  hasScene?: boolean;
   /** The map's measured grid, or null until it is calibrated */
   grid: MapGrid | null;
   circles: SpellArea[];
@@ -320,6 +363,11 @@ export interface LibrarySettings {
   slideshowSeconds: number;
   /** Whether the blackout and slideshow show a rule hint along the bottom of the player screen */
   showRuleHints: boolean;
+  /**
+   * Whether the lights and darkness of maps from Universal VTT files are drawn
+   * on the player screen; off on slower computers, so nothing is drawn or run
+   */
+  showLighting: boolean;
   /**
    * The folder the DM chose for the slideshow; the library's own slideshow
    * folder when not set. Only the main process sets it, from its folder dialog.

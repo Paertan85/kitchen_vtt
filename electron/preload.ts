@@ -12,6 +12,7 @@ import type {
   ImportResult,
   LibrarySnapshot,
   MapGrid,
+  MapScene,
   MapState,
   MapView,
   PlayerScreenOption,
@@ -63,6 +64,11 @@ const api = {
   /** Save the map's measured grid; null removes it. */
   saveMapGrid: (id: string, grid: MapGrid | null): Promise<boolean> =>
     ipcRenderer.invoke('library:saveMapGrid', id, grid),
+  /** The map's walls, doors and lights (from a Universal VTT file), or null when it has none. */
+  loadMapScene: (id: string): Promise<MapScene | null> => ipcRenderer.invoke('library:loadMapScene', id),
+  /** Save the map's walls, doors and lights (a door opened, a wall fixed). */
+  saveMapScene: (id: string, scene: MapScene): Promise<boolean> =>
+    ipcRenderer.invoke('library:saveMapScene', id, scene),
   renameMap: (id: string, name: string): Promise<boolean> =>
     ipcRenderer.invoke('library:renameMap', id, name),
   removeMap: (id: string): Promise<boolean> => ipcRenderer.invoke('library:removeMap', id),
