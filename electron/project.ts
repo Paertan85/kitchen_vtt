@@ -20,6 +20,7 @@ import type {
 import type { AreaReport } from '../src/lib/areas';
 import type { TimeOfDay } from '../src/lib/timeOfDay';
 import { EFFECT_STYLES } from '../src/lib/effects';
+import { normalizeScene, sceneHasContent } from '../src/lib/scene';
 import { cleanSettingsPatch } from '../src/lib/settings';
 import {
   HANDOUT_ID_PREFIX,
@@ -48,7 +49,7 @@ import { HEADER_BYTES, detectExt, isCompletePng, probeImage, readHeader, readVid
 //
 //   manifest.json              names, view state, settings, and the paths below
 //   maps/<n>/media.<ext>       a map's image or WebM video
-//   maps/<n>/thumb.png         optional, as are fog.png and effects.png
+//   maps/<n>/thumb.png         optional, as are fog.png, effects.png and scene.json
 //   handouts/<n>/media.<ext>   a handout's image, and its thumb.png
 //
 // Files are stored without compression (the media is compressed already), and
@@ -116,6 +117,8 @@ interface ProjectMapRecord {
   thumb?: string;
   fog?: string;
   effects?: string;
+  /** Walls, doors and lights (from a Universal VTT file); optional, DM-only, so older readers ignore it */
+  scene?: string;
 }
 
 interface ProjectHandoutRecord {
@@ -137,6 +140,12 @@ interface ProjectManifest {
   maps: ProjectMapRecord[];
   handouts: ProjectHandoutRecord[];
 }
+
+const exists = (filePath: string) =>
+  fs.access(filePath).then(
+    () => true,
+    () => false,
+  );
 
 /** Whether a thumbnail, fog mask or effect layer exists and is a PNG. */
 async function isPngFile(filePath: string): Promise<boolean> {
@@ -185,6 +194,8 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
     const thumb = await addPng(`${dir}/thumb.png`, path.join(mapDir(map.id), 'thumb.png'));
     const fog = map.hasFog ? await addPng(`${dir}/fog.png`, path.join(mapDir(map.id), 'fog.png')) : undefined;
     const effects = await addPng(`${dir}/effects.png`, path.join(mapDir(map.id), 'effects.png'));
+    const scenePath = path.join(mapDir(map.id), 'scene.json');
+    const scene = map.hasScene && (await exists(scenePath)) ? add(`${dir}/scene.json`, scenePath) : undefined;
     manifest.maps.push({
       name: map.name,
       mediaType: map.mediaType,
@@ -205,6 +216,7 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
       ...(thumb ? { thumb } : {}),
       ...(fog ? { fog } : {}),
       ...(effects ? { effects } : {}),
+      ...(scene ? { scene } : {}),
     });
   }
 
@@ -568,7 +580,8 @@ async function checkFreeSpace(source: ProjectSource, records: Record<string, unk
       sizeOf(record.media) +
       sizeOf(record.thumb, MAX_SIDECAR_BYTES) +
       sizeOf(record.fog, MAX_SIDECAR_BYTES) +
-      sizeOf(record.effects, MAX_SIDECAR_BYTES),
+      sizeOf(record.effects, MAX_SIDECAR_BYTES) +
+      sizeOf(record.scene, MAX_SIDECAR_BYTES),
     0,
   );
   await fs.mkdir(LIBRARY_DIR(), { recursive: true });
@@ -660,6 +673,22 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       return !!png;
     };
 
+    /** Copy a map's walls, doors and lights, checked; false if it has none worth keeping. */
+    const copyScene = async (ref: unknown, dest: string) => {
+      if (ref === undefined || ref === null) return false;
+      const bytes = await source.read(ref, MAX_SIDECAR_BYTES);
+      if (!bytes) return false;
+      let scene;
+      try {
+        scene = normalizeScene(JSON.parse(bytes.toString('utf8')));
+      } catch {
+        return false;
+      }
+      if (!sceneHasContent(scene)) return false;
+      await fs.writeFile(dest, JSON.stringify(scene));
+      return true;
+    };
+
     const now = Date.now();
     let skipped = 0;
     let fogLeftOut = 0;
@@ -681,6 +710,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       if (fog === false) fogLeftOut += 1;
       // Optional field: files from before effects existed simply have none
       if ((await copyLayer(record.effects, path.join(dir, 'effects.png'))) === false) effectsLeftOut += 1;
+      const hasScene = await copyScene(record.scene, path.join(dir, 'scene.json'));
       newMaps.push({
         id,
         name: cleanName(record.name, 'Imported map'),
@@ -690,6 +720,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
         hasFog: fog === true,
         ...mapValuesFrom(record, areas),
         addedAt: now,
+        ...(hasScene ? { hasScene } : {}),
       });
     }
 

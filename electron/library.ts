@@ -15,7 +15,8 @@ import { cellFromNames, DEFAULT_FEET_PER_CELL, NAME_FOLDER_LEVELS, normalizeGrid
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
-import { normalizeScene } from '../src/lib/scene';
+import { normalizeScene, sceneHasContent, uvttContent } from '../src/lib/scene';
+import { fitToImage, isUvttPath, splitUvtt, UvttError } from './uvtt';
 import { isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { mediaUrlOf } from '../src/lib/media';
 import { cleanSettingsPatch, isLibraryId } from '../src/lib/settings';
@@ -334,6 +335,7 @@ export function gridFromPath(sourcePath: string, size: { width: number; height: 
 }
 
 export async function addMap(sourcePath: string): Promise<MapEntryMeta | null> {
+  if (isUvttPath(sourcePath)) return addUvttMap(sourcePath);
   const header = await readHeader(sourcePath, HEADER_BYTES);
   const ext = detectExt(header);
   if (!ext) return null;
@@ -373,6 +375,59 @@ export async function addMap(sourcePath: string): Promise<MapEntryMeta | null> {
     index.maps.push(entry);
   });
   return entry;
+}
+
+/**
+ * Add a Universal VTT file (.dd2vtt, .uvtt) as a map: its image is decoded
+ * straight into the map's folder (see uvtt.ts), its grid set from the file's
+ * `resolution`, and its walls, doors and lights kept in scene.json. Null
+ * when it isn't one, or its image isn't a picture the app shows.
+ */
+async function addUvttMap(sourcePath: string): Promise<MapEntryMeta | null> {
+  const id = newId(MAP_ID_PREFIX);
+  const dir = mapDir(id);
+  await fs.mkdir(dir, { recursive: true });
+  const decoded = path.join(dir, 'image.decoding');
+  try {
+    const { json } = await splitUvtt(sourcePath, decoded);
+    const content = uvttContent(json);
+    const header = await readHeader(decoded, HEADER_BYTES);
+    const ext = detectExt(header);
+    if (!content || !ext || ext === 'webm') throw new UvttError('Not a map');
+    const mediaPath = path.join(dir, `image.${ext}`);
+    await fs.rename(decoded, mediaPath);
+    const probe = probeImage(mediaPath, header, ext);
+    if (!probe.size) throw new UvttError('Unreadable image');
+    const size = probe.size;
+    if (probe.thumb) await fs.writeFile(path.join(dir, 'thumb.png'), probe.thumb);
+    const { grid, scene } = fitToImage(content, size);
+    const hasScene = sceneHasContent(scene);
+    if (hasScene) await writeScene(dir, scene);
+
+    const entry: MapEntryMeta = {
+      id,
+      name: nameFromPath(sourcePath),
+      mediaType: 'image',
+      width: size.width,
+      height: size.height,
+      hasFog: false,
+      ...mapValuesFrom({}),
+      grid,
+      addedAt: Date.now(),
+      ...(hasScene ? { hasScene } : {}),
+    };
+    await mutateIndex(async (index) => {
+      entry.rotation = rotationForNew(size, index.settings);
+      if (!index.settings.fogNewMaps) entry.hasFog = await saveRevealedFog(dir);
+      index.maps.push(entry);
+    });
+    return entry;
+  } catch (err) {
+    // Nothing is listed yet: the folder goes, and the file is reported as skipped
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    if (err instanceof UvttError) return null;
+    throw err;
+  }
 }
 
 /**

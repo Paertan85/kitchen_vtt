@@ -182,11 +182,16 @@ export function uvttContent(json: unknown): UvttContent | null {
     unknown
   >;
   const perGrid = resolution.pixels_per_grid;
-  const origin = normalizePoint(resolution.map_origin) ?? { x: 0, y: 0 };
-  const squares = normalizePoint(resolution.map_size);
+  // In grid squares, so not rounded to tenths as pixels are
+  const squaresAt = (value: unknown): Point | null => {
+    const { x, y } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    return inRange(x) && inRange(y) ? { x, y } : null;
+  };
+  const origin = squaresAt(resolution.map_origin) ?? { x: 0, y: 0 };
+  const squares = squaresAt(resolution.map_size);
   if (!finite(perGrid) || perGrid <= 0 || perGrid > 10_000 || !squares) return null;
   const toPixels = (value: unknown): Point | null => {
-    const point = normalizePoint(value);
+    const point = squaresAt(value);
     return point ? { x: (point.x - origin.x) * perGrid, y: (point.y - origin.y) * perGrid } : null;
   };
 

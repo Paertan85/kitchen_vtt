@@ -197,6 +197,7 @@ All optional. They are only taken over when the library being imported into is e
 | `thumb`            | made from media | Path of a PNG thumbnail.                                                                     |
 | `fog`              | fully fogged    | Path of the PNG fog mask. See [Images](#images).                                             |
 | `effects`          | none            | Path of the PNG with painted effects. See [Images](#images).                                 |
+| `scene`            | none            | Path of a JSON file with walls, doors and lights. See [Scenes](#scenes).                     |
 | `width`, `height`  | measured        | The image's size in pixels, as shown (after its EXIF orientation).                           |
 | `mediaType`        | from the file   | `"image"` or `"video"`. Readers look at the file itself.                                     |
 | `zoom`             | `1`             | The player view's zoom: `1` shows one map pixel per screen pixel.                            |
@@ -274,6 +275,28 @@ A round mark the DM puts on the map to plan with, such as where enemies will app
 - **Fog mask** (`fog`): a PNG, opaque where the map is hidden and transparent where it is revealed. It is stretched over the whole map, so any size works; Mini VTT writes up to 1920 pixels on the long edge.
 - **Effects** (`effects`): a PNG of coloured paint on a transparent background, stretched over the whole map and shown under the fog at the opacity set in the app's settings (35% unless changed). Mini VTT writes up to 1024 pixels on the long edge.
 - **Thumbnails** (`thumb`): PNGs, up to 240 pixels wide. Leave them out and Mini VTT makes its own.
+
+### Scenes
+
+A map added from a Universal VTT file (`.dd2vtt`, `.uvtt`) keeps its walls, doors and lights in a JSON file, named by `scene`. All positions are in pixels of the map's image, unrotated:
+
+```json
+{
+  "walls": [[0, 0, 512, 0, 512, 256]],
+  "doors": [{ "id": "door1", "a": { "x": 512, "y": 256 }, "b": { "x": 512, "y": 512 }, "open": false }],
+  "lights": [{ "x": 256, "y": 128, "range": 1024, "color": "#ffcc88", "intensity": 1 }],
+  "ambient": "#404060",
+  "bakedLighting": false
+}
+```
+
+- `walls`: lines, each a flat list of points `x0, y0, x1, y1, …` (at least two points). Up to 50,000 points in all.
+- `doors`: up to 1,000, each a line from `a` to `b` that blocks like a wall while `open` is false. An `id` is 1 to 32 letters, digits, `-` or `_`, different for each door.
+- `lights`: up to 500, with their reach (`range`) in pixels, a `#rrggbb` colour and an `intensity` from 0 to 1.
+- `ambient`: the light where no light reaches, `#rrggbb`; `#ffffff` (the default) is no darkness.
+- `bakedLighting`: `true` when the lights are already painted into the image, so only the darkness is drawn.
+
+Anything malformed is left out. Readers without scenes ignore the file.
 
 ### Limits
 

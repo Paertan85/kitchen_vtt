@@ -100,6 +100,10 @@
           "$ref": "#/$defs/path",
           "description": "A PNG of painted effects, coloured pixels on transparent."
         },
+        "scene": {
+          "$ref": "#/$defs/path",
+          "description": "A JSON file of walls, doors and lights, from a Universal VTT file. See Scenes in project-format.md."
+        },
         "mediaType": {
           "enum": ["image", "video"],
           "description": "Informational: readers look at the file itself."
