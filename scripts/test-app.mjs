@@ -457,6 +457,7 @@ app.whenReady().then(async () => {
       );
       await loadMap('Beta');
       await waitFor(() => readIndex().settings.currentMapId === 'm_beta');
+      // A pause, not a wait: the check is that players keep the map they had
       await sleep(1000);
       check(
         'while held, players keep the map they had when another is loaded',
@@ -768,8 +769,10 @@ app.whenReady().then(async () => {
     const mapWidth = () => js(`document.querySelector('main').getBoundingClientRect().width`);
     const widthWithPanel = await mapWidth();
     await js(`document.querySelector('[aria-controls="library-panel"]').click()`);
-    await sleep(600);
-    check('the panel button hides the maps and handouts', (await panelShown()) === false);
+    check(
+      'the panel button hides the maps and handouts',
+      (await waitFor(async () => (await panelShown()) === false)) === true,
+    );
     check(
       'the map gets the room',
       (await mapWidth()) > widthWithPanel,
@@ -869,6 +872,7 @@ app.whenReady().then(async () => {
     const mapHeight = () => js(`document.querySelector('main').getBoundingClientRect().height`);
     const heightWithToolbar = await mapHeight();
     await press('B', { ctrlKey: true, shiftKey: true });
+    // A pause, not a wait: one of the checks below is that nothing is saved
     await sleep(600);
     check(
       'Ctrl+Shift+B hides the toolbar and the panel',
@@ -877,15 +881,16 @@ app.whenReady().then(async () => {
     check('the map gets the toolbar’s room', (await mapHeight()) > heightWithToolbar);
     check('hiding everything isn’t saved', readIndex().settings.showLibrary === true);
     await press('B', { ctrlKey: true, shiftKey: true });
-    await sleep(600);
-    check('Ctrl+Shift+B shows them again', (await toolbarShown()) === true && (await panelShown()) === true);
+    check(
+      'Ctrl+Shift+B shows them again',
+      (await waitFor(async () => (await toolbarShown()) === true && (await panelShown()) === true)) === true,
+    );
     await press('B', { ctrlKey: true, shiftKey: true });
     await sleep(300);
     await press('b', { ctrlKey: true });
-    await sleep(600);
     check(
       'with everything hidden, Ctrl+B brings it all back',
-      (await toolbarShown()) === true && (await panelShown()) === true,
+      (await waitFor(async () => (await toolbarShown()) === true && (await panelShown()) === true)) === true,
     );
 
     // A double-click on the player screen toggles its full screen
@@ -1598,6 +1603,7 @@ app.whenReady().then(async () => {
     altMouse('mouseUp', -30, -20);
     await sleep(50);
     main.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Alt' });
+    // A pause, not a wait: the pan read next is saved a moment after the drag
     await sleep(900);
     check(
       'and letting go of Alt brings the Fog tool back',
@@ -1835,6 +1841,7 @@ app.whenReady().then(async () => {
       const spot = { x: fogRect.x + fogRect.w * 0.3, y: fogRect.y + fogRect.h * 0.3 };
       mouse('mouseDown', spot.x, spot.y, 'right');
       mouse('mouseUp', spot.x, spot.y, 'right');
+      // A pause, not a wait: the player screen's fog then is the "before" of a later check
       await sleep(900);
       check('a right-click covers a circle', (await fogAlphaAt(0.3, 0.3)) > 0);
       const playerBeforeCircle = await playerFog();
@@ -1868,6 +1875,7 @@ app.whenReady().then(async () => {
       await waitFor(async () => (await circleSize()) === '10 ft', 3000);
       check('a drag shows the size it sets', (await circleSize()) === '10 ft', String(await circleSize()));
       mouse('mouseUp', spot.x + tenFeet, spot.y);
+      // A pause, not a wait: the check is that the size stays
       await sleep(900);
       check('and keeps it for the next click', (await circleSize()) === '10 ft', String(await circleSize()));
       await press('z', { ctrlKey: true });
@@ -1962,31 +1970,13 @@ app.whenReady().then(async () => {
     await press('Delete');
     await sleep(900);
     const altFrom = await centerOf('button[aria-label^="Circle,"]');
-    main.webContents.sendInputEvent({
-      type: 'mouseDown',
-      x: Math.round(altFrom.x),
-      y: Math.round(altFrom.y),
-      button: 'left',
-      clickCount: 1,
-      modifiers: ['alt', 'leftButtonDown'],
-    });
+    // Alt held throughout, as a real Alt + drag is, the release too
+    mouse('mouseDown', altFrom.x, altFrom.y, 'left', ['alt']);
     for (let i = 1; i <= 4; i++) {
-      main.webContents.sendInputEvent({
-        type: 'mouseMove',
-        x: Math.round(altFrom.x + i * 30),
-        y: Math.round(altFrom.y),
-        button: 'left',
-        modifiers: ['alt', 'leftButtonDown'],
-      });
+      mouse('mouseMove', altFrom.x + i * 30, altFrom.y, 'left', ['alt']);
       await sleep(30);
     }
-    main.webContents.sendInputEvent({
-      type: 'mouseUp',
-      x: Math.round(altFrom.x + 120),
-      y: Math.round(altFrom.y),
-      button: 'left',
-      clickCount: 1,
-    });
+    mouse('mouseUp', altFrom.x + 120, altFrom.y, 'left', ['alt']);
     check(
       'Alt + drag moves the circle without leaving a copy',
       (await waitFor(() => alpha().circles.length === 1 && alpha().circles[0].x > beforeNudge.x + cell)) ===
@@ -2331,10 +2321,10 @@ app.whenReady().then(async () => {
       await press('Escape');
       await sleep(200);
       await wheelAt(away, { deltaY: -100 });
-      await sleep(600);
       check(
         'with no marker selected, the wheel away from them sizes the next one only',
-        (await sizeField()) === '3' && near(savedMarkers()[0].radius, cell),
+        (await waitFor(async () => (await sizeField()) === '3' && near(savedMarkers()[0].radius, cell))) ===
+          true,
         JSON.stringify(savedMarkers()),
       );
       await wheelAt(away, { deltaY: 100 });
@@ -2384,6 +2374,7 @@ app.whenReady().then(async () => {
         JSON.stringify(savedMarkers()),
       );
       await typeLetter('F7');
+      // A pause, not a wait: the check is that the letter stays
       await sleep(600);
       check('anything but a letter is ignored', savedMarkers()[1]?.letter === 'F');
       await typeLetter('');
@@ -2421,10 +2412,10 @@ app.whenReady().then(async () => {
       await sleep(300);
       const fogXBefore = await markerFog();
       await drag(onMarker, 50, 0, 'right');
-      await sleep(600);
       check(
         'a right-drag from a marker pans the zoomed view and keeps the marker',
-        Math.abs((await markerFog()) - fogXBefore - 50) < 2 && savedMarkers().length === 1,
+        (await waitFor(async () => Math.abs((await markerFog()) - fogXBefore - 50) < 2)) === true &&
+          savedMarkers().length === 1,
         JSON.stringify({ fogXBefore, after: await markerFog(), markers: savedMarkers().length }),
       );
       await press('0', { ctrlKey: true });
@@ -2604,6 +2595,7 @@ app.whenReady().then(async () => {
         (await effectsOpacityIn()) === '0.7',
       `${await effectsOpacityIn()}, ${await effectsOpacityIn(player)}`,
     );
+    // A pause, not a wait: the check is that nothing is saved yet
     await sleep(300);
     check('but saves nothing until it is let go', readIndex().settings.effectOpacity !== 0.7);
     await moveSlider('Painted effects', 70, true);
@@ -3007,6 +2999,7 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 3; i++) await press('-');
     check('zoom steps down to 150%', (await zoomText()) === '150', `${await zoomText()}%`);
     await loadMap('Beta');
+    // A pause, not a wait: the zoom shows before the map has loaded, which what follows needs
     await sleep(1200);
     check("switching maps applies that map's zoom", (await zoomText()) === '100', `${await zoomText()}%`);
     // True scale: the map's squares come out at the set grid size on the
@@ -3140,10 +3133,9 @@ app.whenReady().then(async () => {
     await click('[aria-label="Options for Beta"]');
     await sleep(200);
     await clickText('Rotate right');
-    await sleep(600);
     check(
       'rotating a map from its menu is saved',
-      readIndex().maps.find((m) => m.id === 'm_beta').rotation === 90,
+      (await waitFor(() => readIndex().maps.find((m) => m.id === 'm_beta').rotation === 90)) === true,
     );
 
     // Measure map grid… in a map's menu loads that map and starts measuring it
@@ -3218,10 +3210,12 @@ app.whenReady().then(async () => {
         `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('${name}')).click()`,
       );
     await tab('Handouts');
-    await sleep(1500);
     check(
       'the DM window draws it one, and it is kept',
-      fs.existsSync(greyThumb) && (await js(`!!document.querySelector('[aria-label="Handouts"] img')`)),
+      (await waitFor(
+        async () =>
+          fs.existsSync(greyThumb) && (await js(`!!document.querySelector('[aria-label="Handouts"] img')`)),
+      )) === true,
     );
 
     // Ctrl+V with a picture on the clipboard (a screenshot) adds it to the open tab
@@ -3265,6 +3259,7 @@ app.whenReady().then(async () => {
         document.getElementById('paste-field').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
         document.getElementById('paste-field').remove();
       })()`);
+      // A pause, not a wait: the check is that nothing more is added
       await sleep(800);
       check('a paste into a text field adds nothing', readIndex().handouts.length === handoutsBefore + 1);
       await tab('Maps');
@@ -3475,10 +3470,13 @@ app.whenReady().then(async () => {
     await js(
       `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
     );
-    await sleep(2000);
     check(
       'removing the loaded map deletes it',
-      !readIndex().maps.some((m) => m.id === 'm_alpha') && !fs.existsSync(path.join(libraryDir, 'm_alpha')),
+      (await waitFor(
+        () =>
+          !readIndex().maps.some((m) => m.id === 'm_alpha') &&
+          !fs.existsSync(path.join(libraryDir, 'm_alpha')),
+      )) === true,
     );
     check(
       'and loads the next one',
@@ -3595,10 +3593,9 @@ app.whenReady().then(async () => {
     );
 
     player.close();
-    await sleep(800);
     check(
       'closing the player window resets the status',
-      (await js(`${playerButton}.title`)).startsWith('Open'),
+      (await waitFor(async () => (await js(`${playerButton}.title`)).startsWith('Open'))) === true,
     );
 
     // A map whose file is missing, picked while another is still loading,
