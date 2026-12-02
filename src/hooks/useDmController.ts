@@ -535,7 +535,7 @@ export function useDmController(): DmController {
   // What players see in place of the map or over it: blackout, slideshow,
   // kill screen and the rule hint (usePlayerOverlays)
   const overlays = usePlayerOverlays({ portraitRotation, slideshowSeconds, showRuleHints });
-  const { blackout, killScreen, playerSlideshow, playerHint, slideshowListing } = overlays;
+  const { sent: overlayState, blackout, killScreen, slideshowListing } = overlays;
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
   );
@@ -1169,10 +1169,7 @@ export function useDmController(): DmController {
       mirrorVertical,
       handoutUrl: activeHandout?.url ?? null,
       handoutRotation: activeHandout?.rotation ?? 0,
-      blackout,
-      killScreen,
-      slideshow: playerSlideshow,
-      hint: playerHint,
+      ...overlayState,
       areas: playerAreas,
       grid: playerGrid,
       areaGrid,
@@ -1182,9 +1179,7 @@ export function useDmController(): DmController {
       brightness,
     });
   }, [
-    killScreen,
-    playerSlideshow,
-    playerHint,
+    overlayState,
     api,
     mediaUrl,
     mediaType,
@@ -1193,7 +1188,6 @@ export function useDmController(): DmController {
     mirrorHorizontal,
     mirrorVertical,
     activeHandout,
-    blackout,
     playerAreas,
     playerGrid,
     areaGrid,

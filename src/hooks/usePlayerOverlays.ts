@@ -5,19 +5,24 @@
 // to the player screen with the rest of the player state.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KillScreen, LoadingHint, Slideshow, SlideshowListing } from '../types/map';
+import type { KillScreen, LoadingHint, MapState, Slideshow, SlideshowListing } from '../types/map';
 import { pickKillPhrase } from '../lib/killScreen';
 import { pickLoadingHint } from '../lib/loadingHints';
 import { notify } from '../ui/notify';
 
+/** The parts of the player state that are the overlays'. */
+export type OverlayState = Pick<MapState, 'blackout' | 'killScreen' | 'slideshow' | 'hint'>;
+
 export interface PlayerOverlays {
+  /**
+   * What the player state carries of them, for the DM window to send; the
+   * same object until one of them changes. A new overlay goes in here and
+   * reaches the player state without a change to useDmController.
+   */
+  sent: OverlayState;
   blackout: boolean;
   /** The kill screen players see, or null */
   killScreen: KillScreen | null;
-  /** The slideshow as the player screen gets it; the same object until it changes */
-  playerSlideshow: Slideshow | null;
-  /** The rule hint over the blackout or slideshow; the same object until it changes */
-  playerHint: LoadingHint | null;
   /** The slideshow's folder and how many pictures it has, while players see it */
   slideshowListing: SlideshowListing | null;
   /** Blackout and the slideshow take each other's place */
@@ -76,6 +81,11 @@ export function usePlayerOverlays({
   const playerHint = useMemo<LoadingHint | null>(
     () => (hintShown && loadingHint ? { text: loadingHint, rotation: portraitRotation } : null),
     [hintShown, loadingHint, portraitRotation],
+  );
+
+  const sent = useMemo<OverlayState>(
+    () => ({ blackout, killScreen, slideshow: playerSlideshow, hint: playerHint }),
+    [blackout, killScreen, playerSlideshow, playerHint],
   );
 
   // The next picture of the slideshow on screen: a new hint under it
@@ -161,10 +171,9 @@ export function usePlayerOverlays({
   };
 
   return {
+    sent,
     blackout,
     killScreen,
-    playerSlideshow,
-    playerHint,
     slideshowListing,
     toggleBlackout,
     toggleKillScreen,
