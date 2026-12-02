@@ -5,6 +5,8 @@ node_modules/
 dist/
 dist-electron/
 release/
+# rcedit-x64.exe for the Windows icon, where scripts/patch-icon.cjs looks for it
+build/tools/
 
 # Logs and caches
 *.log
