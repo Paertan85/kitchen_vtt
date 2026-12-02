@@ -27,6 +27,7 @@ import { Menu } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { PlayerControls } from './PlayerControls';
 import type { FogShape, WallMode } from './MapStage';
+import { DARKNESS_LEVELS, darknessLabel, LIGHT_PRESETS, type LightStyle } from '../lib/sceneLights';
 import type { AreaShape, EffectKind } from '../types/map';
 import { MOVEMENT_TITLES } from '../lib/grid';
 import { AREA_LABELS, AREA_SHAPES, DEFAULT_AREA_FT, MAX_AREAS } from '../lib/areas';
@@ -115,6 +116,12 @@ const FOG_SHAPES: { shape: FogShape; label: string; title: string }[] = [
 /** The Walls tool's ways of drawing */
 const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
   {
+    mode: 'select',
+    label: 'Select',
+    title:
+      'Select: click a wall, door or light to select it, then drag it to move it, or drag a square handle to move that end (walls and doors that meet there move too). Delete removes it.',
+  },
+  {
     mode: 'wall',
     label: 'Wall',
     title:
@@ -131,6 +138,27 @@ const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
     label: 'Door',
     title: 'Door: drag along a wall to put a closed door in it. Click the door’s handle to open or close it.',
   },
+  {
+    mode: 'light',
+    label: 'Light',
+    title:
+      'Light: click to put down a light as chosen beside, or drag out from its middle to set its reach; Ctrl puts it in the middle of a square. Lights show on the player screen where the map is dark.',
+  },
+];
+
+/** Reaches the Light controls offer, in feet */
+const LIGHT_REACHES = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
+
+/** Light colours to pick from: warm to cool, and a few magical ones */
+const LIGHT_COLORS: { color: string; label: string }[] = [
+  { color: '#ffc46b', label: 'Candle yellow' },
+  { color: '#ffa94d', label: 'Torch orange' },
+  { color: '#ffe2a8', label: 'Lamp white' },
+  { color: '#ffffff', label: 'White' },
+  { color: '#d6e4ff', label: 'Moonlight blue' },
+  { color: '#8fe3a0', label: 'Eerie green' },
+  { color: '#c9a0ff', label: 'Arcane purple' },
+  { color: '#ff7a6b', label: 'Fire red' },
 ];
 
 // Memoized: the DM window re-renders on every frame of a drag, and the toolbar
@@ -439,21 +467,7 @@ export const Toolbar = memo(function Toolbar({
                 </Button>
               </>
             ))}
-          {tool === 'walls' && (
-            <ButtonGroup track label="Walls drawing">
-              {WALL_MODES.map(({ mode, label, title }) => (
-                <Button
-                  key={mode}
-                  tone={tools.wallMode === mode ? 'on' : 'plain'}
-                  aria-pressed={tools.wallMode === mode}
-                  onClick={() => tools.setWallMode(mode)}
-                  title={keyLabel(title)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </ButtonGroup>
-          )}
+          {tool === 'walls' && <WallControls tools={tools} />}
           {(tool === 'view' || tool === 'fog') && (
             <>
               {tool === 'view' && (
@@ -647,5 +661,120 @@ function EffectSwatch({ kind }: { kind: EffectKind }) {
           : undefined,
       }}
     />
+  );
+}
+
+/** The Walls tool's options: what it does, the look of a light, removing, and the map's darkness. */
+function WallControls({ tools }: { tools: DmTools }) {
+  // The selected light's look, else the next light's
+  const style: LightStyle = tools.selectedLight ?? tools.lightStyle;
+  const showLight = tools.wallMode === 'light' || tools.selectedLight !== null;
+  const setStyle = (change: Partial<LightStyle>) => tools.setLightStyle({ ...style, ...change });
+  const darkness = darknessLabel(tools.ambient) ?? 'From the map';
+  return (
+    <>
+      <ButtonGroup track label="Walls tool">
+        {WALL_MODES.map(({ mode, label, title }) => (
+          <Button
+            key={mode}
+            tone={tools.wallMode === mode ? 'on' : 'plain'}
+            aria-pressed={tools.wallMode === mode}
+            onClick={() => tools.setWallMode(mode)}
+            title={keyLabel(title)}
+          >
+            {label}
+          </Button>
+        ))}
+      </ButtonGroup>
+      {showLight && (
+        <>
+          <ButtonGroup track label="Light source">
+            {LIGHT_PRESETS.map((preset) => {
+              const on = preset.rangeFt === style.rangeFt && preset.color === style.color;
+              return (
+                <Button
+                  key={preset.label}
+                  tone={on ? 'on' : 'plain'}
+                  aria-pressed={on}
+                  onClick={() =>
+                    tools.setLightStyle({
+                      rangeFt: preset.rangeFt,
+                      color: preset.color,
+                      intensity: preset.intensity,
+                    })
+                  }
+                  title={`${preset.title}${tools.selectedLight ? ' (the selected light)' : ''}`}
+                >
+                  {preset.label}
+                </Button>
+              );
+            })}
+          </ButtonGroup>
+          <label
+            className="flex items-center gap-2 pl-1 text-[13px] text-muted"
+            title="Reach: how far the light goes, bright light and dim together, in feet"
+          >
+            Reach
+            <select
+              aria-label="Light reach in feet"
+              value={style.rangeFt}
+              onChange={(event) => setStyle({ rangeFt: Number(event.target.value) })}
+              className={`${inputClass} w-20`}
+            >
+              {[...new Set([...LIGHT_REACHES, style.rangeFt])]
+                .sort((a, b) => a - b)
+                .map((feet) => (
+                  <option key={feet} value={feet}>
+                    {feet} ft
+                  </option>
+                ))}
+            </select>
+          </label>
+          <ButtonGroup track label="Light colour">
+            {LIGHT_COLORS.map(({ color, label }) => (
+              <Button
+                key={color}
+                square
+                tone={style.color === color ? 'on' : 'plain'}
+                aria-pressed={style.color === color}
+                aria-label={label}
+                onClick={() => setStyle({ color })}
+                title={label}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 rounded-full border border-black/40"
+                  style={{ backgroundColor: color }}
+                />
+              </Button>
+            ))}
+          </ButtonGroup>
+        </>
+      )}
+      <Button
+        tone="plain"
+        onClick={tools.removeSceneSelected}
+        disabled={!tools.sceneSelected}
+        title={keyLabel('Remove the selected wall, door or light (Delete; undo with Ctrl+Z)')}
+      >
+        Remove
+      </Button>
+      <Menu
+        items={DARKNESS_LEVELS.map((level) => ({
+          label: level.label,
+          onSelect: () => tools.setAmbient(level.ambient),
+        }))}
+        trigger={(trigger) => (
+          <Button
+            {...trigger}
+            tone="plain"
+            title="Darkness: how dark the map is on the player screen where no light reaches. Daylight shows the map as it is; lights only show where it is dark."
+          >
+            Darkness: {darkness}
+            <ChevronDown className="h-3.5 w-3.5 text-muted" />
+          </Button>
+        )}
+      />
+    </>
   );
 }

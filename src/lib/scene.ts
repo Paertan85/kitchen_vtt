@@ -63,7 +63,8 @@ export function normalizeScene(value: unknown): MapScene {
     for (const line of raw.walls) {
       if (!Array.isArray(line) || line.length < 4 || line.length % 2 !== 0) continue;
       if (!line.every(inRange)) continue;
-      if (points + line.length / 2 > MAX_WALL_POINTS) break;
+      // A wall past the limit is left out; shorter ones after it may still fit
+      if (points + line.length / 2 > MAX_WALL_POINTS) continue;
       points += line.length / 2;
       walls.push((line as number[]).map(round));
     }
@@ -196,15 +197,20 @@ export function uvttContent(json: unknown): UvttContent | null {
   };
 
   const walls: number[][] = [];
+  let wallPoints = 0;
   if (Array.isArray(raw.line_of_sight)) {
     for (const line of raw.line_of_sight) {
+      // Only as many as a scene keeps (normalizeScene), so a huge list isn't built first
+      if (wallPoints >= MAX_WALL_POINTS) break;
       if (!Array.isArray(line)) continue;
       const flat: number[] = [];
       for (const value of line) {
         const point = toPixels(value);
         if (point) flat.push(point.x, point.y);
       }
-      if (flat.length >= 4) walls.push(flat);
+      if (flat.length < 4 || wallPoints + flat.length / 2 > MAX_WALL_POINTS) continue;
+      wallPoints += flat.length / 2;
+      walls.push(flat);
     }
   }
   const doors: unknown[] = [];
@@ -243,7 +249,12 @@ export function uvttContent(json: unknown): UvttContent | null {
     walls,
     doors,
     lights,
-    ambient: uvttColor(environment.ambient_light) ?? NO_DARKNESS,
+    // Lighting painted into the image already shows the map as its author
+    // meant: it starts in daylight, keeping the lights for when the DM sets darkness
+    ambient:
+      environment.baked_lighting === true
+        ? NO_DARKNESS
+        : (uvttColor(environment.ambient_light) ?? NO_DARKNESS),
     bakedLighting: environment.baked_lighting === true,
   });
   // The grid's lines fall on whole squares from the origin

@@ -43,7 +43,8 @@ import { useMarkers } from './useMarkers';
 import { useScene } from './useScene';
 import { usePlayerOverlays } from './usePlayerOverlays';
 import { useLightingSync } from './useLightingSync';
-import { blockingSegments } from '../lib/scene';
+import { blockingSegments, NO_DARKNESS } from '../lib/scene';
+import { DEFAULT_LIGHT, pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
 import { commandFor, type Command } from '../lib/shortcuts';
 import {
   clamp,
@@ -140,6 +141,17 @@ export interface DmTools {
   /** What the Walls tool draws */
   wallMode: WallMode;
   setWallMode: (mode: WallMode) => void;
+  /** How the Walls tool's next light looks; the selected light, if one is, takes a change too */
+  lightStyle: LightStyle;
+  setLightStyle: (style: LightStyle) => void;
+  /** The selected light's look, its reach in feet; null when no light is selected */
+  selectedLight: LightStyle | null;
+  /** Something is selected in the Walls tool, so Remove can remove it */
+  sceneSelected: boolean;
+  removeSceneSelected: () => void;
+  /** The map's darkness where no light reaches ('#ffffff': none) */
+  ambient: string;
+  setAmbient: (ambient: string) => void;
   /** The colour painted, and given to new shapes */
   effectKind: EffectKind;
   /** In the Spells tool, the selected shape takes the colour too */
@@ -447,6 +459,7 @@ export function useDmController(): DmController {
     timeOfDay,
     brightness,
     scene,
+    sceneUnreadable,
   } = loadedMap.map;
   const {
     setMediaSize,
@@ -477,7 +490,8 @@ export function useDmController(): DmController {
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
   // Fog tool: brush, freehand lasso, rectangle, circle, or marking out rooms
   const [fogShape, setFogShape] = useState<FogShape>('brush');
-  const [wallMode, setWallMode] = useState<WallMode>('wall');
+  const [wallMode, setWallMode] = useState<WallMode>('select');
+  const [lightStyle, setLightStyle] = useState<LightStyle>(DEFAULT_LIGHT);
   // A tool change, V included, leaves it for the plain View tool
   const [pingTool, setPingTool] = useState<PingTool | null>(null);
   // The Fog tool's circle: the radius a click reveals, in feet (torchlight to darkvision)
@@ -550,7 +564,9 @@ export function useDmController(): DmController {
       ),
     [],
   );
-  const sceneTool = useScene(currentMapId, scene, loadedMap.setScene, markHasScene);
+  const sceneTool = useScene(currentMapId, scene, loadedMap.setScene, markHasScene, sceneUnreadable);
+  // Map pixels per foot, for the Walls tool's lights (sized in feet)
+  const feetScale = pixelsPerFoot(grid, mediaSize);
   const { edits: markerEdits, selectedId: selectedMarkerId } = markerTool;
 
   // ─── Player screen ──────────────────────────────────────────────────────────
@@ -743,10 +759,11 @@ export function useDmController(): DmController {
    * and a view change waiting out its delay. Before a map is switched, the library is
    * exported, or the window reloads or quits.
    */
+  const whenSceneSaved = sceneTool.whenSaved;
   const settleSaves = useCallback(async () => {
-    await Promise.all([fogIdle(), effectsIdle()]);
+    await Promise.all([fogIdle(), effectsIdle(), whenSceneSaved()]);
     flushViewSave();
-  }, [fogIdle, effectsIdle, flushViewSave]);
+  }, [fogIdle, effectsIdle, whenSceneSaved, flushViewSave]);
 
   useEffect(() => {
     if (!currentMapId || restoringRef.current) return;
@@ -824,6 +841,14 @@ export function useDmController(): DmController {
       if (meta.hasFog && !savedFog) {
         notify(
           `The saved fog of “${meta.name}” couldn’t be read, so the map starts fully fogged. Undo can’t bring it back; reveal it again with the Fog tool.`,
+          'error',
+          { durationMs: 10000 },
+        );
+      }
+      // Walls that can't be read are never replaced by changes made now
+      if (meta.hasScene && !scene) {
+        notify(
+          `The walls, doors and lights of “${meta.name}” couldn’t be read, so they aren’t shown. Changes in the Walls tool won’t be saved for this map.`,
           'error',
           { durationMs: 10000 },
         );
@@ -1704,6 +1729,19 @@ export function useDmController(): DmController {
     setBrushSize,
     setFogShape,
     setWallMode,
+    setLightStyle: (style: LightStyle) => {
+      setLightStyle(style);
+      const light = sceneTool.selected?.kind === 'light' ? sceneTool.selected.index : null;
+      if (light !== null) {
+        sceneTool.edits.updateLight(light, {
+          range: style.rangeFt * feetScale,
+          color: style.color,
+          intensity: style.intensity,
+        });
+      }
+    },
+    removeSceneSelected: () => sceneTool.edits.removeSelected(),
+    setAmbient: (ambient: string) => sceneTool.edits.setAmbient(ambient),
     togglePingTool: togglePing,
     setPingColor: (color: PingColor) => updateSettings({ pingColor: color }),
     setEffectKind: handleEffectKindChange,
@@ -1722,6 +1760,21 @@ export function useDmController(): DmController {
   });
   const canUndo = history.canUndo;
   const canRedo = history.canRedo;
+  const sceneSelected = sceneTool.selected !== null;
+  const ambient = scene?.ambient ?? NO_DARKNESS;
+  const selectedLightEntry =
+    sceneTool.selected?.kind === 'light' ? scene?.lights[sceneTool.selected.index] : undefined;
+  const selectedLight = useMemo<LightStyle | null>(
+    () =>
+      selectedLightEntry
+        ? {
+            rangeFt: Math.round(selectedLightEntry.range / feetScale),
+            color: selectedLightEntry.color,
+            intensity: selectedLightEntry.intensity,
+          }
+        : null,
+    [selectedLightEntry, feetScale],
+  );
   const canClearEffects = !effects.isEmpty;
   const measureNeedsGrid = !grid;
   const { color: markerColor, size: markerSize, letter: markerLetter } = markerTool;
@@ -1734,6 +1787,10 @@ export function useDmController(): DmController {
       brushSize,
       fogShape,
       wallMode,
+      lightStyle,
+      selectedLight,
+      sceneSelected,
+      ambient,
       pingTool,
       pingColor,
       effectKind,
@@ -1756,6 +1813,10 @@ export function useDmController(): DmController {
       brushSize,
       fogShape,
       wallMode,
+      lightStyle,
+      selectedLight,
+      sceneSelected,
+      ambient,
       pingTool,
       pingColor,
       effectKind,
@@ -2034,6 +2095,9 @@ export function useDmController(): DmController {
     scene,
     sceneEdits: sceneTool.edits,
     wallMode,
+    wallsTool: tool === 'walls',
+    sceneSelected: sceneTool.selected,
+    lightStyle,
     calibrationPoints: calibration?.points ?? null,
     onCalibrationPoint: handleCalibrationPoint,
     // The main process passes them on only while players see this map

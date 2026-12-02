@@ -1554,9 +1554,29 @@ app.whenReady().then(async () => {
       );
       check('a torch on a wall still lights its room', lightReaches({ ...light, x: 50, y: 0 }, 20, 0, wall));
       check(
-        'a scene without lights or darkness sends no lighting; baked lights send only the darkness',
-        lightingFrom('m_lit', { ...scene(false), lights: [], ambient: '#ffffff' }) === null &&
-          lightingFrom('m_lit', { ...scene(false), bakedLighting: true }).lights.length === 0,
+        'a scene without darkness sends no lighting, lights or not: they can’t brighten the map',
+        lightingFrom('m_lit', { ...scene(false), ambient: '#ffffff' }) === null &&
+          lightingFrom('m_lit', { ...scene(false), lights: [], ambient: '#ffffff' }) === null,
+      );
+      check(
+        'lights painted into the image are still drawn once the map is dark',
+        lightingFrom('m_lit', { ...scene(false), bakedLighting: true }).lights.length === 1,
+      );
+      // A torch 20 px from one long wall that runs far past its reach: along
+      // the lit side of the wall, the light reaches (the wall leaves the
+      // light's square, a corner of the lit area)
+      const longWall = [-1000, 20, 1000, 20];
+      check(
+        'a long wall past a light’s reach doesn’t darken its lit side',
+        lightReaches(light, 60, 10, longWall) &&
+          lightReaches(light, -60, 10, longWall) &&
+          !lightReaches(light, 0, 40, longWall),
+      );
+      // Two walls crossing in front of a light, as an X: the light reaches up to them
+      const cross = [40, -30, 80, 30, 40, 30, 80, -30];
+      check(
+        'walls that cross don’t cut off light in front of the crossing',
+        lightReaches(light, 55, 0, cross) && !lightReaches(light, 90, 0, cross),
       );
       check(
         'lighting sent over IPC is checked',
@@ -2919,6 +2939,32 @@ app.whenReady().then(async () => {
           (await lib.loadMapScene(dataUrl.id)) === null,
       );
 
+      const baked = await lib.addMap(
+        await fixture(
+          'Baked.dd2vtt',
+          uvttJson({
+            ...dungeon,
+            notes: undefined,
+            environment: { baked_lighting: true, ambient_light: 'ff798395' },
+          }),
+        ),
+      );
+      const bakedScene = await lib.loadMapScene(baked?.id);
+      check(
+        'a file with its lighting painted in starts in daylight, keeping its lights for when it gets dark',
+        bakedScene?.ambient === '#ffffff' &&
+          bakedScene.lights.length === 1 &&
+          bakedScene.bakedLighting === true,
+        JSON.stringify(bakedScene && { ambient: bakedScene.ambient, lights: bakedScene.lights.length }),
+      );
+      const withBom = await lib.addMap(
+        await fixture(
+          'Bom.dd2vtt',
+          Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), uvttJson({ resolution: dungeon.resolution })]),
+        ),
+      );
+      check('a file starting with a byte order mark is read', withBom?.width === 64);
+
       const folderCount = async () => (await fs.readdir(path.join(tmp, 'library'))).length;
       const before = await folderCount();
       const noImage = await lib.addMap(
@@ -2998,7 +3044,7 @@ app.whenReady().then(async () => {
           JSON.stringify(await lib.loadMapScene(copy.id)) === JSON.stringify(await lib.loadMapScene(uvtt.id)),
       );
       // The project brought a copy of every map (all added at one time): those go again, with these
-      const known = new Set([uvtt.id, scaled?.id, dataUrl?.id]);
+      const known = new Set([uvtt.id, scaled?.id, dataUrl?.id, baked?.id, withBom?.id]);
       for (const map of (await lib.loadSnapshot()).maps) {
         if (known.has(map.id) || map.addedAt === copy?.addedAt) await lib.removeMap(map.id);
       }
@@ -3228,6 +3274,96 @@ app.whenReady().then(async () => {
           onGrid.y === 40,
         JSON.stringify({ flat, diagonal, up, onGrid }),
       );
+      // A door across a bend: a straight wall drawn in two pieces, and a curve of short ones
+      const bent = { ...empty, walls: [[0, 0, 100, 0, 200, 0]] };
+      const acrossBend = edits.addDoor(bent, { x: 80, y: 0 }, { x: 130, y: 0 }, 4);
+      check(
+        'a door across a bend in a wall still cuts the wall',
+        JSON.stringify(acrossBend.walls) ===
+          JSON.stringify([
+            [0, 0, 80, 0],
+            [130, 0, 200, 0],
+          ]),
+        JSON.stringify(acrossBend.walls),
+      );
+      // A door along a wall of a room (not where its walls start), and one
+      // across where a room's walls start: a loop starting mid-wall at (30, 10)
+      const loop = { ...empty, walls: [[30, 10, 50, 10, 50, 30, 10, 30, 10, 10, 30, 10]] };
+      const side = edits.addDoor(room, { x: 10, y: 15 }, { x: 10, y: 25 }, 4);
+      const acrossStart = edits.addDoor(loop, { x: 25, y: 10 }, { x: 35, y: 10 }, 4);
+      check(
+        'a door in a room’s wall, or across where its walls start, leaves the rest of the room walled',
+        JSON.stringify(side.walls) ===
+          JSON.stringify([
+            [10, 10, 50, 10, 50, 30, 10, 30, 10, 25],
+            [10, 15, 10, 10],
+          ]) &&
+          JSON.stringify(acrossStart.walls) ===
+            JSON.stringify([[35, 10, 50, 10, 50, 30, 10, 30, 10, 10, 25, 10]]),
+        JSON.stringify({ side: side.walls, acrossStart: acrossStart.walls }),
+      );
+      check(
+        'a door across a corner is not cut into the walls',
+        edits.addDoor(room, { x: 10, y: 25 }, { x: 15, y: 10 }, 4).walls === room.walls,
+      );
+      check(
+        'a door that would take the walls past their limit is refused',
+        edits.addDoor(
+          { ...empty, walls: [[0, 0, 100, 0], ...Array.from({ length: 24_999 }, (_, k) => [k, 50, k, 60])] },
+          { x: 40, y: 0 },
+          { x: 60, y: 0 },
+          4,
+        ).doors.length === 0,
+      );
+      check(
+        'a flat room is not added',
+        edits.addRoom(empty, { x: 0, y: 0 }, { x: 40, y: 0.5 }) === empty &&
+          edits.addRoom(empty, { x: 0, y: 0 }, { x: 40, y: 20 }).walls.length === 1,
+      );
+      // A corner where a wall and a door meet: dragging it moves both
+      const joined = {
+        ...empty,
+        walls: [
+          [0, 0, 50, 0],
+          [50, 0, 50, 40],
+        ],
+        doors: [{ id: 'd1', a: { x: 50, y: 0 }, b: { x: 80, y: 0 }, open: false }],
+      };
+      const moved = edits.moveVertices(joined, [{ x: 50, y: 0 }], 5, -5);
+      check(
+        'moving a corner moves every wall and door end on it, so they stay joined',
+        JSON.stringify(moved.walls) ===
+          JSON.stringify([
+            [0, 0, 55, -5],
+            [55, -5, 50, 40],
+          ]) &&
+          moved.doors[0].a.x === 55 &&
+          moved.doors[0].a.y === -5 &&
+          moved.doors[0].b.x === 80,
+        JSON.stringify(moved),
+      );
+      check(
+        'a moved corner never snaps to itself; what touches it is listed for the preview',
+        edits.nearestEnd(joined, { x: 51, y: 1 }, 5, edits.isOneOf([{ x: 50, y: 0 }])) === null &&
+          edits.touchingSegments(joined, [{ x: 50, y: 0 }]).length === 3,
+      );
+      const lit = edits.addLight(empty, { x: 10.04, y: 20, range: 100, color: '#ffa94d', intensity: 1.5 });
+      const changed = edits.updateLight(lit, 0, { range: 50, color: '#d6e4ff' });
+      check(
+        'lights are added, changed and removed; brightness stays 0 to 1',
+        lit.lights[0].x === 10 &&
+          lit.lights[0].intensity === 1 &&
+          changed.lights[0].range === 50 &&
+          changed.lights[0].color === '#d6e4ff' &&
+          edits.updateLight(lit, 0, { range: 0 }) === lit &&
+          edits.removeLight(changed, 0).lights.length === 0 &&
+          edits.lightAt(changed, { x: 12, y: 21 }, 5) === 0,
+      );
+      check(
+        'the darkness is set for the whole map',
+        edits.setAmbient(empty, '#2f3545').ambient === '#2f3545' &&
+          edits.setAmbient(empty, '#ffffff') === empty,
+      );
       check(
         'a door of no length is not added',
         edits.addDoor(room, { x: 30, y: 10 }, { x: 30.2, y: 10 }, 4) === room,
@@ -3238,6 +3374,25 @@ app.whenReady().then(async () => {
     {
       const wallLib = await import('../dist-electron/wallRegion.test.mjs');
       const { rasterizeWalls, floodRegion, regionPixels, pixelBox } = wallLib;
+      {
+        // A wall across a 100 × 100 mask at y = 20: a start just either side of it
+        const across = rasterizeWalls([0, 20, 100, 20], 100, 100, 1, 1);
+        const side = new Uint8Array(100 * 100);
+        const below =
+          floodRegion(across, 100, 100, 50, 20.3, side) &&
+          side[60 * 100 + 50] === 1 &&
+          side[5 * 100 + 50] === 0;
+        const above =
+          floodRegion(across, 100, 100, 50, 19.7, side) &&
+          side[5 * 100 + 50] === 1 &&
+          side[60 * 100 + 50] === 0;
+        const edge = floodRegion(across, 100, 100, 100, 60, side) && side[60 * 100 + 99] === 1;
+        check(
+          'fog stops at walls: a stroke starting just past a wall fills its own side; one on the mask’s edge counts',
+          below && above && edge,
+          JSON.stringify({ below, above, edge }),
+        );
+      }
       const size = 100;
       const at = (region, x, y) => region[y * size + x];
       // A square room, 20 to 60, with a doorway in its right wall from y 35 to 45

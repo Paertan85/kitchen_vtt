@@ -85,6 +85,8 @@ interface DoorHandlesProps {
   /** Screen px per map px */
   displayScale: number;
   onToggle: (id: string) => void;
+  /** In the Walls tool: a right-click on a handle removes its door */
+  onRemove?: (id: string) => void;
 }
 
 /** A button on each door's middle, laid out on the unturned stage surface. */
@@ -94,6 +96,7 @@ export const DoorHandles = memo(function DoorHandles({
   orientation,
   displayScale,
   onToggle,
+  onRemove,
 }: DoorHandlesProps) {
   if (doors.length === 0) return null;
   return (
@@ -108,7 +111,10 @@ export const DoorHandles = memo(function DoorHandles({
             data-door={door.id}
             data-open={door.open}
             aria-label={door.open ? 'Close door' : 'Open door'}
-            title={door.open ? 'Open door: click to close it' : 'Closed door: click to open it'}
+            title={
+              (door.open ? 'Open door: click to close it' : 'Closed door: click to open it') +
+              (onRemove ? ', right-click to remove it' : '')
+            }
             className="pointer-events-auto absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full border-2 border-black/60 hover:scale-125"
             style={{
               left: at.x * displayScale,
@@ -117,9 +123,16 @@ export const DoorHandles = memo(function DoorHandles({
             }}
             // Not a frame drag, a ping or a pan
             onPointerDown={(event) => {
-              if (event.button === 0) event.stopPropagation();
+              if (event.button === 0 || (event.button === 2 && onRemove)) event.stopPropagation();
             }}
             onClick={() => onToggle(door.id)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              if (onRemove) {
+                event.stopPropagation();
+                onRemove(door.id);
+              }
+            }}
           />
         );
       })}

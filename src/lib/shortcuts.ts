@@ -233,8 +233,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     ],
   },
   {
-    title: 'Walls and doors',
-    note: 'Walls tool; only you see them. Universal VTT maps (.dd2vtt, .uvtt) bring their own',
+    title: 'Walls',
+    note: 'Walls tool; only you see them. Universal VTT maps (.dd2vtt, .uvtt, .df2vtt) bring their own',
     shortcuts: [
       [
         'Draw walls',
@@ -247,11 +247,29 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         'As in drawing programs; with Ctrl, whole squares along',
       ],
       ['Finish the walls', ['Right-click', 'Enter', 'Double-click']],
-      ['Take back a point', ['Backspace']],
+      ['Take back a point', ['Backspace', 'Ctrl+Z']],
       ['Wall in a room', ['Drag'], 'Room: a rectangle of four walls'],
       ['Put a door in a wall', ['Drag along it'], 'Door'],
+    ],
+  },
+  {
+    title: 'Doors, lights and changes',
+    note: 'Walls tool, but doors open and close in the View tool too',
+    shortcuts: [
       ['Open or close a door', ['Click its handle'], 'In the View and Walls tools'],
-      ['Remove a wall or door', ['Right-click it']],
+      [
+        'Put down a light',
+        ['Click', 'Drag out its reach'],
+        'Light: as the toolbar sets it; Ctrl centres it on a square',
+      ],
+      ['Select a wall, door or light', ['Click it'], 'Select'],
+      [
+        'Move it, or one end of it',
+        ['Drag it', 'Drag a square handle'],
+        'Walls and doors meeting there move too',
+      ],
+      ['Remove the selected one', ['Delete']],
+      ['Remove a wall, door or light', ['Right-click it']],
     ],
   },
   {

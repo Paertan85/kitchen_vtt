@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
-- **Universal VTT maps** (`.dd2vtt`, `.uvtt`, from Dungeondraft and
+- **Universal VTT maps** (`.dd2vtt`, `.uvtt`, `.df2vtt`, from Dungeondraft and
   others), added like any map. The image is decoded straight into the
   library, without holding the file's text or a second copy in memory (a
   210 MB file takes under half a second), and the grid comes from the file.
@@ -16,18 +16,23 @@ All notable changes to this project are documented here. The format is based on
   the View tool opens or closes it, kept for each map. The fog
   tools stop at walls and closed doors, on the side where a stroke or lasso
   starts (a rectangle or circle: its middle). The file's lights, with shadows from walls and closed doors, and
-  its darkness show on the player screen, drawn only when a light, a door or
+  its darkness show on the player screen (a file with its lighting painted
+  into the image starts in daylight, as the image shows it), drawn only when a light, a door or
   the map changes; **Settings → Show lighting on the player screen** turns
   them off, and then nothing is drawn or run. Project files carry the walls,
   doors and lights.
-- **Walls tool** (W), on the left: draw walls, rooms and doors on any map,
-  or fix those a Universal VTT file brought. **Wall** draws point by point,
-  each point snapping to a wall's end, onto a wall (a T join) or, with Ctrl,
-  to the grid, and Shift keeps it to 45° steps; a click on the first point
-  closes the walls round. **Room**
-  drags a rectangle of four walls. **Door** drags a door along a wall and cuts
-  the wall there. Right-click removes a wall or door; undo and redo work as
-  in the other tools.
+- **Walls tool** (W), on the left: draw walls, rooms, doors and lights on
+  any map, or fix those a Universal VTT file brought. **Wall** draws point
+  by point, each point snapping to a wall's end, onto a wall (a T join) or,
+  with Ctrl, to the grid, and Shift keeps it to 45° steps; a click on the
+  first point closes the walls round. **Room** drags a rectangle of four
+  walls. **Door** drags a door along a wall and cuts the wall there, even
+  across a bend. **Select** picks a wall, door or light to drag it or one of
+  its ends (walls and doors meeting there move along), and Delete removes
+  it. **Light** puts down a candle, torch, lamp, lantern or magical light,
+  with its reach in feet and a colour, and **Darkness** sets how dark the
+  map is where no light reaches, from daylight to pitch black. Right-click
+  removes a wall, door or light; undo and redo work as in the other tools.
 - **Choose the player screen:** an arrow beside **Player screen** lists the
   computer's screens, with their size and which one the DM window is on, and
   puts the player screen on the one picked, moving it there if it is open.

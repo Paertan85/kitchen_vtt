@@ -1,13 +1,17 @@
-// Editing a map's walls and doors (see scene.ts): finding the wall or door
+// Editing a map's walls, doors and lights (see scene.ts): finding what is
 // under the mouse, drawing walls (a chain point by point, or a room's four),
-// putting a door in a wall, and removing a stray wall segment or door.
+// putting a door in a wall, moving points (and every wall end and door end
+// on them, so joins stay joined), lights and the darkness, and removing a
+// stray wall segment, door or light.
 //
 // Pure functions with no DOM access. All coordinates are map natural pixels,
 // unrotated; tolerances are in map pixels too (the caller turns screen pixels
-// into map pixels with the DM view's scale).
+// into map pixels with the DM view's scale). A wall line an edit doesn't
+// touch is kept as the same array, so its bounding box (kept per line, for
+// the searches the mouse runs on every move) is worked out once.
 
-import type { MapGrid, MapScene, Point, SceneDoor } from '../types/map';
-import { MAX_DOORS, MAX_WALL_POINTS, newDoorId } from './scene';
+import type { MapGrid, MapScene, Point, SceneDoor, SceneLight } from '../types/map';
+import { MAX_DOORS, MAX_LIGHTS, MAX_WALL_POINTS, newDoorId } from './scene';
 
 /** A wall segment: the `segment`-th one of wall `line` (from point `segment` to the next). */
 export interface WallHit {
@@ -15,21 +19,69 @@ export interface WallHit {
   segment: number;
 }
 
+/** What the Walls tool has selected: a wall segment, a door, or a light (by its place in the list). */
+export type SceneSelection =
+  ({ kind: 'wall' } & WallHit) | { kind: 'door'; id: string } | { kind: 'light'; index: number };
+
+/** Points that are being moved, so a search for something to snap to passes over them. */
+export type Skip = (x: number, y: number) => boolean;
+
+const round = (value: number) => Math.round(value * 10) / 10;
+
+/** How near two points must be to count as one (a join): well under the tenth points are rounded to. */
+const SAME = 0.05;
+const samePoint = (ax: number, ay: number, bx: number, by: number) =>
+  Math.abs(ax - bx) <= SAME && Math.abs(ay - by) <= SAME;
+
 /** The distance from `p` to the segment from (ax, ay) to (bx, by). */
 export function segmentDistance(p: Point, ax: number, ay: number, bx: number, by: number): number {
+  const t = along(p, ax, ay, bx, by);
+  return Math.hypot(p.x - (ax + t * (bx - ax)), p.y - (ay + t * (by - ay)));
+}
+
+/** Where on the segment from (ax, ay) to (bx, by) `p` is: 0 at its start, 1 at its end. */
+function along(p: Point, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
   const dy = by - ay;
   const length2 = dx * dx + dy * dy;
-  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / length2));
-  return Math.hypot(p.x - (ax + t * dx), p.y - (ay + t * dy));
+  return length2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / length2));
 }
 
-/** The wall segment nearest `point`, if one is within `tolerance`. */
-export function wallAt(scene: MapScene, point: Point, tolerance: number): WallHit | null {
+/** Each wall line's bounding box (min x, min y, max x, max y), kept while the line is unchanged */
+const boxes = new WeakMap<number[], [number, number, number, number]>();
+
+/** Whether `point` is within `tolerance` of `line`'s bounding box: if not, nothing on it is near. */
+function nearLine(line: number[], point: Point, tolerance: number): boolean {
+  let box = boxes.get(line);
+  if (!box) {
+    box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i + 1 < line.length; i += 2) {
+      box[0] = Math.min(box[0], line[i]);
+      box[1] = Math.min(box[1], line[i + 1]);
+      box[2] = Math.max(box[2], line[i]);
+      box[3] = Math.max(box[3], line[i + 1]);
+    }
+    boxes.set(line, box);
+  }
+  return (
+    point.x >= box[0] - tolerance &&
+    point.x <= box[2] + tolerance &&
+    point.y >= box[1] - tolerance &&
+    point.y <= box[3] + tolerance
+  );
+}
+
+/**
+ * The wall segment nearest `point`, if one is within `tolerance`. With
+ * `skip`, a segment with an end being moved is passed over.
+ */
+export function wallAt(scene: MapScene, point: Point, tolerance: number, skip?: Skip): WallHit | null {
   let best: WallHit | null = null;
   let bestDistance = tolerance;
   scene.walls.forEach((line, lineIndex) => {
+    if (!nearLine(line, point, tolerance)) return;
     for (let i = 0; i + 3 < line.length; i += 2) {
+      if (skip && (skip(line[i], line[i + 1]) || skip(line[i + 2], line[i + 3]))) continue;
       const distance = segmentDistance(point, line[i], line[i + 1], line[i + 2], line[i + 3]);
       if (distance <= bestDistance) {
         bestDistance = distance;
@@ -54,6 +106,20 @@ export function doorAt(scene: MapScene, point: Point, tolerance: number): SceneD
   return best;
 }
 
+/** The light whose middle is nearest `point`, if one is within `tolerance`: its place in the list. */
+export function lightAt(scene: MapScene, point: Point, tolerance: number): number | null {
+  let best: number | null = null;
+  let bestDistance = tolerance;
+  scene.lights.forEach((light, index) => {
+    const distance = Math.hypot(point.x - light.x, point.y - light.y);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = index;
+    }
+  });
+  return best;
+}
+
 /** How many wall points the scene has, against MAX_WALL_POINTS. */
 export const wallPointCount = (scene: MapScene) =>
   scene.walls.reduce((count, line) => count + line.length / 2, 0);
@@ -74,12 +140,11 @@ export function removeWallSegment(scene: MapScene, hit: WallHit): MapScene {
   };
 }
 
-const round = (value: number) => Math.round(value * 10) / 10;
-
 /**
  * With a new wall through `points` (a chain drawn point by point, or a room's
- * corners); `closed` joins its last point back to its first. A point repeating
- * the one before is skipped. Unchanged when it has no length or the walls are full.
+ * corners); `closed` joins its last point back to its first, unless it ends
+ * there already. A point repeating the one before is skipped. Unchanged when
+ * it has no length or the walls are full.
  */
 export function addWallLine(scene: MapScene, points: Point[], closed = false): MapScene {
   const line: number[] = [];
@@ -89,7 +154,9 @@ export function addWallLine(scene: MapScene, points: Point[], closed = false): M
     if (line.length >= 2 && line[line.length - 2] === x && line[line.length - 1] === y) continue;
     line.push(x, y);
   }
-  if (closed && line.length >= 6) line.push(line[0], line[1]);
+  const endsAtStart =
+    line.length >= 4 && line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
+  if (closed && line.length >= 6 && !endsAtStart) line.push(line[0], line[1]);
   if (line.length < 4) return scene;
   if (wallPointCount(scene) + line.length / 2 > MAX_WALL_POINTS) return scene;
   return { ...scene, walls: [...scene.walls, line] };
@@ -97,6 +164,13 @@ export function addWallLine(scene: MapScene, points: Point[], closed = false): M
 
 /** With a new wall from `a` to `b`. */
 export const addWall = (scene: MapScene, a: Point, b: Point): MapScene => addWallLine(scene, [a, b]);
+
+/** A room's walls: the rectangle with opposite corners `a` and `b`, as a closed chain. */
+export const roomCorners = (a: Point, b: Point): Point[] => [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+
+/** With a room's four walls; unchanged when the rectangle is flat (less than a pixel either way). */
+export const addRoom = (scene: MapScene, a: Point, b: Point): MapScene =>
+  Math.abs(b.x - a.x) < 1 || Math.abs(b.y - a.y) < 1 ? scene : addWallLine(scene, roomCorners(a, b), true);
 
 /** The eight directions Shift keeps a wall to, starting east and turning clockwise (y grows down) */
 const DIRECTIONS = [
@@ -126,23 +200,12 @@ export function constrainAngle(from: Point, point: Point, grid: MapGrid | null):
   return { x: from.x + steps * ux, y: from.y + steps * uy };
 }
 
-/** A room's walls: the rectangle with opposite corners `a` and `b`, as a closed chain. */
-export const roomCorners = (a: Point, b: Point): Point[] => [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
-
-/** Where on the segment from (ax, ay) to (bx, by) `p` is: 0 at its start, 1 at its end. */
-function along(p: Point, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const length2 = dx * dx + dy * dy;
-  return length2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / length2));
-}
-
 /**
  * The point on a wall nearest `point`, if one is within `tolerance`: a wall
  * drawn to it meets the wall there (a T), and a door put there sits in it.
  */
-export function nearestOnWall(scene: MapScene, point: Point, tolerance: number): Point | null {
-  const hit = wallAt(scene, point, tolerance);
+export function nearestOnWall(scene: MapScene, point: Point, tolerance: number, skip?: Skip): Point | null {
+  const hit = wallAt(scene, point, tolerance, skip);
   if (!hit) return null;
   const line = scene.walls[hit.line];
   const i = hit.segment * 2;
@@ -150,45 +213,96 @@ export function nearestOnWall(scene: MapScene, point: Point, tolerance: number):
   return { x: line[i] + t * (line[i + 2] - line[i]), y: line[i + 1] + t * (line[i + 3] - line[i + 1]) };
 }
 
+/** Where `p` falls on `line`: its nearest segment, how far along that segment, and how far off the line. */
+function nearestOnLine(line: number[], p: Point) {
+  let best = { segment: -1, t: 0, distance: Infinity };
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const distance = segmentDistance(p, line[i], line[i + 1], line[i + 2], line[i + 3]);
+    if (distance < best.distance) {
+      best = { segment: i / 2, t: along(p, line[i], line[i + 1], line[i + 2], line[i + 3]), distance };
+    }
+  }
+  return best;
+}
+
 /**
- * With a new closed door from `a` to `b`. A door whose both ends are within
- * `tolerance` of the same wall segment sits in that wall: its ends move onto
- * the wall, and the wall is cut between them, so the door alone closes the
- * gap. Unchanged when it has no length or the doors are full.
+ * `line` cut for a door from `a` to `b` along it: the wall pieces left either
+ * side of the door, and the door's ends moved onto the wall. The door may
+ * cross bends in the wall (a straight wall drawn in several pieces, a curved
+ * cave wall), as long as every point between its ends is within `tolerance`
+ * of it; on a closed wall, it may cross where the wall starts. Null when the
+ * door doesn't lie along this wall.
+ */
+function cutLine(line: number[], a: Point, b: Point, tolerance: number) {
+  const hitA = nearestOnLine(line, a);
+  const hitB = nearestOnLine(line, b);
+  if (hitA.distance > tolerance || hitB.distance > tolerance) return null;
+  const [first, second] =
+    hitA.segment < hitB.segment || (hitA.segment === hitB.segment && hitA.t <= hitB.t)
+      ? [hitA, hitB]
+      : [hitB, hitA];
+  const onLine = ({ segment, t }: { segment: number; t: number }) => {
+    const i = segment * 2;
+    return [
+      round(line[i] + t * (line[i + 2] - line[i])),
+      round(line[i + 1] + t * (line[i + 3] - line[i + 1])),
+    ];
+  };
+  const [x1, y1] = onLine(first);
+  const [x2, y2] = onLine(second);
+  const points = line.length / 2;
+  const byDoor = (index: number) =>
+    segmentDistance({ x: line[index * 2], y: line[index * 2 + 1] }, x1, y1, x2, y2) <= tolerance;
+  const range = (from: number, to: number) =>
+    Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => from + k);
+  const ends = { a: { x: x1, y: y1 }, b: { x: x2, y: y2 } };
+  // The points between the door's ends, going forwards along the wall
+  if (range(first.segment + 1, second.segment).every(byDoor)) {
+    const before = [...line.slice(0, (first.segment + 1) * 2), x1, y1];
+    const after = [x2, y2, ...line.slice((second.segment + 1) * 2)];
+    return { pieces: [before, after], ...ends };
+  }
+  // A closed wall, the door across where it starts (the points skipped are
+  // those after the door's far end round to its near end): the wall left is
+  // one piece, from the door's near end forwards to its far end
+  const closed = points >= 3 && line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
+  if (closed && [...range(second.segment + 1, points - 1), ...range(1, first.segment)].every(byDoor)) {
+    const piece = [x1, y1, ...line.slice((first.segment + 1) * 2, (second.segment + 1) * 2), x2, y2];
+    return { pieces: [piece], ...ends };
+  }
+  return null;
+}
+
+/**
+ * With a new closed door from `a` to `b`. A door drawn along a wall (its
+ * ends within `tolerance` of it) sits in that wall: its ends move onto the
+ * wall, and the wall is cut between them, so the door alone closes the gap.
+ * Unchanged when it has no length, the doors are full, or the cut would take
+ * the walls past MAX_WALL_POINTS.
  */
 export function addDoor(scene: MapScene, a: Point, b: Point, tolerance: number): MapScene {
   if (scene.doors.length >= MAX_DOORS) return scene;
   let walls = scene.walls;
-  let ends = [a, b];
-  const hit = wallAt(scene, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, tolerance);
-  const line = hit && scene.walls[hit.line];
-  if (hit && line) {
-    const i = hit.segment * 2;
-    const [ax, ay, bx, by] = [line[i], line[i + 1], line[i + 2], line[i + 3]];
-    const inWall =
-      segmentDistance(a, ax, ay, bx, by) <= tolerance && segmentDistance(b, ax, ay, bx, by) <= tolerance;
-    if (inWall) {
-      const [t1, t2] = [along(a, ax, ay, bx, by), along(b, ax, ay, bx, by)].sort((p, q) => p - q);
-      const at = (t: number) => [round(ax + t * (bx - ax)), round(ay + t * (by - ay))];
-      const [x1, y1] = at(t1);
-      const [x2, y2] = at(t2);
-      ends = [
-        { x: x1, y: y1 },
-        { x: x2, y: y2 },
-      ];
-      // The wall up to the door, and on from it; a piece of no length goes
-      const before = [...line.slice(0, i + 2), x1, y1];
-      const after = [x2, y2, ...line.slice(i + 2)];
-      const pieces = [before, after].map(dropRepeats).filter((piece) => piece.length >= 4);
-      walls = [...scene.walls.slice(0, hit.line), ...pieces, ...scene.walls.slice(hit.line + 1)];
-    }
+  let ends = { a, b };
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const reach = Math.hypot(b.x - a.x, b.y - a.y) / 2 + tolerance;
+  for (let index = 0; index < scene.walls.length; index++) {
+    const line = scene.walls[index];
+    if (!nearLine(line, middle, reach)) continue;
+    const cut = cutLine(line, a, b, tolerance);
+    if (!cut) continue;
+    const pieces = cut.pieces.map(dropRepeats).filter((piece) => piece.length >= 4);
+    const added = pieces.reduce((count, piece) => count + piece.length / 2, 0) - line.length / 2;
+    if (wallPointCount(scene) + added > MAX_WALL_POINTS) return scene;
+    walls = [...scene.walls.slice(0, index), ...pieces, ...scene.walls.slice(index + 1)];
+    ends = cut;
+    break;
   }
-  const [from, to] = ends;
-  if (Math.hypot(to.x - from.x, to.y - from.y) < 1) return scene;
+  if (Math.hypot(ends.b.x - ends.a.x, ends.b.y - ends.a.y) < 1) return scene;
   const door: SceneDoor = {
     id: newDoorId(),
-    a: { x: round(from.x), y: round(from.y) },
-    b: { x: round(to.x), y: round(to.y) },
+    a: { x: round(ends.a.x), y: round(ends.a.y) },
+    b: { x: round(ends.b.x), y: round(ends.b.y) },
     open: false,
   };
   return { ...scene, walls, doors: [...scene.doors, door] };
@@ -209,14 +323,71 @@ export const removeDoor = (scene: MapScene, id: string): MapScene => ({
   doors: scene.doors.filter((door) => door.id !== id),
 });
 
+/** A test for whether a point is one of `targets` (a join counts as one point). */
+export const isOneOf =
+  (targets: Point[]): Skip =>
+  (x, y) =>
+    targets.some((target) => samePoint(x, y, target.x, target.y));
+
+/**
+ * With every wall point and door end on one of `targets` moved by (dx, dy):
+ * dragging a corner moves the walls and doors that meet there with it, so
+ * joins stay joined. Lines and doors without one keep their identity.
+ */
+export function moveVertices(scene: MapScene, targets: Point[], dx: number, dy: number): MapScene {
+  if (targets.length === 0 || (dx === 0 && dy === 0)) return scene;
+  const moves = isOneOf(targets);
+  const move = (x: number, y: number): [number, number] =>
+    moves(x, y) ? [round(x + dx), round(y + dy)] : [x, y];
+  const walls = scene.walls.map((line) => {
+    let changed: number[] | null = null;
+    for (let i = 0; i + 1 < line.length; i += 2) {
+      if (!moves(line[i], line[i + 1])) continue;
+      changed ??= line.slice();
+      [changed[i], changed[i + 1]] = move(line[i], line[i + 1]);
+    }
+    return changed ? dropRepeats(changed) : line;
+  });
+  const doors = scene.doors.map((door) => {
+    if (!moves(door.a.x, door.a.y) && !moves(door.b.x, door.b.y)) return door;
+    const [ax, ay] = move(door.a.x, door.a.y);
+    const [bx, by] = move(door.b.x, door.b.y);
+    return { ...door, a: { x: ax, y: ay }, b: { x: bx, y: by } };
+  });
+  return { ...scene, walls: walls.filter((line) => line.length >= 4), doors };
+}
+
+/**
+ * The wall segments and doors with an end on one of `targets`, as
+ * [ax, ay, bx, by, moves a (1/0), moves b (1/0)] each: what a drag of those
+ * points redraws while it moves.
+ */
+export function touchingSegments(scene: MapScene, targets: Point[]): number[][] {
+  const moves = isOneOf(targets);
+  const out: number[][] = [];
+  const consider = (ax: number, ay: number, bx: number, by: number) => {
+    const ma = moves(ax, ay);
+    const mb = moves(bx, by);
+    if (ma || mb) out.push([ax, ay, bx, by, ma ? 1 : 0, mb ? 1 : 0]);
+  };
+  for (const line of scene.walls) {
+    if (!targets.some((target) => nearLine(line, target, SAME))) continue;
+    for (let i = 0; i + 3 < line.length; i += 2) consider(line[i], line[i + 1], line[i + 2], line[i + 3]);
+  }
+  for (const door of scene.doors) consider(door.a.x, door.a.y, door.b.x, door.b.y);
+  return out;
+}
+
 /**
  * The end of a wall or door nearest `point` within `tolerance`, so a wall
  * drawn across a gap meets the walls on both sides exactly; null if none.
+ * With `skip`, the points being moved are passed over.
  */
-export function nearestEnd(scene: MapScene, point: Point, tolerance: number): Point | null {
+export function nearestEnd(scene: MapScene, point: Point, tolerance: number, skip?: Skip): Point | null {
   let best: Point | null = null;
   let bestDistance = tolerance;
   const consider = (x: number, y: number) => {
+    if (skip?.(x, y)) return;
     const distance = Math.hypot(point.x - x, point.y - y);
     if (distance <= bestDistance) {
       bestDistance = distance;
@@ -224,6 +395,7 @@ export function nearestEnd(scene: MapScene, point: Point, tolerance: number): Po
     }
   };
   for (const line of scene.walls) {
+    if (!nearLine(line, point, tolerance)) continue;
     for (let i = 0; i + 1 < line.length; i += 2) consider(line[i], line[i + 1]);
   }
   for (const door of scene.doors) {
@@ -232,6 +404,36 @@ export function nearestEnd(scene: MapScene, point: Point, tolerance: number): Po
   }
   return best;
 }
+
+/** With a new light; unchanged when the lights are full or it reaches nowhere. */
+export function addLight(scene: MapScene, light: SceneLight): MapScene {
+  if (scene.lights.length >= MAX_LIGHTS || !(light.range > 0)) return scene;
+  return { ...scene, lights: [...scene.lights, roundLight(light)] };
+}
+
+/** With the `index`-th light changed: moved, its reach, colour or brightness. */
+export function updateLight(scene: MapScene, index: number, change: Partial<SceneLight>): MapScene {
+  const light = scene.lights[index];
+  if (!light) return scene;
+  const next = roundLight({ ...light, ...change });
+  if (!(next.range > 0)) return scene;
+  return { ...scene, lights: scene.lights.map((entry, i) => (i === index ? next : entry)) };
+}
+
+export const removeLight = (scene: MapScene, index: number): MapScene =>
+  index in scene.lights ? { ...scene, lights: scene.lights.filter((_, i) => i !== index) } : scene;
+
+const roundLight = (light: SceneLight): SceneLight => ({
+  ...light,
+  x: round(light.x),
+  y: round(light.y),
+  range: round(light.range),
+  intensity: Math.min(1, Math.max(0, light.intensity)),
+});
+
+/** With the darkness where no light reaches: '#ffffff' for none (daylight). */
+export const setAmbient = (scene: MapScene, ambient: string): MapScene =>
+  scene.ambient === ambient ? scene : { ...scene, ambient };
 
 /** One SVG path for all the walls: `M x y L x y …` per wall. */
 export function wallsPath(scene: MapScene): string {

@@ -34,6 +34,8 @@ export interface LoadedMap {
   brightness: number;
   /** Walls, doors and lights from a Universal VTT file; null for a plain image or video */
   scene: MapScene | null;
+  /** Its scene file couldn't be read: wall changes aren't saved, so they never replace it */
+  sceneUnreadable: boolean;
 }
 
 const NO_MAP: LoadedMap = {
@@ -51,6 +53,7 @@ const NO_MAP: LoadedMap = {
   timeOfDay: DEFAULT_TIME_OF_DAY,
   brightness: DEFAULT_BRIGHTNESS,
   scene: null,
+  sceneUnreadable: false,
 };
 
 /** A library entry, loaded from `mediaUrl`; its size follows once the media has loaded. */
@@ -69,6 +72,7 @@ const loadedFrom = (meta: MapEntryMeta, mediaUrl: string, scene: MapScene | null
   timeOfDay: meta.timeOfDay,
   brightness: meta.brightness,
   scene,
+  sceneUnreadable: meta.hasScene === true && scene === null,
 });
 
 type Change<T> = T | ((current: T) => T);

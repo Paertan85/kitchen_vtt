@@ -20,9 +20,13 @@ const FOG_HINTS: Record<FogShape, string> = {
 };
 
 const WALL_HINTS: Record<WallMode, string> = {
+  select:
+    'Click a wall, door or light to select it; drag it, or a square handle, to move it. Delete removes it, right-click removes what is under the mouse.',
   wall: 'Click point by point to draw walls; right-click, Enter or a double-click ends them, a click on the first point closes them. Ctrl snaps to the grid, Shift to 45°.',
   room: 'Drag a rectangle to wall in a room; its corners snap to walls nearby, Ctrl to the grid. Right-click a wall or door to remove it.',
   door: 'Drag along a wall to put a door in it. Click a door’s handle to open or close it, right-click a door to remove it.',
+  light:
+    'Click to put down a light, or drag out its reach. Lights show on the player screen where the map is dark: set Darkness above.',
 };
 
 const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {

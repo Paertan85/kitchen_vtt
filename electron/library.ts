@@ -563,9 +563,27 @@ export async function loadMapScene(id: unknown): Promise<MapScene | null> {
  * Save a map's walls, doors and lights as the DM window sends them (a door
  * opened or closed, a wall fixed), checked and kept within the limits.
  */
-export async function saveMapScene(id: unknown, value: unknown): Promise<boolean> {
-  if (!isLibraryId(id) || isHandoutId(id) || !value || typeof value !== 'object') return false;
+/**
+ * Each map's scene saves, one after another in the order they arrived, so
+ * the last change sent is the one on disk (two writes at once could finish
+ * in either order). An entry goes when its last save is done.
+ */
+const sceneSaves = new Map<string, Promise<boolean>>();
+
+export function saveMapScene(id: unknown, value: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || isHandoutId(id) || !value || typeof value !== 'object')
+    return Promise.resolve(false);
   const scene = normalizeScene(value);
+  const previous = sceneSaves.get(id) ?? Promise.resolve(true);
+  const next = previous.catch(() => false).then(() => writeMapScene(id, scene));
+  sceneSaves.set(id, next);
+  void next.finally(() => {
+    if (sceneSaves.get(id) === next) sceneSaves.delete(id);
+  });
+  return next;
+}
+
+async function writeMapScene(id: string, scene: MapScene): Promise<boolean> {
   // A late save for a map that was just deleted must not recreate its folder
   const exists = await withIndex((index) => index.maps.some((m) => m.id === id));
   if (!exists) return false;

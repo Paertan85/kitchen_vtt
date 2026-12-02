@@ -16,7 +16,7 @@ import { normalizeGrid } from '../src/lib/grid';
 import { normalizeScene, UVTT_EXTENSIONS, type UvttContent } from '../src/lib/scene';
 
 /** The rest of the file (walls, doors, lights) may be this large at most */
-const MAX_JSON_BYTES = 64 * 1024 * 1024;
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
 /** How much of the file is read at a time */
 const CHUNK_BYTES = 1024 * 1024;
 /** A key longer than this is no key we look for, and isn't kept while it is read */
@@ -71,7 +71,13 @@ class Base64Sink {
  */
 export async function splitUvtt(sourcePath: string, imagePath: string): Promise<{ json: unknown }> {
   const source = await fs.open(sourcePath, 'r');
-  const target = await fs.open(imagePath, 'w');
+  let target: fs.FileHandle;
+  try {
+    target = await fs.open(imagePath, 'w');
+  } catch (err) {
+    await source.close().catch(() => undefined);
+    throw err;
+  }
   const image = new Base64Sink(target);
   const kept: Buffer[] = [];
   let keptBytes = 0;
@@ -214,12 +220,18 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
     }
     await image.end();
   } finally {
-    await source.close();
-    await target.close();
+    // Each closed on its own, so one failing still closes the other (an open
+    // handle would keep the folder from being removed on Windows)
+    await source.close().catch(() => undefined);
+    await target.close().catch(() => undefined);
   }
   if (!sawImage || image.bytes === 0) throw new UvttError('No image');
   try {
-    return { json: JSON.parse(Buffer.concat(kept, keptBytes).toString('utf8')) as unknown };
+    // Some Windows exporters start the file with a byte order mark, which JSON.parse refuses
+    const text = Buffer.concat(kept, keptBytes)
+      .toString('utf8')
+      .replace(/^\uFEFF/, '');
+    return { json: JSON.parse(text) as unknown };
   } catch {
     throw new UvttError('Not JSON');
   }

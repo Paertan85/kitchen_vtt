@@ -178,6 +178,8 @@ export function PlayerScreen() {
     if (nextPan) setPan(nextPan);
     // A new map: handleMediaLoad fades it in
     if (changed) return;
+    // Hold let go on the same map: its lighting as it is now (a door opened meanwhile)
+    applyLighting();
     void (async () => {
       // Hold let go on the same map: its fog and effects as they are now
       if (latestFogRef.current) await applySnapshot(latestFogRef.current);
@@ -623,7 +625,11 @@ export function PlayerScreen() {
               originRadius={ORIGIN_DOT_PX / 2 / state.zoom}
             />
             {state.grid && <MapGridLines grid={state.grid} zoom={state.zoom} />}
-            <canvas ref={fogCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+            <canvas
+              ref={fogCanvasRef}
+              data-layer="fog"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
           </div>
         </div>
       ) : (

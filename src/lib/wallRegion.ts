@@ -102,11 +102,13 @@ export function rasterizeWalls(
       height,
     );
     if (!clipped) continue;
-    // Bresenham between the pixels the ends fall in
-    let x = Math.floor(clipped[0]);
-    let y = Math.floor(clipped[1]);
-    const xEnd = Math.floor(clipped[2]);
-    const yEnd = Math.floor(clipped[3]);
+    // Bresenham between the pixels the ends fall in, half a pixel up and left:
+    // the 2-pixel band then lies across the true line, not beside it, so a
+    // point just past a wall is never on the wall's pixels
+    let x = Math.floor(clipped[0] - 0.5);
+    let y = Math.floor(clipped[1] - 0.5);
+    const xEnd = Math.floor(clipped[2] - 0.5);
+    const yEnd = Math.floor(clipped[3] - 0.5);
     const dx = Math.abs(xEnd - x);
     const dy = -Math.abs(yEnd - y);
     const stepX = x < xEnd ? 1 : -1;
@@ -130,24 +132,31 @@ export function rasterizeWalls(
 }
 
 /**
- * The open pixel nearest (x, y), searching rings out to `reach` pixels: a
- * stroke that starts on a wall line counts from the side next to it. Null when
- * the point is off the mask or every pixel near it is wall.
+ * The open pixel whose middle is nearest the point (x, y) (mask pixels, not
+ * rounded), out to `reach` pixels: a stroke that starts on a wall line counts
+ * from the side of it the point is on. A point on the mask's edge counts as
+ * inside it. Null when the point is off the mask or every pixel near it is wall.
  */
 function openPixelNear(blocked: Uint8Array, width: number, height: number, x: number, y: number, reach = 3) {
-  if (x < 0 || y < 0 || x >= width || y >= height) return null;
-  for (let ring = 0; ring <= reach; ring++) {
-    for (let oy = -ring; oy <= ring; oy++) {
-      for (let ox = -ring; ox <= ring; ox++) {
-        if (Math.max(Math.abs(ox), Math.abs(oy)) !== ring) continue;
-        const col = x + ox;
-        const row = y + oy;
-        if (col < 0 || row < 0 || col >= width || row >= height) continue;
-        if (!blocked[row * width + col]) return row * width + col;
+  if (x < 0 || y < 0 || x > width || y > height) return null;
+  const px = Math.min(x, width - 1e-6);
+  const py = Math.min(y, height - 1e-6);
+  const col0 = Math.floor(px);
+  const row0 = Math.floor(py);
+  if (!blocked[row0 * width + col0]) return row0 * width + col0;
+  let best: number | null = null;
+  let bestDistance = Infinity;
+  for (let row = Math.max(0, row0 - reach); row <= Math.min(height - 1, row0 + reach); row++) {
+    for (let col = Math.max(0, col0 - reach); col <= Math.min(width - 1, col0 + reach); col++) {
+      if (blocked[row * width + col]) continue;
+      const distance = (col + 0.5 - px) ** 2 + (row + 0.5 - py) ** 2;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = row * width + col;
       }
     }
   }
-  return null;
+  return best;
 }
 
 /**
@@ -165,7 +174,7 @@ export function floodRegion(
   region: Uint8Array,
 ): boolean {
   region.fill(0);
-  const start = openPixelNear(blocked, width, height, Math.floor(x), Math.floor(y));
+  const start = openPixelNear(blocked, width, height, x, y);
   if (start === null) return false;
   let stack = new Int32Array(1024);
   let top = 0;

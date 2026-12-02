@@ -25,14 +25,21 @@ const MAX_SEGMENTS = MAX_WALL_POINTS + MAX_DOORS;
 const RAY_NUDGE = 1e-4;
 /** A wall closer than this (map pixels) to a light doesn't stop it: a torch hung on a wall lights its room */
 const MIN_HIT = 1e-3;
+/**
+ * Walls near one light up to which their crossings get rays too (a pair at a
+ * time, so the work grows with the square of this); past it, crossing walls
+ * may cut a corner of the light, which exported maps rarely have
+ */
+const MAX_CROSSING_WALLS = 300;
 
 /**
  * What the player screen draws for a scene, or null when it would change
- * nothing: no lights to draw (or they are baked into the image) and no darkness.
+ * nothing: without darkness the map shows as it is, and lights (added to the
+ * darkness, then multiplied with the map) can't make it any brighter.
  */
 export function lightingFrom(mapId: string, scene: MapScene): PlayerLighting | null {
-  const lights = scene.bakedLighting ? [] : scene.lights;
-  if (lights.length === 0 && scene.ambient === NO_DARKNESS) return null;
+  if (scene.ambient === NO_DARKNESS) return null;
+  const lights = scene.lights;
   return {
     mapId,
     segments: lights.length > 0 ? Array.from(blockingSegments(scene)) : [],
@@ -94,14 +101,32 @@ export function visibilityPolygon(
     const by = segments[i + 3];
     if (segmentDistance2(x, y, ax, ay, bx, by) <= range2) near.push(ax, ay, bx, by);
   }
+  const walls = near.length;
   // A square just outside the range, so every ray stops somewhere
   const r = range * 1.05;
   near.push(x - r, y - r, x + r, y - r, x + r, y - r, x + r, y + r);
   near.push(x + r, y + r, x - r, y + r, x - r, y + r, x - r, y - r);
 
+  // Rays go to every corner of the lit area: each wall end, each square
+  // corner, where a wall leaves the square (a long wall past the range has
+  // its ends far outside), and where two walls cross
+  const corners: number[] = near.slice();
+  for (let i = 0; i < walls; i += 4) {
+    const clipped = clipToSquare(near[i], near[i + 1], near[i + 2], near[i + 3], x - r, y - r, x + r, y + r);
+    if (clipped) corners.push(...clipped);
+  }
+  if (walls / 4 <= MAX_CROSSING_WALLS) {
+    for (let i = 0; i < walls; i += 4) {
+      for (let j = i + 4; j < walls; j += 4) {
+        const crossing = crossingOf(near, i, j);
+        if (crossing) corners.push(crossing[0], crossing[1]);
+      }
+    }
+  }
+
   const angles: number[] = [];
-  for (let i = 0; i < near.length; i += 2) {
-    const angle = Math.atan2(near[i + 1] - y, near[i] - x);
+  for (let i = 0; i < corners.length; i += 2) {
+    const angle = Math.atan2(corners[i + 1] - y, corners[i] - x);
     angles.push(angle - RAY_NUDGE, angle, angle + RAY_NUDGE);
   }
   angles.sort((a, b) => a - b);
@@ -128,6 +153,63 @@ export function visibilityPolygon(
     if (nearest !== Infinity) polygon.push(x + dx * nearest, y + dy * nearest);
   }
   return polygon;
+}
+
+/**
+ * The ends of the segment (ax, ay)-(bx, by) cut to the box, where they differ
+ * from its own ends (x, y pairs); null when it misses the box.
+ */
+function clipToSquare(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): number[] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const edges: [number, number][] = [
+    [-dx, ax - minX],
+    [dx, maxX - ax],
+    [-dy, ay - minY],
+    [dy, maxY - ay],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  const out: number[] = [];
+  if (t0 > 0) out.push(ax + t0 * dx, ay + t0 * dy);
+  if (t1 < 1) out.push(ax + t1 * dx, ay + t1 * dy);
+  return out;
+}
+
+/** Where the segments at `i` and `j` of `list` (x1, y1, x2, y2 each) cross, or null. */
+function crossingOf(list: number[], i: number, j: number): [number, number] | null {
+  const [ax, ay, bx, by] = [list[i], list[i + 1], list[i + 2], list[i + 3]];
+  const [cx, cy, dx, dy] = [list[j], list[j + 1], list[j + 2], list[j + 3]];
+  const rx = bx - ax;
+  const ry = by - ay;
+  const sx = dx - cx;
+  const sy = dy - cy;
+  const denominator = rx * sy - ry * sx;
+  if (Math.abs(denominator) < 1e-12) return null;
+  const t = ((cx - ax) * sy - (cy - ay) * sx) / denominator;
+  const u = ((cx - ax) * ry - (cy - ay) * rx) / denominator;
+  // Strictly inside both: walls meeting at an end already have a ray there
+  if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null;
+  return [ax + t * rx, ay + t * ry];
 }
 
 /** Whether (x, y) is inside a polygon given as a flat list of points (even-odd). */
@@ -159,6 +241,23 @@ export function lightingCanvasSize(media: Size): { width: number; height: number
   };
 }
 
+/**
+ * Each light's lit area, worked out once per lighting sent: the time of day
+ * or brightness changing redraws the light map with the same polygons. Kept
+ * only as long as that lighting is (a WeakMap), so nothing builds up.
+ */
+const polygonCache = new WeakMap<PlayerLighting, number[][]>();
+function lightPolygons(lighting: PlayerLighting): number[][] {
+  let polygons = polygonCache.get(lighting);
+  if (!polygons) {
+    polygons = lighting.lights.map((light) =>
+      visibilityPolygon(light.x, light.y, light.range, lighting.segments),
+    );
+    polygonCache.set(lighting, polygons);
+  }
+  return polygons;
+}
+
 /** '#rrggbb' at `alpha` as a CSS colour. */
 function withAlpha(hex: string, alpha: number) {
   const value = parseInt(hex.slice(1), 16);
@@ -183,11 +282,12 @@ export function drawLighting(
   ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = lighting.ambient;
   ctx.fillRect(0, 0, width, height);
-  if (!lighting.bakedLighting) {
+  {
     ctx.globalCompositeOperation = 'lighter';
-    for (const light of lighting.lights) {
-      const polygon = visibilityPolygon(light.x, light.y, light.range, lighting.segments);
-      if (polygon.length < 6) continue;
+    const polygons = lightPolygons(lighting);
+    lighting.lights.forEach((light, index) => {
+      const polygon = polygons[index];
+      if (polygon.length < 6) return;
       const cx = light.x * scale;
       const cy = light.y * scale;
       const radius = light.range * scale;
@@ -205,7 +305,7 @@ export function drawLighting(
       ctx.fillStyle = gradient;
       ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
       ctx.restore();
-    }
+    });
   }
   if (tint) {
     ctx.globalCompositeOperation = 'multiply';

@@ -1687,7 +1687,7 @@ app.whenReady().then(async () => {
         async () =>
           (await playerShowsMap()) &&
           (await playerEffectsWidth()) > 0 &&
-          (await js(`document.querySelectorAll('canvas')[1].width > 0`, player)),
+          (await js(`document.querySelector('canvas[data-layer="fog"]').width > 0`, player)),
       ),
     );
     check('effects leave the fog alone', fogHash() === fogAfter);

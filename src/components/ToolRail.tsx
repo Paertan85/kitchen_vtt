@@ -66,7 +66,7 @@ const TOOLS: ToolDef[] = [
     label: 'Walls',
     icon: BrickWall,
     title:
-      'Walls (W): draw walls, rooms and doors only you see. The fog tools stop at them, and lights on the player screen are cut off by them.',
+      'Walls (W): draw walls, rooms, doors and lights, and set how dark the map is. Only you see the walls; the fog tools stop at them, and they cast the lights\u2019 shadows on the player screen.',
   },
 ];
 

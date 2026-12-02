@@ -73,6 +73,8 @@ import type { SceneEdits } from '../hooks/useScene';
 import { EMPTY_SCENE } from '../lib/scene';
 import { DoorHandles, SceneLines } from './SceneLayer';
 import { WallEditor } from './WallEditor';
+import type { SceneSelection } from '../lib/sceneEdits';
+import { pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
 import { EFFECT_STYLES } from '../lib/effects';
 import { areaContains, nearestStep, stepSize, toDrawnAreas } from '../lib/areas';
 import { feetToPixels, pixelsToFeet, snapToCell } from '../lib/grid';
@@ -107,8 +109,11 @@ export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers' 
  */
 export type FogShape = 'brush' | 'lasso' | 'rect' | 'circle' | 'rooms';
 
-/** What the Walls tool draws: a chain of walls, a room's four walls, or a door in a wall */
-export type WallMode = 'wall' | 'room' | 'door';
+/**
+ * What the Walls tool does: select and move, draw a chain of walls, a room's
+ * four walls, a door in a wall, or put down a light
+ */
+export type WallMode = 'select' | 'wall' | 'room' | 'door' | 'light';
 
 export interface MapStageProps {
   mediaUrl: string | null;
@@ -209,6 +214,15 @@ export interface MapStageProps {
   sceneEdits: SceneEdits;
   /** What the Walls tool draws */
   wallMode: WallMode;
+  /** What the Walls tool has selected */
+  sceneSelected: SceneSelection | null;
+  /** How the Walls tool's next light looks */
+  lightStyle: LightStyle;
+  /**
+   * The Walls tool is the DM's tool, even while Alt makes the stage act as
+   * the View tool: a chain half drawn waits for Alt to be let go
+   */
+  wallsTool: boolean;
 
   /** Corners clicked so far while calibrating the grid; null when not calibrating */
   calibrationPoints: Point[] | null;
@@ -375,7 +389,8 @@ export function MapStage(props: MapStageProps) {
   const canPaint = fogDraw !== 'rooms' && (tool === 'fog' || tool === 'effect' || shiftHeld);
   // The Walls tool takes the mouse, and can draw on a map without any walls yet
   const editingWalls = tool === 'walls' && !shiftHeld && !calibrationPoints;
-  const scene = props.scene ?? (editingWalls ? EMPTY_SCENE : null);
+  const wallEditorShown = props.wallsTool && !calibrationPoints;
+  const scene = props.scene ?? (wallEditorShown ? EMPTY_SCENE : null);
   // Doors open and close with a click in the View tool (no ping in use) and in Walls
   const doorsClickable =
     editingWalls || (tool === 'view' && !props.pingTool && !shiftHeld && !calibrationPoints);
@@ -689,7 +704,9 @@ export function MapStage(props: MapStageProps) {
       }
       // Painting tools (or Shift, which paints fog from any tool): brush size.
       // Shift turns vertical scrolling horizontal in Chromium; wheelPixels reads both axes.
-      if (current.tool === 'fog' || current.tool === 'effect' || event.shiftKey || current.shiftHeld) {
+      // (Not the Walls tool, where Shift keeps a wall to 45°: the brush isn't there)
+      const shiftPaints = (event.shiftKey || current.shiftHeld) && current.tool !== 'walls';
+      if (current.tool === 'fog' || current.tool === 'effect' || shiftPaints) {
         event.preventDefault();
         const notches = notchesFrom(brushWheelRef);
         for (let i = 0; i < Math.abs(notches); i++) current.onBrushResize(notches > 0 ? 1 : -1);
@@ -1059,8 +1076,9 @@ export function MapStage(props: MapStageProps) {
             )}
             {/* Walls and doors: over the fog and markers, for the DM only */}
             {mediaSize && scene && <SceneLines scene={scene} media={mediaSize} />}
-            {mediaSize && scene && editingWalls && (
+            {mediaSize && scene && wallEditorShown && (
               <WallEditor
+                active={editingWalls}
                 // A chain half drawn goes with the mode it was drawn in
                 key={props.wallMode}
                 scene={scene}
@@ -1068,6 +1086,9 @@ export function MapStage(props: MapStageProps) {
                 grid={grid}
                 displayScale={displayScale}
                 mode={props.wallMode}
+                selected={props.sceneSelected}
+                lightStyle={props.lightStyle}
+                pixelsPerFoot={pixelsPerFoot(grid, mediaSize)}
                 toMapPoint={toMapPoint}
                 edits={props.sceneEdits}
               />
@@ -1117,6 +1138,7 @@ export function MapStage(props: MapStageProps) {
               orientation={orientation}
               displayScale={displayScale}
               onToggle={props.sceneEdits.toggleDoor}
+              onRemove={editingWalls ? props.sceneEdits.removeDoor : undefined}
             />
           )}
 
