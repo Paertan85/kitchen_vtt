@@ -440,20 +440,37 @@ const isShown = (mapId: string) => latest.state?.mediaUrl === mediaUrlOf(mapId);
 // the kill screen. Everything else is kept in `latest` as usual (and fog and
 // effects saved), and sent all at once when the hold is let go.
 
+/**
+ * For each part of the player state: whether players keep it from when the
+ * map was held (what the held map shows), or get the DM window's at once
+ * (what covers the map, and settings). A new part needs its choice here, or
+ * the app doesn't compile.
+ */
+const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
+  mediaUrl: 'held',
+  mediaType: 'held',
+  zoom: 'held',
+  rotation: 'held',
+  mirrorHorizontal: 'held',
+  mirrorVertical: 'held',
+  areas: 'held',
+  grid: 'held',
+  areaGrid: 'held',
+  timeOfDay: 'held',
+  brightness: 'held',
+  handoutUrl: 'live',
+  handoutRotation: 'live',
+  blackout: 'live',
+  killScreen: 'live',
+  slideshow: 'live',
+  hint: 'live',
+  effectOpacity: 'live',
+  areaOpacity: 'live',
+};
 /** What the held map shows, kept from when it was held. */
-const HELD_FIELDS = [
-  'mediaUrl',
-  'mediaType',
-  'zoom',
-  'rotation',
-  'mirrorHorizontal',
-  'mirrorVertical',
-  'areas',
-  'grid',
-  'areaGrid',
-  'timeOfDay',
-  'brightness',
-] as const satisfies readonly (keyof MapState)[];
+const HELD_FIELDS = (Object.keys(WHILE_HELD) as (keyof MapState)[]).filter(
+  (field) => WHILE_HELD[field] === 'held',
+);
 
 /** The state the player screen gets: the DM window's, with the held map in it while held. */
 function shownState(state: MapState): MapState {

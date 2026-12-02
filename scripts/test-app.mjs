@@ -500,6 +500,95 @@ app.whenReady().then(async () => {
       await sleep(600);
     }
 
+    // The main process checks what the DM window sends for the player screen:
+    // forged messages, sent as if from the DM window, never reach it. The
+    // relays are synchronous, so whatever gets through is sent before emit returns.
+    {
+      const contents = player.webContents;
+      const send = contents.send;
+      const sent = [];
+      contents.send = (channel, ...args) => {
+        sent.push({ channel, args });
+        return send.call(contents, channel, ...args);
+      };
+      const relayed = (channel, ...args) => {
+        sent.length = 0;
+        ipcMain.emit(channel, {}, ...args);
+        return sent.filter((entry) => entry.channel === channel).map((entry) => entry.args[0]);
+      };
+      const realState = lastPlayerState;
+      const png = 'data:image/png;base64,iVBORw0KGgo=';
+      const ruler = {
+        points: [
+          { x: 10, y: 10 },
+          { x: 60, y: 10 },
+        ],
+        feet: 5,
+      };
+      // What the DM window really sends gets through, so the forged ones are told apart
+      const passed =
+        relayed('player:state', realState).length === 1 &&
+        relayed('ruler:update', ruler).length === 1 &&
+        relayed('ruler:update', null).length === 1 &&
+        relayed('ping:show', { x: 10, y: 10, color: 'red' }).length === 1;
+      check('valid player screen messages are relayed', passed);
+      const forged = {
+        'a map that isn’t a library file': ['player:state', { ...realState, mediaUrl: 'file:///etc/hosts' }],
+        'a zoom of 0': ['player:state', { ...realState, zoom: 0 }],
+        'a zoom that isn’t a number': ['player:state', { ...realState, zoom: NaN }],
+        'a map turned 45°': ['player:state', { ...realState, rotation: 45 }],
+        'a handout turned 45°': ['player:state', { ...realState, handoutRotation: 45 }],
+        'a map of another type': ['player:state', { ...realState, mediaType: 'audio' }],
+        'a state that isn’t an object': ['player:state', 'state'],
+        'a ruler of one point': ['ruler:update', { points: [{ x: 0, y: 0 }], feet: 0 }],
+        'a ruler of 10,000 points': [
+          'ruler:update',
+          { points: Array.from({ length: 10_000 }, (_, x) => ({ x, y: 0 })), feet: 5 },
+        ],
+        'a ruler without a distance': ['ruler:update', { ...ruler, feet: NaN }],
+        'a ping of another colour': ['ping:show', { x: 10, y: 10, color: 'chartreuse' }],
+        'a ping off any point': ['ping:show', { x: '10', y: 10, color: 'red' }],
+        'a ping dot of another colour': ['ping:dot', { x: 10, y: 10, color: 'chartreuse' }],
+        'fog that isn’t a PNG': [
+          'fog:snapshot',
+          { mapId: 'm_alpha', dataUrl: 'data:text/html,hi', persist: false },
+        ],
+        'fog for a map not on screen': ['fog:snapshot', { mapId: 'm_beta', dataUrl: png, persist: false }],
+        'fog without its map': ['fog:snapshot', { mapId: 5, dataUrl: png, persist: false }],
+        'effects that aren’t a PNG': [
+          'effects:snapshot',
+          { mapId: 'm_alpha', dataUrl: 'data:image/svg+xml,<svg/>', persist: false },
+        ],
+        'effects for a map not on screen': [
+          'effects:snapshot',
+          { mapId: 'm_beta', dataUrl: png, persist: false },
+        ],
+      };
+      const leaked = Object.entries(forged)
+        .filter(([, [channel, payload]]) => relayed(channel, payload).length > 0)
+        .map(([name]) => name);
+      leaked.push(
+        ...(relayed('viewport:pan', NaN, 0).length > 0 ? ['a view position that isn’t a number'] : []),
+      );
+      check(
+        'forged player screen messages are never relayed',
+        passed && leaked.length === 0,
+        leaked.join(', '),
+      );
+      const [cleaned] = relayed('player:state', {
+        ...realState,
+        killScreen: { text: '<b>Gone</b>', rotation: 0 },
+      });
+      check(
+        'a kill screen with a phrase of its own is left out of the state',
+        cleaned?.killScreen === null && cleaned.mediaUrl === realState.mediaUrl,
+        JSON.stringify(cleaned?.killScreen),
+      );
+      // The DM window's own state again
+      relayed('player:state', realState);
+      contents.send = send;
+    }
+
     // Time of day: Night tints and darkens the map on the player screen with
     // one multiply layer, and the brightness darkens it further; both are kept
     // for the map. Plain day at full brightness has no layer at all.
