@@ -287,7 +287,8 @@ export function MapStage(props: MapStageProps) {
     videoRef.current = element;
   }, []);
   const cursorRef = useRef<HTMLDivElement>(null);
-  const frameDragRef = useRef<{ start: Point; startPan: MapPan } | null>(null);
+  // The player frame being dragged: in the View tool, or with Alt from any tool
+  const frameDragRef = useRef<{ start: Point; startPan: MapPan; pointerId: number } | null>(null);
   const wheelRemainderRef = useRef(0);
   const brushWheelRef = useRef(0);
   const playerWheelRef = useRef(0);
@@ -299,7 +300,6 @@ export function MapStage(props: MapStageProps) {
   // The Fog tool's circle while the mouse is down: its centre, and the radius
   // dragged out (null until the mouse has moved far enough to be a drag)
   const circleDragRef = useRef<{ mode: FogMode; center: Point; radiusFt: number | null } | null>(null);
-  const altFrameDragRef = useRef<{ start: Point; startPan: MapPan; pointerId: number } | null>(null);
   // The circle pings drawn here, each removed when its animation ends
   const [pings, setPings] = useState<{ id: number; at: Point; color: PingColor }[]>([]);
   const pingIdRef = useRef(0);
@@ -557,6 +557,21 @@ export function MapStage(props: MapStageProps) {
     displayScale,
   };
 
+  /**
+   * Whether a point on screen is inside the player frame. From the latest
+   * props, so the wheel listener, registered once, can ask too.
+   */
+  const overFrame = (clientX: number, clientY: number) => {
+    const { pan: framePan, viewportSize: viewport, zoom: playerZoom } = latest.current;
+    const surface = surfaceRef.current;
+    if (!framePan || !viewport || !surface) return false;
+    const { displayScale: scale } = geometry.current;
+    const rect = surface.getBoundingClientRect();
+    const x = (clientX - rect.left) / scale - framePan.x;
+    const y = (clientY - rect.top) / scale - framePan.y;
+    return x >= 0 && y >= 0 && x <= viewport.w / playerZoom && y <= viewport.h / playerZoom;
+  };
+
   // ─── Wheel: zoom, area, brush and player view (native, so preventDefault works)
 
   useEffect(() => {
@@ -579,13 +594,7 @@ export function MapStage(props: MapStageProps) {
       };
       /** View tool, pointer over the player frame: the player view zoom, unless it is locked */
       const zoomPlayerViewOverFrame = () => {
-        const { pan: framePan, viewportSize: viewport, zoom: playerZoom } = current;
-        if (current.tool !== 'view' || !framePan || !viewport || !surface) return false;
-        const { displayScale: scale } = geometry.current;
-        const rect = surface.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / scale - framePan.x;
-        const y = (event.clientY - rect.top) / scale - framePan.y;
-        if (x < 0 || y < 0 || x > viewport.w / playerZoom || y > viewport.h / playerZoom) return false;
+        if (current.tool !== 'view' || !overFrame(event.clientX, event.clientY)) return false;
         event.preventDefault();
         if (!current.zoomLocked) current.onZoomWheel(Math.exp(-wheelPixels(event) * 0.001));
         return true;
@@ -743,22 +752,10 @@ export function MapStage(props: MapStageProps) {
     }
     // Alt + drag on the frame moves it, whatever the tool; an area's own
     // handles still drag the area
-    const surface = surfaceRef.current;
-    if (!alt || !pan || !viewportSize || !surface) return;
+    if (!alt || !overFrame(event.clientX, event.clientY)) return;
     if (event.target instanceof Element && event.target.closest('button')) return;
-    const rect = surface.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / displayScale - pan.x;
-    const y = (event.clientY - rect.top) / displayScale - pan.y;
-    if (x < 0 || y < 0 || x > viewportSize.w / zoom || y > viewportSize.h / zoom) return;
-    event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    altFrameDragRef.current = {
-      start: { x: event.clientX, y: event.clientY },
-      startPan: pan,
-      pointerId: event.pointerId,
-    };
-    props.onFrameDrag(true);
+    startFrameDrag(event);
   };
 
   const handleViewPointerMove = (event: React.PointerEvent<HTMLElement>) => {
@@ -770,7 +767,7 @@ export function MapStage(props: MapStageProps) {
       }
       return;
     }
-    const frameDrag = altFrameDragRef.current;
+    const frameDrag = frameDragRef.current;
     if (frameDrag?.pointerId === event.pointerId) {
       props.onPanChange(draggedPan(frameDrag.start, frameDrag.startPan, event));
       return;
@@ -805,8 +802,8 @@ export function MapStage(props: MapStageProps) {
     }
     if (viewDragRef.current?.pointerId === event.pointerId) viewDragRef.current = null;
     if (rightPressRef.current?.pointerId === event.pointerId) rightPressRef.current = null;
-    if (altFrameDragRef.current?.pointerId === event.pointerId) {
-      altFrameDragRef.current = null;
+    if (frameDragRef.current?.pointerId === event.pointerId) {
+      frameDragRef.current = null;
       props.onFrameDrag(false);
     }
   };
@@ -852,23 +849,26 @@ export function MapStage(props: MapStageProps) {
 
   const frameDraggable = tool === 'view' && !shiftHeld && !props.pingTool;
 
-  const handleFramePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!pan || event.button !== 0) return;
+  /**
+   * A drag of the player frame: pressed on the frame in the View tool, or with
+   * Alt from any tool. The element pressed keeps the pointer (the frame keeps
+   * its move cursor); the stage's move and up handlers, which its events
+   * bubble to, move the frame and end the drag.
+   */
+  function startFrameDrag(event: React.PointerEvent<HTMLElement>) {
+    if (!pan) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    frameDragRef.current = { start: { x: event.clientX, y: event.clientY }, startPan: pan };
+    frameDragRef.current = {
+      start: { x: event.clientX, y: event.clientY },
+      startPan: pan,
+      pointerId: event.pointerId,
+    };
     props.onFrameDrag(true);
-  };
+  }
 
-  const handleFramePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = frameDragRef.current;
-    if (drag) props.onPanChange(draggedPan(drag.start, drag.startPan, event));
-  };
-
-  const endFrameDrag = () => {
-    if (!frameDragRef.current) return;
-    frameDragRef.current = null;
-    props.onFrameDrag(false);
+  const handleFramePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button === 0) startFrameDrag(event);
   };
 
   // ─── Grid calibration: clicks pick the corners ────────────────────────────
@@ -1079,9 +1079,6 @@ export function MapStage(props: MapStageProps) {
                 backgroundColor: `rgb(${frameRgb} / 0.1)`,
               }}
               onPointerDown={handleFramePointerDown}
-              onPointerMove={handleFramePointerMove}
-              onPointerUp={endFrameDrag}
-              onPointerCancel={endFrameDrag}
             >
               {/* Inside the border, so moved back by its width: the lines start at
                   the frame's outer corner, the player screen's edge */}

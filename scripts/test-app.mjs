@@ -872,6 +872,26 @@ app.whenReady().then(async () => {
         (await zoomText()) !== zoomBefore && zoomedEarly === after && !!zoomedLater,
         `${after} → ${zoomedEarly} → ${zoomedLater}`,
       );
+      // Alt + drag, which moves the frame from any tool, waits for the mouse too
+      const beforeAlt = await playerView();
+      const altFrom = await centerOf('[aria-label="Player view"]');
+      mouse('mouseDown', altFrom.x, altFrom.y, 'left', ['alt']);
+      for (let i = 1; i <= 5; i++) {
+        mouse('mouseMove', altFrom.x - 8 * i, altFrom.y - 6 * i, 'left', ['alt']);
+        await sleep(30);
+      }
+      await sleep(300);
+      const duringAlt = await playerView();
+      mouse('mouseUp', altFrom.x - 40, altFrom.y - 30, 'left', ['alt']);
+      const afterAlt = await waitFor(async () => {
+        const shown = await playerView();
+        return shown !== beforeAlt && shown;
+      }, 3000);
+      check(
+        'an Alt + drag of the frame reaches players when let go too',
+        duringAlt === beforeAlt && !!afterAlt,
+        `${beforeAlt} → ${duringAlt} → ${afterAlt}`,
+      );
       await press('-');
       await toggleRelease();
       await waitFor(() => readIndex().settings.moveViewOnRelease === false);
