@@ -2686,6 +2686,40 @@ app.whenReady().then(async () => {
       JSON.stringify(migrated),
     );
 
+    // ── Map and handout entries from older or hand-edited libraries ──────────
+    {
+      const entries = JSON.parse(await fs.readFile(indexPath, 'utf8'));
+      const [oldMap, editedMap] = entries.maps;
+      for (const key of ['grid', 'circles', 'rooms', 'markers', 'timeOfDay', 'brightness'])
+        delete oldMap[key];
+      Object.assign(editedMap, { zoom: '2', pan: { x: 'left', y: 5 } });
+      entries.handouts[0].rotation = 45;
+      await fs.writeFile(indexPath, JSON.stringify(entries));
+      const { maps, handouts } = await lib.loadSnapshot();
+      const old = maps.find((map) => map.id === oldMap.id);
+      const edited = maps.find((map) => map.id === editedMap.id);
+      check(
+        'a map from before grids, areas, rooms, markers and time of day loads with their defaults',
+        old?.grid === null &&
+          old.circles.length === 0 &&
+          old.rooms.length === 0 &&
+          old.markers.length === 0 &&
+          old.timeOfDay === 'day' &&
+          old.brightness === 1,
+        JSON.stringify(old),
+      );
+      check(
+        'a hand-edited map keeps its valid view values and gets defaults for the rest',
+        edited?.zoom === 1 && edited.pan.x === 0 && edited.pan.y === 5,
+        JSON.stringify(edited && { zoom: edited.zoom, pan: edited.pan }),
+      );
+      check(
+        'a handout turned off the right angles by hand is shown unturned',
+        handouts.find((handout) => handout.id === entries.handouts[0].id)?.rotation === 0,
+        JSON.stringify(handouts.map((handout) => handout.rotation)),
+      );
+    }
+
     // ── A damaged index falls back on the one before it ──────────────────────
     const previousPath = path.join(libraryDir, 'index.json.prev');
     const dropBackups = async () => {

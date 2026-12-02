@@ -181,28 +181,17 @@ function parseIndex(raw: string): IndexShape {
       .filter((entry) => entry && typeof entry.id === 'string' && SAFE_ID.test(entry.id))
       .map((entry) => ({
         ...entry,
-        rotation: Number.isInteger(entry.rotation) ? ((entry.rotation % 360) + 360) % 360 : 0,
+        // In quarter turns, as the player screen shows handouts
+        rotation: normalizeRotation(typeof entry.rotation === 'number' ? entry.rotation : 0),
       })),
     // Drop entries with a malformed id so a bad file can't escape the dir
     maps: (parsed.maps ?? [])
       .filter((m) => m && typeof m.id === 'string' && SAFE_ID.test(m.id))
-      .map((m) => {
-        const normalizedRotation = Number.isInteger(m.rotation) ? ((m.rotation % 360) + 360) % 360 : 0;
-        return {
-          ...m,
-          mediaType: m.mediaType === 'video' ? 'video' : 'image',
-          rotation: normalizedRotation % 90 === 0 ? normalizedRotation : 0,
-          mirrorHorizontal: m.mirrorHorizontal === true,
-          mirrorVertical: m.mirrorVertical === true,
-          grid: normalizeGrid(m.grid),
-          circles: normalizeAreas(m.circles),
-          rooms: normalizeRooms(m.rooms),
-          markers: normalizeMarkers(m.markers),
-          // Maps from before time of day existed are plain day
-          timeOfDay: isTimeOfDay(m.timeOfDay) ? m.timeOfDay : DEFAULT_TIME_OF_DAY,
-          brightness: parseBrightness(m.brightness) ?? DEFAULT_BRIGHTNESS,
-        };
-      }),
+      .map((m) => ({
+        ...m,
+        mediaType: m.mediaType === 'video' ? 'video' : 'image',
+        ...mapValuesFrom(m as unknown as Record<string, unknown>),
+      })),
   };
 }
 

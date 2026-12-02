@@ -79,6 +79,11 @@ All notable changes to this project are documented here. The format is based on
 - The project file format ([docs/project-format.md](docs/project-format.md)
   and its schema) now describes markers, which project files have held since
   1.6.0, and its complete example has every field again.
+- A library whose `index.json` was edited by hand is read with the same
+  checks as a project file. A handout turned by something other than a
+  quarter turn stopped the player screen from following the DM while it was
+  picked; it is now shown unturned. A map's zoom or view position that isn't
+  a number now falls back to its default.
 
 ## 1.7.0 - 2026-11-29
 
