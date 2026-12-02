@@ -70,6 +70,13 @@ All notable changes to this project are documented here. The format is based on
 - **The library panel keeps its width** between Maps and Handouts, so a long
   map name no longer makes it jump when the tab changes.
 
+### Fixed
+
+- The keyboard shortcuts and pasting did nothing while a note beside a
+  button was open, such as the one under True scale. They now work with a
+  note or the Time of day popover open, as they do with a menu open; only a
+  dialog, such as Settings, still keeps them for itself.
+
 ## 1.7.0 - 2026-11-29
 
 ### Added

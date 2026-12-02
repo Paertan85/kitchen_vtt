@@ -20,7 +20,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { DiagonalRule, MapGrid, Point, RulerState } from '../types/map';
 import { MAX_RULER_POINTS, measurePathFeet, snapToCell } from '../lib/grid';
-import { ctrlHeld } from '../lib/platform';
+import { ctrlHeld, shortcutsPaused } from '../lib/platform';
 import { slipped } from '../lib/geometry';
 
 interface MeasureLayerProps {
@@ -96,7 +96,7 @@ export function MeasureLayer({
   useEffect(() => {
     if (!hasRuler) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || document.querySelector('[role="dialog"]')) return;
+      if (shortcutsPaused(event.target)) return;
       if (event.key === 'Escape' || event.key === 'Backspace' || event.key === 'Delete') setRuler(null);
       else if (event.key === 'Enter') setRuler((current) => current && finish(current));
       else return;

@@ -9,9 +9,17 @@ export const IS_MAC = /Mac/i.test(navigator.platform);
 export const ctrlHeld = (event: { ctrlKey: boolean; metaKey: boolean }) => event.ctrlKey || event.metaKey;
 
 /** True when a key press should go to a text field rather than a shortcut. */
-export const isTypingTarget = (target: EventTarget | null) =>
+const isTypingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+/**
+ * True when the window's shortcuts (and paste) should leave a key press
+ * alone: it goes to a text field, or a modal dialog is open. A popover or a
+ * menu isn't modal, so the shortcuts still work while one is open.
+ */
+export const shortcutsPaused = (target: EventTarget | null) =>
+  isTypingTarget(target) || document.querySelector('[aria-modal="true"]') !== null;
 
 /** A shortcut written for Windows, as a Mac user would press it. */
 export function keyLabel(text: string): string {

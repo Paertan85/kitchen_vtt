@@ -57,7 +57,7 @@ import {
   stepZoom,
   type Size,
 } from '../lib/geometry';
-import { isTypingTarget, keyLabel } from '../lib/platform';
+import { keyLabel, shortcutsPaused } from '../lib/platform';
 import { smallerVideoSize } from '../lib/video';
 import type { FrameColor } from '../lib/frameColors';
 import type { PingColor, PingTool } from '../lib/ping';
@@ -1728,7 +1728,7 @@ export function useDmController(): DmController {
       if (event.key === 'Shift') setShiftHeld(true);
       // Held Alt moves the player frame from any tool (AltGr reports AltGraph, so typing is unaffected)
       if (event.key === 'Alt') setAltHeld(true);
-      if (isTypingTarget(event.target) || document.querySelector('[role="dialog"]')) return;
+      if (shortcutsPaused(event.target)) return;
       const command = commandFor(event);
       if (command && commandsRef.current[command](event) !== false) event.preventDefault();
     };

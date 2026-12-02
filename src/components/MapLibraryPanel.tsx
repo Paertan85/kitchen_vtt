@@ -8,7 +8,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { Button } from '../ui/controls';
 import { Menu, type MenuItem } from '../ui/Menu';
 import { gridSquares } from '../lib/grid';
-import { isTypingTarget, keyLabel } from '../lib/platform';
+import { keyLabel, shortcutsPaused } from '../lib/platform';
 import { drawThumbnail, toDataUrl } from '../lib/thumbnail';
 import type { DmLibrary, DmPlayerScreen, OrientationChange } from '../hooks/useDmController';
 
@@ -44,7 +44,7 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
   const { pasteMaps, pasteHandouts } = library;
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
-      if (isTypingTarget(event.target) || document.querySelector('[role="dialog"]')) return;
+      if (shortcutsPaused(event.target)) return;
       const files = Array.from(event.clipboardData?.files ?? []).filter(
         (file) => file.type.startsWith('image/') || (isMaps && file.type === 'video/webm'),
       );

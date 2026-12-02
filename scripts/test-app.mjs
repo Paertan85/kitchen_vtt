@@ -550,6 +550,16 @@ app.whenReady().then(async () => {
         (await waitFor(async () => (await layer()) === null)) === true &&
           (await waitFor(() => alpha().timeOfDay === 'day' && alpha().brightness === 1)) === true,
       );
+      // A popover isn't a modal dialog: the shortcuts still work while it is open
+      const blackedOut = () => js(`!!document.querySelector('[aria-label="Blackout"]')`, player);
+      await press('b');
+      check(
+        'shortcuts still work while a popover is open',
+        (await js(`!!document.querySelector('[role="dialog"][aria-label="Time of day"]')`)) === true &&
+          (await waitFor(blackedOut)) === true,
+      );
+      await press('b');
+      await waitFor(async () => !(await blackedOut()));
       await openTime();
       await sleep(200);
     }

@@ -31,7 +31,7 @@ import {
   type Rect,
 } from '../lib/rect';
 import { MAX_ROOM_NAME, ROOM_STATUS_LABELS, roomLabel, type RoomStatus } from '../lib/rooms';
-import { ctrlHeld, isTypingTarget, keyLabel } from '../lib/platform';
+import { ctrlHeld, keyLabel, shortcutsPaused } from '../lib/platform';
 import type { RoomEdits } from '../hooks/useRoomEdits';
 import { useRoomStatus } from '../hooks/useRoomStatus';
 import { notify } from '../ui/notify';
@@ -157,7 +157,7 @@ export function FogRoomsLayer({
     const onKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
       if ((key !== 'c' && key !== 'v') || !ctrlHeld(event) || event.altKey || event.shiftKey) return;
-      if (event.repeat || isTypingTarget(event.target) || document.querySelector('[role="dialog"]')) return;
+      if (event.repeat || shortcutsPaused(event.target)) return;
       const pointer = pointerRef.current;
       if (!pointer) return;
       const { rooms: current, media: size, grid: mapGrid, toMapPoint: toMap, edits: change } = latest.current;
