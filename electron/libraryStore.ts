@@ -22,7 +22,7 @@ import type {
 } from '../src/types/map';
 import { DEFAULT_SETTINGS, LIBRARY_ID, normalizeSettings } from '../src/lib/settings';
 import { EXTENSIONS } from './mediaFiles';
-import { normalizeAreas } from '../src/lib/areas';
+import { type AreaReport, normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
@@ -330,6 +330,51 @@ export const normalizeRotation = (rotation: number) => {
   const normalized = ((Math.round(rotation) % 360) + 360) % 360;
   return normalized % 90 === 0 ? normalized : 0;
 };
+
+/** The values saved with a map, beside its files and its place in the library. */
+export type MapValues = Pick<
+  MapEntryMeta,
+  | 'zoom'
+  | 'pan'
+  | 'rotation'
+  | 'mirrorHorizontal'
+  | 'mirrorVertical'
+  | 'grid'
+  | 'circles'
+  | 'rooms'
+  | 'markers'
+  | 'timeOfDay'
+  | 'brightness'
+>;
+
+const finiteOr = (value: unknown, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+/**
+ * A map's saved values from a map entry or a project file's map record, each
+ * checked, or its default when missing or invalid: a new map's values from
+ * `{}`. One place for the index, project import and new maps, so a value added
+ * to maps is read the same way by all three. Spell areas that can't be kept
+ * are counted in `areas`, for the import message.
+ */
+export function mapValuesFrom(raw: Record<string, unknown>, areas?: AreaReport): MapValues {
+  const zoom = finiteOr(raw.zoom, 1);
+  const pan = raw.pan && typeof raw.pan === 'object' ? (raw.pan as Record<string, unknown>) : {};
+  return {
+    zoom: zoom > 0 ? zoom : 1,
+    pan: { x: finiteOr(pan.x, 0), y: finiteOr(pan.y, 0) },
+    rotation: normalizeRotation(finiteOr(raw.rotation, 0)),
+    mirrorHorizontal: raw.mirrorHorizontal === true,
+    mirrorVertical: raw.mirrorVertical === true,
+    // Each optional: maps from before it existed simply have none (plain day, full brightness)
+    grid: normalizeGrid(raw.grid),
+    circles: normalizeAreas(raw.circles, areas),
+    rooms: normalizeRooms(raw.rooms),
+    markers: normalizeMarkers(raw.markers),
+    timeOfDay: isTimeOfDay(raw.timeOfDay) ? raw.timeOfDay : DEFAULT_TIME_OF_DAY,
+    brightness: parseBrightness(raw.brightness) ?? DEFAULT_BRIGHTNESS,
+  };
+}
 
 export async function readOptional(filePath: string): Promise<Buffer | null> {
   try {

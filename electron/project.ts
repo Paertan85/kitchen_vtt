@@ -17,17 +17,8 @@ import type {
   MapGrid,
   ProjectImportSummary,
 } from '../src/types/map';
-import { normalizeGrid } from '../src/lib/grid';
-import { type AreaReport, normalizeAreas } from '../src/lib/areas';
-import { normalizeRooms } from '../src/lib/rooms';
-import { normalizeMarkers } from '../src/lib/markers';
-import {
-  DEFAULT_BRIGHTNESS,
-  DEFAULT_TIME_OF_DAY,
-  isTimeOfDay,
-  parseBrightness,
-  type TimeOfDay,
-} from '../src/lib/timeOfDay';
+import type { AreaReport } from '../src/lib/areas';
+import type { TimeOfDay } from '../src/lib/timeOfDay';
 import { EFFECT_STYLES } from '../src/lib/effects';
 import { cleanSettingsPatch } from '../src/lib/settings';
 import {
@@ -37,6 +28,7 @@ import {
   handoutDir,
   loadSnapshot,
   mapDir,
+  mapValuesFrom,
   mutateIndex,
   newId,
   normalizeRotation,
@@ -688,30 +680,14 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       if (fog === false) fogLeftOut += 1;
       // Optional field: files from before effects existed simply have none
       if ((await copyLayer(record.effects, path.join(dir, 'effects.png'))) === false) effectsLeftOut += 1;
-      const pan = asRecord(record.pan);
-      const zoom = finiteOr(record.zoom, 1);
       newMaps.push({
         id,
         name: cleanName(record.name, 'Imported map'),
         mediaType: ext === 'webm' ? 'video' : 'image',
         width,
         height,
-        zoom: zoom > 0 ? zoom : 1,
-        pan: { x: finiteOr(pan.x, 0), y: finiteOr(pan.y, 0) },
-        rotation: normalizeRotation(finiteOr(record.rotation, 0)),
-        mirrorHorizontal: record.mirrorHorizontal === true,
-        mirrorVertical: record.mirrorVertical === true,
         hasFog: fog === true,
-        // Optional fields: files from before calibration simply have none
-        grid: normalizeGrid(record.grid),
-        circles: normalizeAreas(record.circles, areas),
-        // Optional: files from before rooms existed simply have none
-        rooms: normalizeRooms(record.rooms),
-        // Optional: files from before markers existed simply have none
-        markers: normalizeMarkers(record.markers),
-        // Optional: files from before time of day existed are plain day
-        timeOfDay: isTimeOfDay(record.timeOfDay) ? record.timeOfDay : DEFAULT_TIME_OF_DAY,
-        brightness: parseBrightness(record.brightness) ?? DEFAULT_BRIGHTNESS,
+        ...mapValuesFrom(record, areas),
         addedAt: now,
       });
     }

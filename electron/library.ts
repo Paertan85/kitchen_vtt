@@ -15,7 +15,7 @@ import { cellFromNames, DEFAULT_FEET_PER_CELL, NAME_FOLDER_LEVELS, normalizeGrid
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
-import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
+import { isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { mediaUrlOf } from '../src/lib/media';
 import { cleanSettingsPatch } from '../src/lib/settings';
 import {
@@ -30,6 +30,7 @@ import {
   IN_USE_CODES,
   isHandoutId,
   mapDir,
+  mapValuesFrom,
   mutateIndex,
   newId,
   normalizeRotation,
@@ -348,18 +349,10 @@ export async function addMap(sourcePath: string): Promise<MapEntryMeta | null> {
     mediaType: ext === 'webm' ? 'video' : 'image',
     width: size.width,
     height: size.height,
-    zoom: 1,
-    pan: { x: 0, y: 0 },
-    rotation: 0,
-    mirrorHorizontal: false,
-    mirrorVertical: false,
     hasFog: false,
+    ...mapValuesFrom({}),
+    // A grid its file or folder name gives, such as "Saltmarsh (170x140).jpg"
     grid: gridFromPath(sourcePath, size),
-    circles: [],
-    rooms: [],
-    markers: [],
-    timeOfDay: DEFAULT_TIME_OF_DAY,
-    brightness: DEFAULT_BRIGHTNESS,
     addedAt: Date.now(),
   };
   await mutateIndex(async (index) => {
