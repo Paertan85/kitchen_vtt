@@ -76,6 +76,9 @@ All notable changes to this project are documented here. The format is based on
   button was open, such as the one under True scale. They now work with a
   note or the Time of day popover open, as they do with a menu open; only a
   dialog, such as Settings, still keeps them for itself.
+- The project file format ([docs/project-format.md](docs/project-format.md)
+  and its schema) now describes markers, which project files have held since
+  1.6.0, and its complete example has every field again.
 
 ## 1.7.0 - 2026-11-29
 

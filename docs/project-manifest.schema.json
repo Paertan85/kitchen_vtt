@@ -144,6 +144,12 @@
           "items": { "$ref": "#/$defs/room" },
           "description": "Fog rooms the DM marked out; only the DM sees them."
         },
+        "markers": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/marker" },
+          "description": "Round marks the DM put on the map to plan with; only the DM sees them."
+        },
         "timeOfDay": {
           "enum": ["day", "dawn", "dusk", "night"],
           "description": "Dawn, dusk and night tint and darken the map on the player screen. Default \"day\"."
@@ -226,6 +232,23 @@
           "type": "string",
           "maxLength": 40,
           "description": "The DM's name for it. Without one, Mini VTT shows its number."
+        }
+      }
+    },
+    "marker": {
+      "type": "object",
+      "required": ["id", "x", "y", "radius"],
+      "description": "In pixels of the unrotated map. Never shown on the player screen.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$", "description": "Unique on its map." },
+        "x": { "type": "number", "description": "The centre." },
+        "y": { "type": "number" },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "color": { "enum": ["red", "blue", "green", "yellow"], "description": "Default \"red\"." },
+        "letter": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "One capital letter, shown in its middle. None when left out."
         }
       }
     },

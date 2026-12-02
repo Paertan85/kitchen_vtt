@@ -107,7 +107,11 @@ Every field Mini VTT understands, filled in. All of them are explained in [Field
           "kind": "poison",
           "color": "#45b649"
         }
-      ]
+      ],
+      "rooms": [{ "id": "hall", "x": 200, "y": 300, "width": 800, "height": 500, "name": "Great hall" }],
+      "markers": [{ "id": "ogre", "x": 1450, "y": 950, "radius": 100, "color": "red", "letter": "O" }],
+      "timeOfDay": "night",
+      "brightness": 0.8
     }
   ],
   "handouts": [
@@ -153,7 +157,7 @@ To check a manifest, validate it against [`project-manifest.schema.json`](projec
 
 Positions and sizes use these units:
 
-- **Map pixels**: pixels of the original image (or video frame), with x to the right and y down, before rotation or mirroring. Used by spell areas and the grid.
+- **Map pixels**: pixels of the original image (or video frame), with x to the right and y down, before rotation or mirroring. Used by spell areas, fog rooms, markers and the grid.
 - **`pan`** is the exception: it is in pixels of the map as shown, after rotation.
 - **Feet** for spell area sizes. The map's `grid` turns feet into pixels.
 - **Degrees** for rotations and angles. Rotations turn clockwise. An angle of 0 points right, and as y grows downward, larger angles turn clockwise.
@@ -203,6 +207,7 @@ All optional. They are only taken over when the library being imported into is e
 | `grid`             | `null`          | The map's own grid, below. `null` until measured.                                            |
 | `circles`          | none            | Spell areas, below, at most 50. (Named after the first shape, the circle.)                   |
 | `rooms`            | none            | Fog rooms, below, at most 100. Only the DM sees them.                                        |
+| `markers`          | none            | Markers, below, at most 100. Only the DM sees them.                                          |
 | `timeOfDay`        | `"day"`         | `"day"`, `"dawn"`, `"dusk"` or `"night"`: dawn, dusk and night tint and darken the map.      |
 | `brightness`       | `1`             | How bright the player screen shows the map, `0.2` to `1`.                                    |
 
@@ -240,6 +245,18 @@ A rectangle the DM marked out to reveal or cover in one click. It doesn't change
 | `x`, `y`          | required | The top-left corner, in pixels of the unrotated map.                               |
 | `width`, `height` | required | In pixels of the unrotated map, more than 0.                                       |
 | `name`            | none     | The DM's name for it, up to 40 characters. Without one, Mini VTT shows its number. |
+
+### A marker
+
+A round mark the DM puts on the map to plan with, such as where enemies will appear. It is never shown on the player screen.
+
+| Field    | Default  | Value                                                                                                       |
+| -------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`     | required | 1 to 32 of `A–Z a–z 0–9 _ -`, unique on its map.                                                            |
+| `x`, `y` | required | The centre, in pixels of the unrotated map.                                                                 |
+| `radius` | required | In pixels of the unrotated map, more than 0. On a map with a grid, half the width of the squares it covers. |
+| `color`  | `"red"`  | `"red"`, `"blue"`, `"green"` or `"yellow"`.                                                                 |
+| `letter` | none     | One capital letter, `A` to `Z`, shown in its middle.                                                        |
 
 ### A handout
 

@@ -2065,6 +2065,19 @@ app.whenReady().then(async () => {
       !(await exists(path.join(tmp, 'library', b.id, 'effects.png'))),
     );
 
+    // Everything saved with a map travels with the project, but for what a
+    // copy can't keep: its id and when it was added. Compared with its keys
+    // sorted, so their order doesn't count.
+    const travelling = ({ id: _id, addedAt: _addedAt, ...rest }) =>
+      JSON.stringify(rest, (_key, value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+          : value,
+      );
+    const mapsBeforeExport = new Map(
+      (await lib.loadSnapshot()).maps.map((map) => [map.name, travelling(map)]),
+    );
+
     const projectPath = path.join(fixtures, 'campaign.minivtt');
     const exported = await lib.exportProject(projectPath);
     check(
@@ -2098,6 +2111,30 @@ app.whenReady().then(async () => {
     const schemaErrors = (manifest) => (fitsSchema(manifest) ? '' : JSON.stringify(fitsSchema.errors));
     const exportErrors = schemaErrors(written);
     check('the exported manifest fits the published schema', exportErrors === '', exportErrors);
+    // The schema allows fields it doesn't list, so a field the export writes
+    // but the schema leaves out would still fit: each must be one it describes
+    const notDescribed = (where, record, definition) =>
+      Object.keys(record ?? {})
+        .filter((key) => !Object.hasOwn(definition?.properties ?? {}, key))
+        .map((key) => `${where}.${key}`);
+    const { $defs: defs } = schema;
+    const notInSchema = [
+      ...notDescribed('manifest', written, schema),
+      ...notDescribed('settings', written.settings, defs.settings),
+      ...written.maps.flatMap((map) => [
+        ...notDescribed('map', map, defs.map),
+        ...notDescribed('grid', map.grid, defs.grid),
+        ...(map.circles ?? []).flatMap((area) => notDescribed('area', area, defs.area)),
+        ...(map.rooms ?? []).flatMap((room) => notDescribed('room', room, defs.room)),
+        ...(map.markers ?? []).flatMap((marker) => notDescribed('marker', marker, defs.marker)),
+      ]),
+      ...written.handouts.flatMap((handout) => notDescribed('handout', handout, defs.handout)),
+    ];
+    check(
+      'every field the export writes is described in the schema',
+      notInSchema.length === 0,
+      [...new Set(notInSchema)].join(', '),
+    );
     check('the project file is a ZIP with the manifest first', [...archive.keys()][0] === 'manifest.json');
     check(
       'files are stored uncompressed',
@@ -2133,6 +2170,14 @@ app.whenReady().then(async () => {
       JSON.stringify(imported),
     );
     const afterImport = await lib.loadSnapshot();
+    const changedInTransit = afterImport.maps
+      .filter((map) => travelling(map) !== mapsBeforeExport.get(map.name))
+      .map((map) => `${map.name}: ${travelling(map)} was ${mapsBeforeExport.get(map.name)}`);
+    check(
+      'every map comes back from the project as it was, but for its id',
+      afterImport.maps.length === mapsBeforeExport.size && changedInTransit.length === 0,
+      changedInTransit.join('\n'),
+    );
     const [first, second] = afterImport.maps;
     check('map order is kept', first?.name === 'Renamed concurrently' && second?.name === 'gamma');
     check(
