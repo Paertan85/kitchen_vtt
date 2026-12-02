@@ -123,7 +123,20 @@ const mapEntry = (id, name, zoom, pan) => ({
 });
 fs.mkdirSync(path.join(libraryDir, 'handouts', 'h_grey'), { recursive: true });
 fs.writeFileSync(path.join(libraryDir, 'handouts', 'h_grey', 'image.bmp'), makeBmp(64, 32));
-for (const id of ['m_alpha', 'm_beta']) {
+// Gamma has every value a map keeps, to check they come back when it is
+// loaded and stay its own; added earlier, so it is last in the library
+const gamma = {
+  ...mapEntry('m_gamma', 'Gamma', 1, { x: 0, y: 0 }),
+  addedAt: Date.now() - 60_000,
+  rotation: 90,
+  grid: { cell: 50, offsetX: 0, offsetY: 0, feetPerCell: 5 },
+  circles: [{ id: 'c1', x: 300, y: 200, radiusFt: 10, kind: 'fire', shape: 'circle', angle: 0, widthFt: 5 }],
+  rooms: [{ id: 'r1', x: 100, y: 100, width: 200, height: 150, name: 'Hall' }],
+  markers: [{ id: 'k1', x: 500, y: 300, radius: 50, color: 'blue', letter: 'G' }],
+  timeOfDay: 'night',
+  brightness: 0.6,
+};
+for (const id of ['m_alpha', 'm_beta', 'm_gamma']) {
   fs.mkdirSync(path.join(libraryDir, id), { recursive: true });
   fs.writeFileSync(path.join(libraryDir, id, 'image.png'), makePng(800, 600));
 }
@@ -135,6 +148,7 @@ fs.writeFileSync(
     maps: [
       mapEntry('m_alpha', 'Alpha', 2.5, { x: 50, y: 40 }),
       mapEntry('m_beta', 'Beta', 1, { x: 0, y: 0 }),
+      gamma,
     ],
     handouts: [{ id: 'h_grey', name: 'Grey note', width: 64, height: 32, rotation: 0, addedAt: Date.now() }],
   }),
@@ -2982,6 +2996,69 @@ app.whenReady().then(async () => {
     check('switching back restores the latest zoom', (await zoomText()) === '150', `${await zoomText()}%`);
     const diskZoom = readIndex().maps.find((m) => m.id === 'm_alpha').zoom;
     check('the change was flushed to disk on switch', Math.abs(diskZoom - 1.5) < 0.01, String(diskZoom));
+
+    // A map's saved values come back when it is loaded, and stay its own
+    // when another map is loaded and saved
+    {
+      const kept = (id) => {
+        const map = readIndex().maps.find((entry) => entry.id === id);
+        return JSON.stringify({
+          rotation: map.rotation,
+          cell: map.grid?.cell ?? null,
+          circles: (map.circles ?? []).map((area) => area.id),
+          rooms: (map.rooms ?? []).map((room) => room.id),
+          markers: (map.markers ?? []).map((marker) => marker.id),
+          timeOfDay: map.timeOfDay ?? 'day',
+          brightness: map.brightness ?? 1,
+        });
+      };
+      const gammaSaved = JSON.stringify({
+        rotation: 90,
+        cell: 50,
+        circles: ['c1'],
+        rooms: ['r1'],
+        markers: ['k1'],
+        timeOfDay: 'night',
+        brightness: 0.6,
+      });
+      const alphaBefore = kept('m_alpha');
+      await loadMap('Gamma');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_gamma');
+      await waitFor(
+        async () =>
+          (await js(`document.querySelector('main img')?.getAttribute('src')`, player)) ===
+          'map-media://m_gamma',
+      );
+      await waitFor(playerShowsMap);
+      await press('f');
+      check(
+        'a loaded map shows its saved room, marker and spell area',
+        (await waitFor(() => js(`!!document.querySelector('[data-room="r1"]')`))) === true &&
+          (await js(`!!document.querySelector('[data-marker="k1"]')`)) === true &&
+          (await waitFor(() =>
+            js(`document.querySelectorAll('svg circle:not([data-origin])').length > 0`, player),
+          )) === true,
+      );
+      await press('v');
+      check(
+        'and its time of day on the player screen',
+        (await waitFor(() => js(`!!document.querySelector('[aria-label="Time of day"]')`, player))) === true,
+      );
+      await loadMap('Alpha');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
+      await waitFor(async () => (await zoomText()) === '150');
+      await loadMap('Gamma');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_gamma');
+      await waitFor(playerShowsMap);
+      await loadMap('Alpha');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
+      await waitFor(async () => (await zoomText()) === '150');
+      check(
+        'switching away and back keeps each map’s own values',
+        (await waitFor(() => kept('m_gamma') === gammaSaved)) === true && kept('m_alpha') === alphaBefore,
+        `gamma ${kept('m_gamma')}, alpha ${kept('m_alpha')} was ${alphaBefore}`,
+      );
+    }
 
     // True scale on a map with a grid applies straight away
     const trueZoom = pixelsPerInch / readIndex().maps.find((m) => m.id === 'm_alpha').grid.cell;
