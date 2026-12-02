@@ -1558,10 +1558,9 @@ app.whenReady().then(async () => {
         (await js(`document.querySelector('[aria-label="Zoom percentage"]').disabled`)) === true,
     );
     await click('[aria-label="Lock zoom"]');
-    await sleep(900);
     check(
       'unlocking takes the padlock away',
-      await js(`!document.querySelector('[aria-label="Zoom locked"]')`),
+      (await waitFor(() => js(`!document.querySelector('[aria-label="Zoom locked"]')`))) === true,
     );
     await press('f');
     await sleep(100);
@@ -1687,10 +1686,12 @@ app.whenReady().then(async () => {
     );
     check('effects leave the fog alone', fogHash() === fogAfter);
     await press('z', { ctrlKey: true });
-    await sleep(900);
     check(
       'undo in the Effects tool removes the effect',
-      !fs.existsSync(effectsFile) && (await dmEffectsWidth()) === 0 && (await playerEffectsWidth()) === 0,
+      (await waitFor(
+        async () =>
+          !fs.existsSync(effectsFile) && (await dmEffectsWidth()) === 0 && (await playerEffectsWidth()) === 0,
+      )) === true,
     );
     check('undo in the Effects tool leaves the fog alone', fogHash() === fogAfter);
 
@@ -1739,8 +1740,11 @@ app.whenReady().then(async () => {
     })()`);
     mouse('mouseDown', saveButton.x, saveButton.y);
     mouse('mouseUp', saveButton.x, saveButton.y);
-    await sleep(900);
-    check('measuring saves the grid', alpha().grid?.cell > 0, JSON.stringify(alpha().grid));
+    check(
+      'measuring saves the grid',
+      (await waitFor(() => alpha().grid?.cell > 0)) === true,
+      JSON.stringify(alpha().grid),
+    );
     const savedToast = await js(`(() => {
       const toast = [...document.querySelectorAll('[role="status"] > div')].find((t) => t.textContent === 'Grid saved for this map');
       if (!toast) return null;
@@ -1757,7 +1761,7 @@ app.whenReady().then(async () => {
     );
     check(
       'saving the grid adds the 15 ft circle that was asked for',
-      alpha().circles.length === 1 && alpha().circles[0].radiusFt === 15,
+      (await waitFor(() => alpha().circles.length === 1 && alpha().circles[0].radiusFt === 15)) === true,
       JSON.stringify(alpha().circles),
     );
     check(
@@ -1836,14 +1840,19 @@ app.whenReady().then(async () => {
       const playerBeforeCircle = await playerFog();
       mouse('mouseDown', spot.x, spot.y);
       mouse('mouseUp', spot.x, spot.y);
-      await sleep(900);
-      check('a click reveals a circle', (await fogAlphaAt(0.3, 0.3)) === 0);
+      check(
+        'a click reveals a circle',
+        (await waitFor(async () => (await fogAlphaAt(0.3, 0.3)) === 0)) === true,
+      );
       check(
         'as far as its radius, no further',
         (await fogAlphaAt(0.3 + reach * 0.8, 0.3)) === 0 && (await fogAlphaAt(0.3 + reach * 1.3, 0.3)) > 0,
         `radius ${(reach * 100).toFixed(1)}% of the map's width`,
       );
-      check('players see the revealed circle', (await playerFog()) !== playerBeforeCircle);
+      check(
+        'players see the revealed circle',
+        (await waitFor(async () => (await playerFog()) !== playerBeforeCircle)) === true,
+      );
       await js(`document.querySelector('canvas[aria-label="Fog of war"]').dispatchEvent(new WheelEvent('wheel',
         { deltaY: -100, clientX: ${spot.x}, clientY: ${spot.y}, bubbles: true, cancelable: true }))`);
       await sleep(300);
@@ -1864,8 +1873,10 @@ app.whenReady().then(async () => {
       await press('z', { ctrlKey: true });
       await sleep(900);
       await press('z', { ctrlKey: true });
-      await sleep(900);
-      check('undo takes circles back, one at a time', (await fogAlphaAt(0.3, 0.3)) > 0);
+      check(
+        'undo takes circles back, one at a time',
+        (await waitFor(async () => (await fogAlphaAt(0.3, 0.3)) > 0)) === true,
+      );
       await press('z', { ctrlKey: true });
       await sleep(900);
       await press('c');
@@ -1885,10 +1896,9 @@ app.whenReady().then(async () => {
     mouse('mouseUp', circleDot.x, circleDot.y);
     await sleep(200);
     await click('[aria-label="Effect"] [aria-label="Poison"]');
-    await sleep(900);
     check(
       'a colour picked in the Spells tool recolours the selected shape',
-      alpha().circles[0]?.kind === 'poison',
+      (await waitFor(() => alpha().circles[0]?.kind === 'poison')) === true,
       JSON.stringify(alpha().circles[0]),
     );
     await js(`(() => {
@@ -1896,8 +1906,10 @@ app.whenReady().then(async () => {
       const r = handle.getBoundingClientRect();
       handle.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: r.x + 8, clientY: r.y + 8, bubbles: true, cancelable: true }));
     })()`);
-    await sleep(900);
-    check('one wheel notch grows the circle by 5 ft', alpha().circles[0]?.radiusFt === 20);
+    check(
+      'one wheel notch grows the circle by 5 ft',
+      (await waitFor(() => alpha().circles[0]?.radiusFt === 20)) === true,
+    );
     check(
       'the DM sees the radius',
       (await js(`document.querySelector('button[aria-label^="Circle,"]').getAttribute('aria-label')`)) ===
@@ -1918,10 +1930,12 @@ app.whenReady().then(async () => {
       await sleep(100);
       mouse('mouseUp', dot.x + 40, dot.y);
       await js(`window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }))`);
-      await sleep(900);
       check(
         'a drag cut short by Shift still reaches the player screen',
-        (await playerX()) !== before && Math.abs((await playerX()) - alpha().circles[0]?.x) < 0.5,
+        (await waitFor(
+          async () =>
+            (await playerX()) !== before && Math.abs((await playerX()) - alpha().circles[0]?.x) < 0.5,
+        )) === true,
         `${before} → ${await playerX()}, DM ${alpha().circles[0]?.x}`,
       );
     }
@@ -1931,19 +1945,20 @@ app.whenReady().then(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '17');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
-    await sleep(900);
-    check('a typed radius is applied', alpha().circles[0]?.radiusFt === 17);
+    check('a typed radius is applied', (await waitFor(() => alpha().circles[0]?.radiusFt === 17)) === true);
     const cell = alpha().grid.cell;
     const beforeNudge = alpha().circles[0];
     await press('ArrowRight');
-    await sleep(900);
     check(
       'an arrow key moves the circle one square',
-      Math.abs(alpha().circles[0].x - beforeNudge.x - cell) < 0.01 && alpha().circles[0].y === beforeNudge.y,
+      (await waitFor(
+        () =>
+          Math.abs(alpha().circles[0]?.x - beforeNudge.x - cell) < 0.01 &&
+          alpha().circles[0]?.y === beforeNudge.y,
+      )) === true,
     );
     await press('d', { ctrlKey: true });
-    await sleep(900);
-    check('Ctrl+D duplicates the circle', alpha().circles.length === 2);
+    check('Ctrl+D duplicates the circle', (await waitFor(() => alpha().circles.length === 2)) === true);
     await press('Delete');
     await sleep(900);
     const altFrom = await centerOf('button[aria-label^="Circle,"]');
@@ -1972,10 +1987,10 @@ app.whenReady().then(async () => {
       button: 'left',
       clickCount: 1,
     });
-    await sleep(900);
     check(
       'Alt + drag moves the circle without leaving a copy',
-      alpha().circles.length === 1 && alpha().circles[0].x > beforeNudge.x + cell,
+      (await waitFor(() => alpha().circles.length === 1 && alpha().circles[0].x > beforeNudge.x + cell)) ===
+        true,
       JSON.stringify(alpha().circles),
     );
     // Its dot can be grabbed a little outside its edge, as far out as before it was made smaller
@@ -1984,10 +1999,9 @@ app.whenReady().then(async () => {
       return { x: r.x + r.width / 2, y: r.y + r.height / 2, radius: r.width / 2 }; })()`);
     const beforeEdgeGrab = alpha().circles[0];
     await drag({ x: dotBox.x + dotBox.radius + 5, y: dotBox.y }, 0, 40);
-    await sleep(900);
     check(
       'a dot can be grabbed just outside its edge',
-      alpha().circles[0].y > beforeEdgeGrab.y,
+      (await waitFor(() => alpha().circles[0]?.y > beforeEdgeGrab.y)) === true,
       JSON.stringify({ dotBox, before: beforeEdgeGrab, after: alpha().circles[0] }),
     );
 
@@ -2014,11 +2028,12 @@ app.whenReady().then(async () => {
     await sleep(400);
     check('players see the circle where it is dropped', (await playerCircleX()) !== circleXBefore);
     await press('Delete');
-    await sleep(900);
-    check('Delete removes the selected circle', alpha().circles.length === 0);
+    check('Delete removes the selected circle', (await waitFor(() => alpha().circles.length === 0)) === true);
     check(
       'the player screen drops it',
-      (await js(`document.querySelectorAll('svg circle').length`, player)) === 0,
+      (await waitFor(
+        async () => (await js(`document.querySelectorAll('svg circle').length`, player)) === 0,
+      )) === true,
     );
 
     // Zoomed in on a corner, far from the player frame, a new shape appears
@@ -2231,8 +2246,11 @@ app.whenReady().then(async () => {
     mouse('mouseUp', circleDots[0].x, circleDots[0].y);
     await sleep(200);
     await press('Delete');
-    await sleep(600);
-    check('both are gone again', alpha().circles.length === 0, JSON.stringify(alpha().circles));
+    check(
+      'both are gone again',
+      (await waitFor(() => alpha().circles.length === 0)) === true,
+      JSON.stringify(alpha().circles),
+    );
 
     // On a map with a grid, Ctrl + drag keeps the player frame's corner on its corners
     await press('v');
