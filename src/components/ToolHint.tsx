@@ -5,7 +5,7 @@
 // Settings → Show tool hints turns it off.
 
 import { memo } from 'react';
-import type { FogShape, Tool } from './MapStage';
+import type { FogShape, Tool, WallMode } from './MapStage';
 import { keyLabel } from '../lib/platform';
 import type { PingTool } from '../lib/ping';
 
@@ -17,11 +17,15 @@ const FOG_HINTS: Record<FogShape, string> = {
     'Click to reveal a circle, right-click to cover one. Mouse wheel sizes it, or drag out from its centre. Ctrl centres it on a square.',
   rooms:
     'Drag to mark out a room. Click inside a room to reveal it, right-click to cover it. Ctrl snaps to the grid.',
-  walls:
-    'Drag to draw a wall; its ends snap to walls nearby, Ctrl to the grid. Click a door to open or close it, right-click a wall or door to remove it.',
 };
 
-const TOOL_HINTS: Record<Exclude<Tool, 'fog'>, string> = {
+const WALL_HINTS: Record<WallMode, string> = {
+  wall: 'Click point by point to draw walls; right-click, Enter or a double-click ends them, a click on the first point closes them. Ctrl snaps to the grid.',
+  room: 'Drag a rectangle to wall in a room; its corners snap to walls nearby, Ctrl to the grid. Right-click a wall or door to remove it.',
+  door: 'Drag along a wall to put a door in it. Click a door’s handle to open or close it, right-click a door to remove it.',
+};
+
+const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {
   view: 'Drag the frame to move the player view, and scroll over it to zoom. Ctrl+drag keeps it on the grid.',
   effect: 'Left button paints, right button erases. Mouse wheel or [ ] sizes the brush.',
   shapes:
@@ -44,22 +48,26 @@ const PING_HINTS: Record<PingTool, string> = {
 export const ToolHint = memo(function ToolHint({
   tool,
   fogShape,
+  wallMode,
   pingTool,
   wheelZoomsView,
 }: {
   tool: Tool;
   fogShape: FogShape;
+  wallMode: WallMode;
   pingTool: PingTool | null;
   wheelZoomsView: boolean;
 }) {
   const text =
     tool === 'fog'
       ? FOG_HINTS[fogShape]
-      : tool === 'view' && pingTool
-        ? PING_HINTS[pingTool]
-        : tool === 'view' && wheelZoomsView
-          ? VIEW_HINT_WHEEL_ZOOMS_VIEW
-          : TOOL_HINTS[tool];
+      : tool === 'walls'
+        ? WALL_HINTS[wallMode]
+        : tool === 'view' && pingTool
+          ? PING_HINTS[pingTool]
+          : tool === 'view' && wheelZoomsView
+            ? VIEW_HINT_WHEEL_ZOOMS_VIEW
+            : TOOL_HINTS[tool];
   return (
     <p
       role="note"

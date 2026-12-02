@@ -3136,6 +3136,86 @@ app.whenReady().then(async () => {
     check('with an unreadable index, unlisted folders are left alone', await exists(stillKept));
     await fs.rm(unreadable, { recursive: true, force: true });
 
+    // ── The Walls tool (src/lib/sceneEdits.ts) ───────────────────────────────
+    {
+      const edits = await import('../dist-electron/sceneEdits.test.mjs');
+      const empty = { walls: [], doors: [], lights: [], ambient: '#ffffff', bakedLighting: false };
+      const chain = edits.addWallLine(empty, [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 50.04 },
+      ]);
+      check(
+        'a chain of walls is one wall; a point repeating the one before is skipped',
+        JSON.stringify(chain.walls) === JSON.stringify([[0, 0, 100, 0, 100, 50]]),
+        JSON.stringify(chain.walls),
+      );
+      const room = edits.addWallLine(empty, edits.roomCorners({ x: 10, y: 10 }, { x: 50, y: 30 }), true);
+      check(
+        'a room is four walls, back to its first corner',
+        JSON.stringify(room.walls) === JSON.stringify([[10, 10, 50, 10, 50, 30, 10, 30, 10, 10]]),
+        JSON.stringify(room.walls),
+      );
+      check(
+        'a chain of one point, or a closed chain of two, adds nothing or no loop',
+        edits.addWallLine(empty, [{ x: 1, y: 1 }]) === empty &&
+          JSON.stringify(
+            edits.addWallLine(
+              empty,
+              [
+                { x: 0, y: 0 },
+                { x: 5, y: 0 },
+              ],
+              true,
+            ).walls,
+          ) === JSON.stringify([[0, 0, 5, 0]]),
+      );
+      const onWall = edits.nearestOnWall(room, { x: 30, y: 13 }, 5);
+      check(
+        'a point near a wall snaps onto it; one far from any does not',
+        onWall?.x === 30 && onWall.y === 10 && edits.nearestOnWall(room, { x: 30, y: 20 }, 5) === null,
+        JSON.stringify(onWall),
+      );
+      // A door drawn along the room's top wall, from right to left and a little off it
+      const withDoor = edits.addDoor(room, { x: 35, y: 11 }, { x: 25, y: 9 }, 4);
+      const door = withDoor.doors[0];
+      check(
+        'a door drawn along a wall sits in it, closed',
+        withDoor.doors.length === 1 &&
+          door.open === false &&
+          door.a.x === 25 &&
+          door.a.y === 10 &&
+          door.b.x === 35 &&
+          door.b.y === 10,
+        JSON.stringify(withDoor.doors),
+      );
+      check(
+        'the wall is cut where the door is, so only the door closes the gap',
+        JSON.stringify(withDoor.walls) ===
+          JSON.stringify([
+            [10, 10, 25, 10],
+            [35, 10, 50, 10, 50, 30, 10, 30, 10, 10],
+          ]),
+        JSON.stringify(withDoor.walls),
+      );
+      const corner = edits.addDoor(room, { x: 10, y: 10 }, { x: 20, y: 10 }, 4);
+      check(
+        'a door at the end of a wall leaves no wall of no length',
+        JSON.stringify(corner.walls) === JSON.stringify([[20, 10, 50, 10, 50, 30, 10, 30, 10, 10]]),
+        JSON.stringify(corner.walls),
+      );
+      const free = edits.addDoor(room, { x: 30, y: 20 }, { x: 40, y: 20 }, 4);
+      check(
+        'a door away from walls is added as drawn; walls stay as they were',
+        free.walls === room.walls && free.doors[0]?.a.x === 30 && free.doors[0].b.x === 40,
+      );
+      check(
+        'a door of no length is not added',
+        edits.addDoor(room, { x: 30, y: 10 }, { x: 30.2, y: 10 }, 4) === room,
+      );
+    }
+
     // ── Fog stops at walls (src/lib/wallRegion.ts) ───────────────────────────
     {
       const wallLib = await import('../dist-electron/wallRegion.test.mjs');

@@ -6,7 +6,7 @@
 // bar. The tool's options are in the toolbar above the map.
 
 import { memo } from 'react';
-import { CloudFog, Flame, MapPin, Ruler, Scan, WandSparkles, type LucideIcon } from 'lucide-react';
+import { BrickWall, CloudFog, Flame, MapPin, Ruler, Scan, WandSparkles, type LucideIcon } from 'lucide-react';
 import type { Tool } from './MapStage';
 import type { DmTools } from '../hooks/useDmController';
 
@@ -60,6 +60,13 @@ const TOOLS: ToolDef[] = [
     icon: MapPin,
     title:
       'Markers (K): put down round markers only you see, such as where enemies will appear or something invisible stands.',
+  },
+  {
+    tool: 'walls',
+    label: 'Walls',
+    icon: BrickWall,
+    title:
+      'Walls (W): draw walls, rooms and doors only you see. The fog tools stop at them, and lights on the player screen are cut off by them.',
   },
 ];
 

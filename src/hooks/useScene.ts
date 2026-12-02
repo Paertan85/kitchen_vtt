@@ -1,5 +1,5 @@
 // The loaded map's walls and doors in the DM window: opening and closing
-// doors, the DM's fixes to the walls, undo for those fixes, and saving.
+// doors, the Walls tool's changes (walls, rooms, doors), undo for those, and saving.
 //
 // The scene is part of the loaded map (useLoadedMap), so it is replaced whole
 // when another map loads; the editing steps are lib/sceneEdits.ts's. Every
@@ -7,14 +7,21 @@
 // click at a time, never while the mouse moves.
 //
 // Opening or closing a door is part of play, not an edit, so it is no undo
-// step. Wall fixes are: at most MAX_HISTORY steps, dropped when another map
+// step. Changes in the Walls tool are: at most MAX_HISTORY steps, dropped when another map
 // loads. Each step keeps the walls list from before it, whose lines are
 // shared with the scene, so a step costs little more than the list itself.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MapScene, Point } from '../types/map';
-import { EMPTY_SCENE, MAX_WALL_POINTS, setDoorOpen } from '../lib/scene';
-import { addWall, removeDoor, removeWallSegment, wallPointCount, type WallHit } from '../lib/sceneEdits';
+import { EMPTY_SCENE, MAX_DOORS, MAX_WALL_POINTS, setDoorOpen } from '../lib/scene';
+import {
+  addDoor,
+  addWallLine,
+  removeDoor,
+  removeWallSegment,
+  wallPointCount,
+  type WallHit,
+} from '../lib/sceneEdits';
 import { notify } from '../ui/notify';
 
 /** Undo steps kept for the loaded map's walls */
@@ -27,8 +34,13 @@ export interface SceneEdits {
   removeDoor: (id: string) => void;
   /** A stray wall segment */
   removeWall: (hit: WallHit) => void;
-  /** A new wall, such as across a gap; refused, with a message, when the walls are full */
-  addWall: (a: Point, b: Point) => void;
+  /**
+   * A new wall through `points` (a chain, or a room's corners with `closed`);
+   * refused, with a message, when the walls are full
+   */
+  addWall: (points: Point[], closed: boolean) => void;
+  /** A new closed door; one drawn along a wall is cut into it (sceneEdits.addDoor) */
+  addDoor: (a: Point, b: Point, tolerance: number) => void;
 }
 
 /** Undo and redo for the walls, shaped like the fog's and the markers' */
@@ -110,15 +122,22 @@ export function useScene(
       },
       removeDoor: (id) => commit((current) => removeDoor(current, id)),
       removeWall: (hit) => commit((current) => removeWallSegment(current, hit)),
-      addWall: (a, b) => {
-        if (wallPointCount(latest.current ?? EMPTY_SCENE) + 2 > MAX_WALL_POINTS) {
+      addWall: (points, closed) => {
+        if (wallPointCount(latest.current ?? EMPTY_SCENE) + points.length + 1 > MAX_WALL_POINTS) {
           notify(
             `A map can have up to ${MAX_WALL_POINTS} wall points. Remove a wall to draw another.`,
             'error',
           );
           return;
         }
-        commit((current) => addWall(current, a, b));
+        commit((current) => addWallLine(current, points, closed));
+      },
+      addDoor: (a, b, tolerance) => {
+        if ((latest.current?.doors.length ?? 0) >= MAX_DOORS) {
+          notify(`A map can have up to ${MAX_DOORS} doors. Remove a door to put in another.`, 'error');
+          return;
+        }
+        commit((current) => addDoor(current, a, b, tolerance));
       },
     }),
     [show, commit],

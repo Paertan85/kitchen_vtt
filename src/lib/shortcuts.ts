@@ -36,7 +36,7 @@ export type Command =
   | 'lasso'
   | 'rectangle'
   | 'fogCircle'
-  | 'walls'
+  | 'wallsTool'
   | 'effectsTool'
   | 'shapesTool'
   | 'measureTool'
@@ -103,8 +103,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'lasso', key: 'l', label: 'L' },
   { command: 'rectangle', key: 'r', label: 'R' },
   { command: 'fogCircle', key: 'c', label: 'C' },
-  // W for walls: fixing a map's walls and opening its doors
-  { command: 'walls', key: 'w', label: 'W' },
+  { command: 'wallsTool', key: 'w', label: 'W' },
   { command: 'effectsTool', key: 'e', label: 'E' },
   { command: 'shapesTool', key: 's', label: 'S' },
   { command: 'measureTool', key: 'm', label: 'M' },
@@ -179,6 +178,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Effects tool', [keys('effectsTool')]],
       ['Spells tool', [keys('shapesTool')]],
       ['Markers tool', [keys('markersTool')]],
+      ['Walls tool', [keys('wallsTool')]],
       ['Blackout the player screen', [keys('blackout')]],
       [
         'Show or hide the slideshow',
@@ -234,12 +234,19 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Walls and doors',
-    note: 'From Universal VTT maps (.dd2vtt, .uvtt); only you see them',
+    note: 'Walls tool; only you see them. Universal VTT maps (.dd2vtt, .uvtt) bring their own',
     shortcuts: [
-      ['Walls on or off', [keys('walls')], 'In the Fog tool'],
-      ['Open or close a door', ['Click its handle'], 'In the View tool and in Walls'],
-      ['Draw a wall', ['Drag'], 'In Walls; its ends snap to the walls nearby, Ctrl to the grid'],
-      ['Remove a wall or door', ['Right-click it'], 'In Walls'],
+      [
+        'Draw walls',
+        ['Click point by point'],
+        'Wall: each point snaps to walls nearby, Ctrl to the grid; a click on the first point closes them',
+      ],
+      ['Finish the walls', ['Right-click', 'Enter', 'Double-click']],
+      ['Take back a point', ['Backspace']],
+      ['Wall in a room', ['Drag'], 'Room: a rectangle of four walls'],
+      ['Put a door in a wall', ['Drag along it'], 'Door'],
+      ['Open or close a door', ['Click its handle'], 'In the View and Walls tools'],
+      ['Remove a wall or door', ['Right-click it']],
     ],
   },
   {

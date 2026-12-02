@@ -29,7 +29,7 @@ import type {
   RulerState,
 } from '../types/map';
 import { forgetThumb } from '../components/MapLibraryPanel';
-import type { FogShape, MapStageProps, Tool, ViewControls } from '../components/MapStage';
+import type { FogShape, MapStageProps, Tool, ViewControls, WallMode } from '../components/MapStage';
 import { screenDimensions } from '../components/SettingsDialog';
 import type { Calibration } from '../components/GridCalibrationBar';
 import { useFog } from './useFog';
@@ -137,11 +137,14 @@ export interface DmTools {
   /** How the Fog tool draws */
   fogShape: FogShape;
   setFogShape: (shape: FogShape) => void;
+  /** What the Walls tool draws */
+  wallMode: WallMode;
+  setWallMode: (mode: WallMode) => void;
   /** The colour painted, and given to new shapes */
   effectKind: EffectKind;
   /** In the Spells tool, the selected shape takes the colour too */
   setEffectKind: (kind: EffectKind) => void;
-  /** Undo and redo apply to the layer of the active tool: effects in the Effects tool, markers in the Markers tool, otherwise fog */
+  /** Undo and redo apply to the layer of the active tool: effects in the Effects tool, markers in the Markers tool, walls and doors in the Walls tool, otherwise fog */
   canUndo: boolean;
   canRedo: boolean;
   undo: () => void;
@@ -474,6 +477,7 @@ export function useDmController(): DmController {
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
   // Fog tool: brush, freehand lasso, rectangle, circle, or marking out rooms
   const [fogShape, setFogShape] = useState<FogShape>('brush');
+  const [wallMode, setWallMode] = useState<WallMode>('wall');
   // A tool change, V included, leaves it for the plain View tool
   const [pingTool, setPingTool] = useState<PingTool | null>(null);
   // The Fog tool's circle: the radius a click reveals, in feet (torchlight to darkvision)
@@ -1531,13 +1535,13 @@ export function useDmController(): DmController {
     [],
   );
 
-  // Undo and redo apply to the layer of the active tool: effects, markers, walls (the Fog tool's Walls), otherwise fog
+  // Undo and redo apply to the layer of the active tool: effects, markers, walls, otherwise fog
   const history =
     tool === 'effect'
       ? effects
       : tool === 'markers'
         ? markerTool.history
-        : tool === 'fog' && fogShape === 'walls'
+        : tool === 'walls'
           ? sceneTool.history
           : fog;
   const viewControls = useRef<ViewControls | null>(null);
@@ -1616,7 +1620,7 @@ export function useDmController(): DmController {
     lasso: () => toggleFogShape('lasso'),
     rectangle: () => toggleFogShape('rect'),
     fogCircle: () => toggleFogShape('circle'),
-    walls: () => toggleFogShape('walls'),
+    wallsTool: () => hasMap && changeTool('walls'),
     effectsTool: () => hasMap && showEffectTools && changeTool('effect'),
     shapesTool: () => hasMap && showEffectTools && changeTool('shapes'),
     measureTool: () => hasMap && changeTool('measure'),
@@ -1699,6 +1703,7 @@ export function useDmController(): DmController {
     setTool: changeTool,
     setBrushSize,
     setFogShape,
+    setWallMode,
     togglePingTool: togglePing,
     setPingColor: (color: PingColor) => updateSettings({ pingColor: color }),
     setEffectKind: handleEffectKindChange,
@@ -1728,6 +1733,7 @@ export function useDmController(): DmController {
       tool,
       brushSize,
       fogShape,
+      wallMode,
       pingTool,
       pingColor,
       effectKind,
@@ -1749,6 +1755,7 @@ export function useDmController(): DmController {
       tool,
       brushSize,
       fogShape,
+      wallMode,
       pingTool,
       pingColor,
       effectKind,
@@ -2025,6 +2032,7 @@ export function useDmController(): DmController {
     markerEdits,
     scene,
     sceneEdits: sceneTool.edits,
+    wallMode,
     calibrationPoints: calibration?.points ?? null,
     onCalibrationPoint: handleCalibrationPoint,
     // The main process passes them on only while players see this map

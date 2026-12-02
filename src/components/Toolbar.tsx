@@ -26,7 +26,7 @@ import { Button, ButtonGroup, Divider, inputClass } from '../ui/controls';
 import { Menu } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { PlayerControls } from './PlayerControls';
-import type { FogShape } from './MapStage';
+import type { FogShape, WallMode } from './MapStage';
 import type { AreaShape, EffectKind } from '../types/map';
 import { MOVEMENT_TITLES } from '../lib/grid';
 import { AREA_LABELS, AREA_SHAPES, DEFAULT_AREA_FT, MAX_AREAS } from '../lib/areas';
@@ -110,11 +110,26 @@ const FOG_SHAPES: { shape: FogShape; label: string; title: string }[] = [
     title:
       'Rooms: mark out rooms ahead of time, then reveal or cover each with one click. Only you see them; Ctrl snaps to the grid.',
   },
+];
+
+/** The Walls tool's ways of drawing */
+const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
   {
-    shape: 'walls',
-    label: 'Walls',
+    mode: 'wall',
+    label: 'Wall',
     title:
-      'Walls (W): fix the walls a Universal VTT map brought, or draw walls on any map. Drag draws a wall, right-click removes one; click a door to open or close it. Only you see them.',
+      'Wall: click point by point to draw walls that join. Each point snaps to the end of a wall nearby or onto a wall, Ctrl to the grid. Right-click, Enter or a double-click finishes; a click on the first point closes the walls round.',
+  },
+  {
+    mode: 'room',
+    label: 'Room',
+    title:
+      'Room: drag a rectangle to wall in a room. Its corners snap to walls nearby, Ctrl to the grid. Draw a door in it with Door.',
+  },
+  {
+    mode: 'door',
+    label: 'Door',
+    title: 'Door: drag along a wall to put a closed door in it. Click the door’s handle to open or close it.',
   },
 ];
 
@@ -128,7 +143,8 @@ export const Toolbar = memo(function Toolbar({
   playerScreen,
 }: ToolbarProps) {
   const { hasMap, tool, shapesNeed } = tools;
-  const layerName = tool === 'effect' ? 'effects' : tool === 'markers' ? 'marker' : 'fog';
+  const layerName =
+    tool === 'effect' ? 'effects' : tool === 'markers' ? 'marker' : tool === 'walls' ? 'wall' : 'fog';
 
   // The note beneath a shape button, when shapes can't be added yet
   const shapeAnchorRef = useRef<HTMLButtonElement | null>(null);
@@ -423,6 +439,21 @@ export const Toolbar = memo(function Toolbar({
                 </Button>
               </>
             ))}
+          {tool === 'walls' && (
+            <ButtonGroup track label="Walls drawing">
+              {WALL_MODES.map(({ mode, label, title }) => (
+                <Button
+                  key={mode}
+                  tone={tools.wallMode === mode ? 'on' : 'plain'}
+                  aria-pressed={tools.wallMode === mode}
+                  onClick={() => tools.setWallMode(mode)}
+                  title={keyLabel(title)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </ButtonGroup>
+          )}
           {(tool === 'view' || tool === 'fog') && (
             <>
               {tool === 'view' && (

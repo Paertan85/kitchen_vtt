@@ -11,10 +11,10 @@
 //         measure tool  drag to measure a distance in feet
 //         markers tool  click puts down a marker only the DM sees, drag
 //                       moves one, right-click removes it (MarkersLayer)
-//         walls         the Fog tool's Walls: drag draws a wall, click opens
-//                       or closes a door, right-click removes a wall segment
-//                       or door (SceneLines); in the View tool too, a door's
-//                       handle opens or closes it (DoorHandles)
+//         walls tool    draws walls point by point, rooms and doors, and
+//                       right-click removes one (WallEditor); there and in
+//                       the View tool, a door's handle opens or closes it
+//                       (DoorHandles)
 //         any tool      Shift + left/right paints fog
 //         ping tools    View tool, Circle or Dot on: a click pulses a ring
 //                       (onPing), a held button moves a dot with a short
@@ -71,6 +71,7 @@ import type { MarkerEdits } from '../hooks/useMarkers';
 import type { SceneEdits } from '../hooks/useScene';
 import { EMPTY_SCENE } from '../lib/scene';
 import { DoorHandles, SceneLines } from './SceneLayer';
+import { WallEditor } from './WallEditor';
 import { EFFECT_STYLES } from '../lib/effects';
 import { areaContains, nearestStep, stepSize, toDrawnAreas } from '../lib/areas';
 import { feetToPixels, pixelsToFeet, snapToCell } from '../lib/grid';
@@ -97,14 +98,16 @@ import { ctrlHeld, keyLabel } from '../lib/platform';
 import { releaseVideo } from '../lib/video';
 import { FRAME_COLOR_STYLES, type FrameColor } from '../lib/frameColors';
 
-export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers';
+export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers' | 'walls';
 
 /**
  * How the Fog tool draws: a round brush, a freehand lasso, a rectangle, a
- * circle sized in feet, (Rooms) rooms to reveal later, or (Walls) fixes to
- * the map's walls
+ * circle sized in feet, or (Rooms) rooms to reveal later
  */
-export type FogShape = 'brush' | 'lasso' | 'rect' | 'circle' | 'rooms' | 'walls';
+export type FogShape = 'brush' | 'lasso' | 'rect' | 'circle' | 'rooms';
+
+/** What the Walls tool draws: a chain of walls, a room's four walls, or a door in a wall */
+export type WallMode = 'wall' | 'room' | 'door';
 
 export interface MapStageProps {
   mediaUrl: string | null;
@@ -203,6 +206,8 @@ export interface MapStageProps {
   /** The map's walls, doors and lights (Universal VTT); null for a plain image or video */
   scene: MapScene | null;
   sceneEdits: SceneEdits;
+  /** What the Walls tool draws */
+  wallMode: WallMode;
 
   /** Corners clicked so far while calibrating the grid; null when not calibrating */
   calibrationPoints: Point[] | null;
@@ -366,10 +371,9 @@ export function MapStage(props: MapStageProps) {
   // always the brush. In Rooms nothing is painted: FogRoomsLayer takes the mouse.
   const fogDraw: FogShape = tool === 'fog' ? fogShape : 'brush';
   const paintsEffects = tool === 'effect' && !shiftHeld;
-  const canPaint =
-    fogDraw !== 'rooms' && fogDraw !== 'walls' && (tool === 'fog' || tool === 'effect' || shiftHeld);
-  // The Fog tool's Walls: the walls take the mouse, and can be drawn on a map without any
-  const editingWalls = tool === 'fog' && fogShape === 'walls' && !shiftHeld && !calibrationPoints;
+  const canPaint = fogDraw !== 'rooms' && (tool === 'fog' || tool === 'effect' || shiftHeld);
+  // The Walls tool takes the mouse, and can draw on a map without any walls yet
+  const editingWalls = tool === 'walls' && !shiftHeld && !calibrationPoints;
   const scene = props.scene ?? (editingWalls ? EMPTY_SCENE : null);
   // Doors open and close with a click in the View tool (no ping in use) and in Walls
   const doorsClickable =
@@ -1053,13 +1057,16 @@ export function MapStage(props: MapStageProps) {
               />
             )}
             {/* Walls and doors: over the fog and markers, for the DM only */}
-            {mediaSize && scene && (
-              <SceneLines
+            {mediaSize && scene && <SceneLines scene={scene} media={mediaSize} />}
+            {mediaSize && scene && editingWalls && (
+              <WallEditor
+                // A chain half drawn goes with the mode it was drawn in
+                key={props.wallMode}
                 scene={scene}
                 media={mediaSize}
                 grid={grid}
                 displayScale={displayScale}
-                editing={editingWalls}
+                mode={props.wallMode}
                 toMapPoint={toMapPoint}
                 edits={props.sceneEdits}
               />
