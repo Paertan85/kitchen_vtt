@@ -215,7 +215,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         'Click to reveal a circle sized in feet; the wheel sizes it in 5 ft steps',
       ],
       ['Brush size', ['Wheel', keys('brushSize')]],
-      ['Paint fog from any tool', ['Shift + drag']],
+      ['Paint fog from any tool', ['Shift + drag'], 'But Walls, where Shift keeps a wall to 45°'],
     ],
   },
   {
@@ -240,6 +240,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         'Draw walls',
         ['Click point by point'],
         'Wall: each point snaps to walls nearby, Ctrl to the grid; a click on the first point closes them',
+      ],
+      [
+        'Keep a wall to 45° steps',
+        ['Shift + click'],
+        'As in drawing programs; with Ctrl, whole squares along',
       ],
       ['Finish the walls', ['Right-click', 'Enter', 'Double-click']],
       ['Take back a point', ['Backspace']],

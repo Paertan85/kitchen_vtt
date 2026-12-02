@@ -118,7 +118,7 @@ const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
     mode: 'wall',
     label: 'Wall',
     title:
-      'Wall: click point by point to draw walls that join. Each point snaps to the end of a wall nearby or onto a wall, Ctrl to the grid. Right-click, Enter or a double-click finishes; a click on the first point closes the walls round.',
+      'Wall: click point by point to draw walls that join. Each point snaps to the end of a wall nearby or onto a wall, Ctrl to the grid; Shift keeps it to 45° steps. Right-click, Enter or a double-click finishes; a click on the first point closes the walls round.',
   },
   {
     mode: 'room',

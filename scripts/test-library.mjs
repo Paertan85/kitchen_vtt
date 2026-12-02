@@ -3210,6 +3210,24 @@ app.whenReady().then(async () => {
         'a door away from walls is added as drawn; walls stay as they were',
         free.walls === room.walls && free.doors[0]?.a.x === 30 && free.doors[0].b.x === 40,
       );
+      const grid = { cell: 10, offsetX: 0, offsetY: 0, feetPerCell: 5 };
+      const from = { x: 10, y: 10 };
+      const flat = edits.constrainAngle(from, { x: 50, y: 14 }, null);
+      const diagonal = edits.constrainAngle(from, { x: 38, y: 42 }, null);
+      const up = edits.constrainAngle(from, { x: 12, y: -30 }, null);
+      const onGrid = edits.constrainAngle(from, { x: 33, y: 39 }, grid);
+      check(
+        'Shift keeps a wall to 45° steps: across, diagonal, up; with the grid, whole squares',
+        flat.x === 50 &&
+          flat.y === 10 &&
+          diagonal.x === 40 &&
+          diagonal.y === 40 &&
+          up.x === 10 &&
+          up.y === -30 &&
+          onGrid.x === 40 &&
+          onGrid.y === 40,
+        JSON.stringify({ flat, diagonal, up, onGrid }),
+      );
       check(
         'a door of no length is not added',
         edits.addDoor(room, { x: 30, y: 10 }, { x: 30.2, y: 10 }, 4) === room,

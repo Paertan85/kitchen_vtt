@@ -20,7 +20,7 @@ const FOG_HINTS: Record<FogShape, string> = {
 };
 
 const WALL_HINTS: Record<WallMode, string> = {
-  wall: 'Click point by point to draw walls; right-click, Enter or a double-click ends them, a click on the first point closes them. Ctrl snaps to the grid.',
+  wall: 'Click point by point to draw walls; right-click, Enter or a double-click ends them, a click on the first point closes them. Ctrl snaps to the grid, Shift to 45°.',
   room: 'Drag a rectangle to wall in a room; its corners snap to walls nearby, Ctrl to the grid. Right-click a wall or door to remove it.',
   door: 'Drag along a wall to put a door in it. Click a door’s handle to open or close it, right-click a door to remove it.',
 };

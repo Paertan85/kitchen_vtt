@@ -23,7 +23,8 @@ All notable changes to this project are documented here. The format is based on
 - **Walls tool** (W), on the left: draw walls, rooms and doors on any map,
   or fix those a Universal VTT file brought. **Wall** draws point by point,
   each point snapping to a wall's end, onto a wall (a T join) or, with Ctrl,
-  to the grid; a click on the first point closes the walls round. **Room**
+  to the grid, and Shift keeps it to 45° steps; a click on the first point
+  closes the walls round. **Room**
   drags a rectangle of four walls. **Door** drags a door along a wall and cuts
   the wall there. Right-click removes a wall or door; undo and redo work as
   in the other tools.

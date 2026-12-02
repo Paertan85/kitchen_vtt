@@ -4,13 +4,16 @@
 //   Wall   click point after point, or drag from one to the next: a chain of
 //          walls. Each point snaps to the chain's first point (closing it),
 //          to the end of a wall or door nearby, onto a wall (a T join), or
-//          with Ctrl to a grid corner. Right-click, Enter or a double-click
+//          with Ctrl to a grid corner. Shift keeps it to 45° steps from the
+//          last point, as in drawing programs (with Ctrl: whole squares
+//          along), still joining a wall's end it meets. Right-click, Enter or a double-click
 //          ends the chain; a click on its first point closes it. Backspace
 //          takes back its last point, Esc drops it.
 //   Room   drag a rectangle: four walls, joined. Its corners snap as a
 //          chain's points do.
 //   Door   drag across a wall: a closed door in it, the wall cut between
-//          its ends (sceneEdits.addDoor). Its ends snap onto walls.
+//          its ends (sceneEdits.addDoor). Its ends snap onto walls; Shift
+//          keeps it to 45° steps, as a wall.
 //   any    right-click on a wall or door, with no chain being drawn, removes it.
 //
 // Where the next point would snap shows as a ring while the mouse moves. The
@@ -22,7 +25,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { MapGrid, MapScene, Point } from '../types/map';
 import { slipped, type Size } from '../lib/geometry';
 import { snapToCorner } from '../lib/grid';
-import { doorAt, nearestEnd, nearestOnWall, roomCorners, wallAt } from '../lib/sceneEdits';
+import { constrainAngle, doorAt, nearestEnd, nearestOnWall, roomCorners, wallAt } from '../lib/sceneEdits';
 import { ctrlHeld, shortcutsPaused } from '../lib/platform';
 import type { SceneEdits } from '../hooks/useScene';
 import type { WallMode } from './MapStage';
@@ -76,18 +79,31 @@ export function WallEditor({ scene, media, grid, displayScale, mode, toMapPoint,
   const ringRef = useRef<SVGCircleElement>(null);
   const tolerance = SNAP_PX / displayScale;
 
+  /** The point a new wall or door goes from: the chain's last point, or where a door's drag started. */
+  const anchor = (): Point | null => {
+    const points = chainRef.current;
+    if (mode === 'wall') return points ? points[points.length - 1] : null;
+    const press = pressRef.current;
+    return mode === 'door' && press?.kind === 'left' ? press.start : null;
+  };
+
   /**
    * Where a point goes: the chain's first point, the end of a wall or door,
-   * a grid corner (Ctrl), a point on a wall, else where the mouse is.
-   * `snapped` says whether it moved, for the ring.
+   * a grid corner (Ctrl), a point on a wall, else where the mouse is. With
+   * Shift, on a 45° line from the anchor, joining only the chain's first
+   * point or a wall's end. `snapped` says whether it moved to one of those, for the ring.
    */
-  const snap = (raw: Point, event: React.MouseEvent): { point: Point; snapped: boolean } => {
+  const snap = (mouse: Point, event: React.MouseEvent): { point: Point; snapped: boolean } => {
+    const from = anchor();
+    const straight = event.shiftKey && from !== null;
+    const raw = straight ? constrainAngle(from, mouse, ctrlHeld(event) ? grid : null) : mouse;
     const first = chainRef.current?.[0];
     if (first && (chainRef.current?.length ?? 0) >= 3 && samePlace(raw, first, tolerance)) {
       return { point: first, snapped: true };
     }
     const end = nearestEnd(scene, raw, tolerance);
     if (end) return { point: end, snapped: true };
+    if (straight) return { point: raw, snapped: false };
     if (grid && ctrlHeld(event)) return { point: snapToCorner(raw, grid), snapped: true };
     const onWall = nearestOnWall(scene, raw, tolerance);
     return onWall ? { point: onWall, snapped: true } : { point: raw, snapped: false };

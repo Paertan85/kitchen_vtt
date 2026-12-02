@@ -1977,7 +1977,8 @@ export function useDmController(): DmController {
     effects,
     effectKind,
     tool: altHeld ? 'view' : tool,
-    shiftHeld,
+    // In the Walls tool, Shift keeps a wall to 45° steps instead of painting fog
+    shiftHeld: shiftHeld && (altHeld || tool !== 'walls'),
     fogShape,
     rooms,
     roomEdits,

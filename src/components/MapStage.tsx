@@ -15,7 +15,8 @@
 //                       right-click removes one (WallEditor); there and in
 //                       the View tool, a door's handle opens or closes it
 //                       (DoorHandles)
-//         any tool      Shift + left/right paints fog
+//         any tool      Shift + left/right paints fog (not in the Walls
+//                       tool, where Shift keeps a wall to 45° steps)
 //         ping tools    View tool, Circle or Dot on: a click pulses a ring
 //                       (onPing), a held button moves a dot with a short
 //                       trail (onPingDot), for players too; the frame stays

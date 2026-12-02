@@ -6,7 +6,7 @@
 // unrotated; tolerances are in map pixels too (the caller turns screen pixels
 // into map pixels with the DM view's scale).
 
-import type { MapScene, Point, SceneDoor } from '../types/map';
+import type { MapGrid, MapScene, Point, SceneDoor } from '../types/map';
 import { MAX_DOORS, MAX_WALL_POINTS, newDoorId } from './scene';
 
 /** A wall segment: the `segment`-th one of wall `line` (from point `segment` to the next). */
@@ -97,6 +97,34 @@ export function addWallLine(scene: MapScene, points: Point[], closed = false): M
 
 /** With a new wall from `a` to `b`. */
 export const addWall = (scene: MapScene, a: Point, b: Point): MapScene => addWallLine(scene, [a, b]);
+
+/** The eight directions Shift keeps a wall to, starting east and turning clockwise (y grows down) */
+const DIRECTIONS = [
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+];
+
+/**
+ * `point` moved onto the nearest of the eight lines from `from` at 45° steps,
+ * as Shift does in drawing programs. With `grid`, it goes a whole number of
+ * squares along (a diagonal: squares across), so from a grid corner it lands
+ * on one.
+ */
+export function constrainAngle(from: Point, point: Point, grid: MapGrid | null): Point {
+  const dx = point.x - from.x;
+  const dy = point.y - from.y;
+  const octant = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  const [ux, uy] = DIRECTIONS[(octant + 8) % 8];
+  let steps = (dx * ux + dy * uy) / (ux * ux + uy * uy);
+  if (grid) steps = Math.round(steps / grid.cell) * grid.cell;
+  return { x: from.x + steps * ux, y: from.y + steps * uy };
+}
 
 /** A room's walls: the rectangle with opposite corners `a` and `b`, as a closed chain. */
 export const roomCorners = (a: Point, b: Point): Point[] => [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
