@@ -558,6 +558,14 @@ export function useDmController(): DmController {
   );
   // Hold: players keep the map as it was, while the DM gets another one ready
   const [held, setHeld] = useState<{ mapId: string; name: string } | null>(null);
+  // Bumped by every hold and release, so a hold still waiting for the last
+  // stroke isn't sent once it has been let go of
+  const holdTokenRef = useRef(0);
+  const releaseHold = () => {
+    holdTokenRef.current++;
+    api?.holdPlayer(false);
+    setHeld(null);
+  };
   const [dialog, setDialog] = useState<DmDialogs['open']>(null);
 
   // Suppresses view saves while a map is being restored, so the restore can't
@@ -990,10 +998,7 @@ export function useDmController(): DmController {
     if (!confirmed) return;
     const wasLoaded = id === currentMapId;
     // Players can't be held on a map that is going: its file must be let go of
-    if (held?.mapId === id) {
-      api?.holdPlayer(false);
-      setHeld(null);
-    }
+    if (held?.mapId === id) releaseHold();
     if (wasLoaded) {
       // Save the latest framing, in case the map can't be removed after all
       flushViewSave();
@@ -1325,16 +1330,15 @@ export function useDmController(): DmController {
 
   // The last stroke reaches the player screen before it is held
   const handleToggleHold = async () => {
-    if (held) {
-      api?.holdPlayer(false);
-      setHeld(null);
-      return;
-    }
+    if (held) return releaseHold();
     if (!currentMapId) return;
     const mapId = currentMapId;
     const name = maps.find((entry) => entry.id === mapId)?.name ?? 'the map';
+    const token = ++holdTokenRef.current;
     setHeld({ mapId, name });
     await Promise.all([fogIdle(), effectsIdle()]);
+    // Let go of (H again, or the map removed) while the stroke was on its way
+    if (token !== holdTokenRef.current) return;
     api?.holdPlayer(true);
   };
 
