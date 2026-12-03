@@ -822,6 +822,34 @@ app.whenReady().then(async () => {
       detailsRoom[0] >= detailsRoom[1],
       `${detailsRoom[0]} px for ${detailsRoom[1]} px`,
     );
+    // The player controls show more names as their room grows (container
+    // queries in PlayerControls). Just at each step, with the longest time of
+    // day, they must fit on one line: a name that breaks in two means a step
+    // is narrower than what it shows (a button was added or renamed).
+    const playerBarAtSteps = await js(`(async () => {
+      const group = document.querySelector('[role="group"][aria-label="Player screen"]');
+      const box = group.parentElement;
+      const time = [...group.querySelectorAll('button span')].find((s) => /^(Day|Dawn|Dusk|Night)$/.test(s.textContent));
+      const shown = time?.textContent;
+      if (time) time.textContent = 'Night';
+      const misfits = [];
+      for (const rem of [41, 53]) {
+        box.style.flex = '0 0 ' + rem + 'rem';
+        box.style.width = rem + 'rem';
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const broken = [...group.querySelectorAll('button')].some((b) => b.getBoundingClientRect().height > 33);
+        if (broken || group.scrollWidth > box.clientWidth + 0.5) misfits.push(rem);
+      }
+      box.style.flex = '';
+      box.style.width = '';
+      if (time) time.textContent = shown;
+      return misfits;
+    })()`);
+    check(
+      'the player controls fit on one line at each step of their names',
+      playerBarAtSteps.length === 0,
+      playerBarAtSteps.length ? `breaks at ${playerBarAtSteps.join(', ')} rem` : '',
+    );
     // Through the card's menu, as the DM does it
     const renameMap = async (from, to) => {
       await click(`[aria-label="Options for ${from}"]`);

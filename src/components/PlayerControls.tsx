@@ -155,23 +155,25 @@ const TRUE_SCALE_NOTES: Record<TrueScaleNeed, { text: string; action: string }> 
 };
 
 // The container widths at which the bar changes (Tailwind needs them written
-// out in each class): at 38rem Player screen, Blackout, Slideshow and Hold show their
-// names; at 48rem the other buttons too; and at 65rem the line saying what
-// players see instead of the map is shown too.
+// out in each class): at 41rem Player screen, Blackout, Slideshow and Hold show their
+// names; at 53rem the other buttons too; and at 65rem the line saying what
+// players see instead of the map is shown too. Each is the width the names
+// then take, measured with the longest time of day (Night), so a name never
+// breaks onto two lines: the app test checks it at each of them.
 
 /** A button's name: shown where the bar has room, else read out only (the icon shows). */
 const Label = ({ children }: { children: string }) => (
-  <span className="sr-only @min-[48rem]:not-sr-only">{children}</span>
+  <span className="sr-only @min-[53rem]:not-sr-only">{children}</span>
 );
 
 /** The name of Player screen, Blackout or Slideshow, which keep theirs longest. */
 const MainLabel = ({ children }: { children: string }) => (
-  <span className="sr-only @min-[38rem]:not-sr-only">{children}</span>
+  <span className="sr-only @min-[41rem]:not-sr-only">{children}</span>
 );
 
 /** Narrower sides for a button while it shows only its icon */
-const COMPACT_PADDING = 'px-2! @min-[48rem]:px-3!';
-const MAIN_COMPACT_PADDING = 'px-2! @min-[38rem]:px-3!';
+const COMPACT_PADDING = 'px-2! @min-[53rem]:px-3!';
+const MAIN_COMPACT_PADDING = 'px-2! @min-[41rem]:px-3!';
 
 // Memoized: the DM window re-renders on every frame of a drag, and these
 // never depend on that
