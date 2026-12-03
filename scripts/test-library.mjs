@@ -3444,6 +3444,16 @@ app.whenReady().then(async () => {
           edits.windowsPath(both) === 'M25 10L35 10' &&
           edits.windowsPath(withDoor) === '',
       );
+      const past = {
+        ...withDoor,
+        lights: [{ x: 105, y: -3, range: 10, color: '#ffffff', intensity: 1 }],
+      };
+      check(
+        'the Walls tool takes the mouse over the map and whatever lies past its edge',
+        JSON.stringify(edits.sceneExtent(room, 100, 80)) === '{"x0":0,"y0":0,"x1":100,"y1":80}' &&
+          JSON.stringify(edits.sceneExtent(past, 40, 20)) === '{"x0":0,"y0":-3,"x1":105,"y1":30}',
+        JSON.stringify(edits.sceneExtent(past, 40, 20)),
+      );
       const free = edits.addDoor(room, { x: 30, y: 20 }, { x: 40, y: 20 }, 4);
       check(
         'a door away from walls is added as drawn; walls stay as they were',

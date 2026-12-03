@@ -52,8 +52,7 @@ function along(p: Point, ax: number, ay: number, bx: number, by: number): number
 /** Each wall line's bounding box (min x, min y, max x, max y), kept while the line is unchanged */
 const boxes = new WeakMap<number[], [number, number, number, number]>();
 
-/** Whether `point` is within `tolerance` of `line`'s bounding box: if not, nothing on it is near. */
-function nearLine(line: number[], point: Point, tolerance: number): boolean {
+function lineBox(line: number[]): [number, number, number, number] {
   let box = boxes.get(line);
   if (!box) {
     box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -65,6 +64,42 @@ function nearLine(line: number[], point: Point, tolerance: number): boolean {
     }
     boxes.set(line, box);
   }
+  return box;
+}
+
+/**
+ * The rectangle (map px) holding the map, `width` × `height`, and everything
+ * in its scene: an exported torch hung on an outer wall, or a light dragged
+ * off the map, can lie past the image's edge, and the Walls tool still has to
+ * take a click on it.
+ */
+export function sceneExtent(scene: MapScene, width: number, height: number) {
+  let x0 = 0;
+  let y0 = 0;
+  let x1 = width;
+  let y1 = height;
+  const take = (x: number, y: number) => {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  };
+  for (const line of scene.walls) {
+    const box = lineBox(line);
+    take(box[0], box[1]);
+    take(box[2], box[3]);
+  }
+  for (const door of scene.doors) {
+    take(door.a.x, door.a.y);
+    take(door.b.x, door.b.y);
+  }
+  for (const light of scene.lights) take(light.x, light.y);
+  return { x0, y0, x1, y1 };
+}
+
+/** Whether `point` is within `tolerance` of `line`'s bounding box: if not, nothing on it is near. */
+function nearLine(line: number[], point: Point, tolerance: number): boolean {
+  const box = lineBox(line);
   return (
     point.x >= box[0] - tolerance &&
     point.x <= box[2] + tolerance &&

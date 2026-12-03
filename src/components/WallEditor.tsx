@@ -34,9 +34,11 @@
 // show only in the Walls tool. Previews and the snap ring move directly in
 // the DOM, without re-rendering; the chain's points are state, changed once
 // per click. Keys are listened for only while a chain is drawn or something
-// is selected. Mounted only while the Walls tool is on.
+// is selected. Mounted only while the Walls tool is on. It takes the mouse
+// over the map and past its edge as far as the scene reaches (sceneExtent),
+// so a light or wall end on or beyond the edge can still be clicked.
 
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MapGrid, MapScene, Point } from '../types/map';
 import { slipped, type Size } from '../lib/geometry';
 import { snapToCell, snapToCorner } from '../lib/grid';
@@ -48,6 +50,7 @@ import {
   nearestEnd,
   nearestOnWall,
   roomCorners,
+  sceneExtent,
   touchingSegments,
   wallAt,
   type SceneSelection,
@@ -528,13 +531,29 @@ export const WallEditor = memo(function WallEditor({
   const selectedLight = selected?.kind === 'light' ? selected.index : null;
   const dot = 6 / displayScale;
   const handleSize = (HANDLE_PX * 2) / displayScale;
+  // The mouse is taken over the map and everything in its scene, with room to
+  // hit what lies on or past the map's edge: a torch on an outer wall
+  const extent = useMemo(() => sceneExtent(scene, media.w, media.h), [scene, media.w, media.h]);
+  const margin = (HIT_PX * 2) / displayScale;
+  const area = {
+    x: extent.x0 - margin,
+    y: extent.y0 - margin,
+    w: extent.x1 - extent.x0 + margin * 2,
+    h: extent.y1 - extent.y0 + margin * 2,
+  };
 
   return (
     <svg
       aria-label="Walls"
       data-wall-mode={mode}
-      className={`absolute inset-0 h-full w-full overflow-visible ${active ? 'cursor-crosshair' : 'pointer-events-none'}`}
-      viewBox={`0 0 ${media.w} ${media.h}`}
+      className={`absolute overflow-visible ${active ? 'cursor-crosshair' : 'pointer-events-none'}`}
+      style={{
+        left: `${(area.x / media.w) * 100}%`,
+        top: `${(area.y / media.h) * 100}%`,
+        width: `${(area.w / media.w) * 100}%`,
+        height: `${(area.h / media.h) * 100}%`,
+      }}
+      viewBox={`${area.x} ${area.y} ${area.w} ${area.h}`}
       preserveAspectRatio="none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
