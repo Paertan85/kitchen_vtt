@@ -115,6 +115,21 @@ function showLine(element: SVGLineElement | null, a: Point, b: Point) {
   element.setAttribute('visibility', 'visible');
 }
 
+/**
+ * Eight short rays round a light's middle, from `inner` to `outer` (map px):
+ * a sun, so a light never looks like a door's round handle, whose amber is
+ * close to a torch's orange.
+ */
+function raysPath(x: number, y: number, inner: number, outer: number): string {
+  let d = '';
+  for (let k = 0; k < 8; k++) {
+    const cos = Math.cos((k * Math.PI) / 4);
+    const sin = Math.sin((k * Math.PI) / 4);
+    d += `M${x + cos * inner} ${y + sin * inner}L${x + cos * outer} ${y + sin * outer}`;
+  }
+  return d;
+}
+
 const pointsAttribute = (points: Point[]) => points.map((point) => `${point.x},${point.y}`).join(' ');
 
 /** The square handles of what is selected: the points a drag can move on their own. */
@@ -527,6 +542,7 @@ export const WallEditor = memo(function WallEditor({
   if (selected?.kind !== 'light' && handles.length === 2) selectedLine = [handles[0], handles[1]];
   const selectedLight = selected?.kind === 'light' ? selected.index : null;
   const dot = 6 / displayScale;
+  const lightDot = 4.5 / displayScale;
   const handleSize = (HANDLE_PX * 2) / displayScale;
 
   return (
@@ -544,30 +560,36 @@ export const WallEditor = memo(function WallEditor({
       onContextMenu={(event) => event.preventDefault()}
     >
       <g fill="none" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none">
-        {/* The lights: their reach dashed, their middle a dot in their colour */}
-        {scene.lights.map((light, index) => (
-          <g key={index} data-light={index}>
-            <circle
-              cx={light.x}
-              cy={light.y}
-              r={light.range}
-              stroke={light.color}
-              strokeOpacity={index === selectedLight ? 1 : 0.6}
-              strokeWidth={index === selectedLight ? 2 : 1.5}
-              strokeDasharray="6 5"
-              vectorEffect="non-scaling-stroke"
-            />
-            <circle
-              cx={light.x}
-              cy={light.y}
-              r={dot}
-              fill={light.color}
-              stroke={index === selectedLight ? SELECTED_COLOR : 'rgb(0 0 0 / 0.7)'}
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        ))}
+        {/* The lights: their reach dashed, their middle a small sun in their colour */}
+        {scene.lights.map((light, index) => {
+          const rays = raysPath(light.x, light.y, 7.5 / displayScale, 12 / displayScale);
+          const outline = index === selectedLight ? SELECTED_COLOR : 'rgb(0 0 0 / 0.7)';
+          return (
+            <g key={index} data-light={index}>
+              <circle
+                cx={light.x}
+                cy={light.y}
+                r={light.range}
+                stroke={light.color}
+                strokeOpacity={index === selectedLight ? 1 : 0.6}
+                strokeWidth={index === selectedLight ? 2 : 1.5}
+                strokeDasharray="6 5"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path d={rays} stroke={outline} strokeWidth={4.5} vectorEffect="non-scaling-stroke" />
+              <path d={rays} stroke={light.color} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <circle
+                cx={light.x}
+                cy={light.y}
+                r={lightDot}
+                fill={light.color}
+                stroke={outline}
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
+          );
+        })}
         {selectedLine && (
           <line
             data-selected={selected?.kind}
