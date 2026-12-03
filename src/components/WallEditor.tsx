@@ -20,6 +20,8 @@
 //   Door    drag along a wall: a closed door in it, the wall cut between
 //           its ends (sceneEdits.addDoor). Its ends snap onto walls; Shift
 //           keeps it to 45° steps, as a wall.
+//   Window  as Door, but a window: it never opens, lets light through, and
+//           stops the fog tools unless Settings lets the fog through.
 //   Light   click to put down a light as the toolbar sets it (Ctrl: in the
 //           middle of a square), or drag out from its middle to set its reach.
 //   any     a light is picked up in every mode, unless a chain is being
@@ -55,7 +57,7 @@ import type { LightStyle } from '../lib/sceneLights';
 import { ctrlHeld, shortcutsPaused } from '../lib/platform';
 import type { SceneEdits } from '../hooks/useScene';
 import type { WallMode } from './MapStage';
-import { CLOSED_DOOR_COLOR, WALL_COLOR } from './SceneLayer';
+import { CLOSED_DOOR_COLOR, WALL_COLOR, WINDOW_COLOR } from './SceneLayer';
 
 /** How near (screen px) the mouse must be to a wall, door or light to hit it */
 const HIT_PX = 8;
@@ -163,13 +165,15 @@ export const WallEditor = memo(function WallEditor({
   const lightRef = useRef<SVGCircleElement>(null);
   const tolerance = SNAP_PX / displayScale;
   const handles = handlesOf(scene, selected);
+  // A window is drawn as a door is
+  const doorMode = mode === 'door' || mode === 'window';
 
   /** The point a new wall or door goes from: the chain's last point, or where a door's drag started. */
   const anchor = (): Point | null => {
     const points = chainRef.current;
     if (mode === 'wall') return points ? points[points.length - 1] : null;
     const press = pressRef.current;
-    return mode === 'door' && press?.kind === 'left' ? press.start : null;
+    return doorMode && press?.kind === 'left' ? press.start : null;
   };
 
   /**
@@ -435,7 +439,7 @@ export const WallEditor = memo(function WallEditor({
     } else if (pressed && mode === 'room') {
       roomRef.current?.setAttribute('points', pointsAttribute(roomCorners(press.start, point)));
       roomRef.current?.setAttribute('visibility', 'visible');
-    } else if (pressed && mode === 'door') {
+    } else if (pressed && doorMode) {
       showLine(doorRef.current, press.start, point);
     }
   };
@@ -500,8 +504,8 @@ export const WallEditor = memo(function WallEditor({
       if (moved) edits.addRoom(press.start, point);
       return;
     }
-    if (mode === 'door') {
-      if (moved) edits.addDoor(press.start, point, tolerance);
+    if (doorMode) {
+      if (moved) edits.addDoor(press.start, point, tolerance, mode === 'window');
       return;
     }
     // A chain: a click that started it is its first point; a drag that
@@ -618,7 +622,7 @@ export const WallEditor = memo(function WallEditor({
         <line
           ref={doorRef}
           visibility="hidden"
-          stroke={CLOSED_DOOR_COLOR}
+          stroke={mode === 'window' ? WINDOW_COLOR : CLOSED_DOOR_COLOR}
           strokeWidth={4}
           strokeDasharray="6 4"
           vectorEffect="non-scaling-stroke"

@@ -86,6 +86,12 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
                 checked={settings.fogNewMaps}
                 onChange={settings.toggleFogNewMaps}
               />
+              <Check
+                label="Fog passes through windows"
+                note="On maps with walls, the fog tools stop at walls, closed doors and windows. Turned on, they reveal and cover through windows too. Light passes through windows either way."
+                checked={settings.fogThroughWindows}
+                onChange={settings.toggleFogThroughWindows}
+              />
               <div>
                 <p className="text-[13px] text-ink">Movement ruler</p>
                 <div className="mt-1.5">

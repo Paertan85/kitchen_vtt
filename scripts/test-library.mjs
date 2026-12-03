@@ -64,6 +64,7 @@ app.whenReady().then(async () => {
   const hintsLib = await import('../dist-electron/loadingHints.test.mjs');
   const placementLib = await import('../dist-electron/playerPlacement.test.mjs');
   const lightingLib = await import('../dist-electron/lighting.test.mjs');
+  const sceneLib = await import('../dist-electron/scene.test.mjs');
   const fixtures = path.join(tmp, 'fixtures');
   await fs.mkdir(fixtures, { recursive: true });
   const fixture = async (name, bytes) => {
@@ -79,6 +80,11 @@ app.whenReady().then(async () => {
       'Cover new maps in fog is off until turned on',
       (await lib.loadSnapshot()).settings.fogNewMaps === false &&
         (await lib.saveSettings({ fogNewMaps: 'yes' })) === false,
+    );
+    check(
+      'the fog tools stop at windows until Fog passes through windows is turned on',
+      (await lib.loadSnapshot()).settings.fogThroughWindows === false &&
+        (await lib.saveSettings({ fogThroughWindows: 1 })) === false,
     );
     const open = await lib.addMap(await fixture('open.png', makePng()));
     const openFog = await lib.loadMapFog(open.id);
@@ -1579,6 +1585,36 @@ app.whenReady().then(async () => {
             lightReaches({ ...light, x: 50, y: 20 }, 70, 0, wall),
         );
       }
+      const withWindow = lightingFrom('m_lit', {
+        ...scene(false),
+        doors: [{ id: 'w1', a: { x: 50, y: -20 }, b: { x: 50, y: 20 }, open: false, window: true }],
+      });
+      check('light passes through a window', lightReaches(light, 80, 0, withWindow.segments));
+      {
+        const { blockingSegments, setDoorOpen } = sceneLib;
+        const windowed = {
+          walls: [[0, 0, 10, 0]],
+          doors: [
+            { id: 'shut', a: { x: 0, y: 5 }, b: { x: 5, y: 5 }, open: false },
+            { id: 'ajar', a: { x: 0, y: 6 }, b: { x: 5, y: 6 }, open: true },
+            { id: 'pane', a: { x: 0, y: 7 }, b: { x: 5, y: 7 }, open: false, window: true },
+          ],
+          lights: [],
+          ambient: '#ffffff',
+          bakedLighting: false,
+        };
+        check(
+          'walls and closed doors block; windows only when the fog tools stop at them',
+          JSON.stringify(Array.from(blockingSegments(windowed))) === '[0,0,10,0,0,5,5,5]' &&
+            JSON.stringify(Array.from(blockingSegments(windowed, true))) === '[0,0,10,0,0,5,5,5,0,7,5,7]',
+          JSON.stringify(Array.from(blockingSegments(windowed, true))),
+        );
+        check(
+          'a window doesn’t open',
+          setDoorOpen(windowed, 'pane', true).doors[2].open === false &&
+            setDoorOpen(windowed, 'shut', true).doors[0].open === true,
+        );
+      }
       check(
         'a scene without darkness sends no lighting, lights or not: they can’t brighten the map',
         lightingFrom('m_lit', { ...scene(false), ambient: '#ffffff' }) === null &&
@@ -2908,13 +2944,15 @@ app.whenReady().then(async () => {
         JSON.stringify(scene?.walls),
       );
       check(
-        'doors are kept, closed or open as the file says',
+        'a closed portal is a closed door; one that isn’t closed is a window, as Dungeondraft writes them',
         scene?.doors.length === 2 &&
           scene.doors[0].open === false &&
+          scene.doors[0].window === undefined &&
           scene.doors[0].a.x === 32 &&
           scene.doors[0].a.y === 8 &&
           scene.doors[0].b.y === 24 &&
-          scene.doors[1].open === true,
+          scene.doors[1].window === true &&
+          scene.doors[1].open === false,
         JSON.stringify(scene?.doors),
       );
       check(
@@ -3115,9 +3153,13 @@ app.whenReady().then(async () => {
       // A door opened in the DM window, and a scene sent with junk in it
       const opened = { ...scene, doors: scene.doors.map((door) => ({ ...door, open: true })) };
       check('a changed scene is saved', (await lib.saveMapScene(uvtt.id, opened)) === true);
+      const reloaded = await lib.loadMapScene(uvtt.id);
       check(
-        'the door stays open',
-        (await lib.loadMapScene(uvtt.id))?.doors.every((door) => door.open === true),
+        'the door stays open; a window is never open',
+        reloaded?.doors[0].open === true &&
+          reloaded.doors[1].open === false &&
+          reloaded.doors[1].window === true,
+        JSON.stringify(reloaded?.doors),
       );
       const corner = { x: 0, y: 0 };
       const across = { x: 1, y: 1 };
@@ -3131,6 +3173,8 @@ app.whenReady().then(async () => {
           { id: '../../x', a: corner, b: across },
           { id: 'ok', a: corner, b: across },
           { id: 'ok', a: corner, b: across },
+          { id: 'pane', a: corner, b: across, open: true, window: true },
+          { id: 'odd', a: corner, b: across, window: 'yes' },
         ],
         lights: [
           { x: 1, y: 1, range: -1, color: '#ffffff', intensity: 1 },
@@ -3145,7 +3189,11 @@ app.whenReady().then(async () => {
         JSON.stringify(cleaned) ===
           JSON.stringify({
             walls: [[0, 0, 5, 5]],
-            doors: [{ id: 'ok', a: corner, b: across, open: false }],
+            doors: [
+              { id: 'ok', a: corner, b: across, open: false },
+              { id: 'pane', a: corner, b: across, open: false, window: true },
+              { id: 'odd', a: corner, b: across, open: false },
+            ],
             lights: [],
             ambient: '#ffffff',
             bakedLighting: false,
@@ -3378,6 +3426,23 @@ app.whenReady().then(async () => {
         'a door at the end of a wall leaves no wall of no length',
         JSON.stringify(corner.walls) === JSON.stringify([[20, 10, 50, 10, 50, 30, 10, 30, 10, 10]]),
         JSON.stringify(corner.walls),
+      );
+      const withWindow = edits.addDoor(room, { x: 35, y: 11 }, { x: 25, y: 9 }, 4, true);
+      check(
+        'a window sits in a wall as a door does, marked as a window',
+        withWindow.doors[0]?.window === true &&
+          withWindow.doors[0].open === false &&
+          JSON.stringify(withWindow.walls) === JSON.stringify(withDoor.walls) &&
+          door.window === undefined,
+        JSON.stringify(withWindow.doors),
+      );
+      const both = { ...withWindow, doors: [...withDoor.doors, ...withWindow.doors] };
+      check(
+        'windows are drawn apart from doors',
+        edits.doorsPath(both, false) === 'M25 10L35 10' &&
+          edits.doorsPath(both, true) === '' &&
+          edits.windowsPath(both) === 'M25 10L35 10' &&
+          edits.windowsPath(withDoor) === '',
       );
       const free = edits.addDoor(room, { x: 30, y: 20 }, { x: 40, y: 20 }, 4);
       check(

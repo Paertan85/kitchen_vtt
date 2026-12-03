@@ -13,8 +13,9 @@
 // watched while no one does.
 //
 // Fog stops at walls: on a map with walls (a Universal VTT map), a stroke or
-// shape changes the mask only on the side of the walls and closed doors it
-// starts from (see lib/wallRegion.ts). While it is painted it shows as it
+// shape changes the mask only on the side of the walls, closed doors and
+// windows (unless Settings lets the fog through them) it starts from (see
+// lib/wallRegion.ts). While it is painted it shows as it
 // is; when it ends, the mask past the walls is put back as it was, before it
 // is sent. Only the part of the mask the stroke reaches is copied beforehand
 // (growing as the stroke does) and worked on, so a short stroke costs little
@@ -56,8 +57,8 @@ export interface Fog {
    */
   fillOutline: (outline: Point[], mode: FogMode, clipFrom?: Point | null) => void;
   /**
-   * The walls and closed doors strokes and shapes stop at (blockingSegments
-   * of the map's scene), or null for none. Kept until the next call or release.
+   * The walls, closed doors and windows strokes and shapes stop at
+   * (blockingSegments of the map's scene), or null for none. Kept until the next call or release.
    */
   setBlockers: (segments: Float64Array | null) => void;
   revealAll: () => void;

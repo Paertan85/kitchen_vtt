@@ -291,7 +291,7 @@ A map added from a Universal VTT file (`.dd2vtt`, `.uvtt`) keeps its walls, door
 ```
 
 - `walls`: lines, each a flat list of points `x0, y0, x1, y1, …` (at least two points). Up to 50,000 points in all.
-- `doors`: up to 1,000, each a line from `a` to `b` that blocks like a wall while `open` is false. An `id` is 1 to 32 letters, digits, `-` or `_`, different for each door.
+- `doors`: up to 1,000, each a line from `a` to `b` that blocks like a wall while `open` is false. An `id` is 1 to 32 letters, digits, `-` or `_`, different for each door. A window is a door with `"window": true` (and `open` false): it never blocks light, and the fog tools stop at it unless the DM lets the fog through windows. Windows count towards the 1,000.
 - `lights`: up to 500, with their reach (`range`) in pixels, a `#rrggbb` colour and an `intensity` from 0 to 1.
 - `ambient`: the light where no light reaches, `#rrggbb`; `#ffffff` (the default) is no darkness.
 - `bakedLighting`: `true` when the lights are already painted into the image, so only the darkness is drawn.

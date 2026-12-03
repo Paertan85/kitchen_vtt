@@ -111,9 +111,9 @@ export type FogShape = 'brush' | 'lasso' | 'rect' | 'circle' | 'rooms';
 
 /**
  * What the Walls tool does: select and move, draw a chain of walls, a room's
- * four walls, a door in a wall, or put down a light
+ * four walls, a door or window in a wall, or put down a light
  */
-export type WallMode = 'select' | 'wall' | 'room' | 'door' | 'light';
+export type WallMode = 'select' | 'wall' | 'room' | 'door' | 'window' | 'light';
 
 export interface MapStageProps {
   mediaUrl: string | null;

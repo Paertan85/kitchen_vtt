@@ -250,6 +250,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Take back a point', ['Backspace', 'Ctrl+Z']],
       ['Wall in a room', ['Drag'], 'Room: a rectangle of four walls'],
       ['Put a door in a wall', ['Drag along it'], 'Door'],
+      [
+        'Put a window in a wall',
+        ['Drag along it'],
+        'Window: light passes; the fog tools stop at it unless Settings lets the fog through',
+      ],
     ],
   },
   {

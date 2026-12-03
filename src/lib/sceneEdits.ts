@@ -1,6 +1,7 @@
 // Editing a map's walls, doors and lights (see scene.ts): finding what is
 // under the mouse, drawing walls (a chain point by point, or a room's four),
-// putting a door in a wall, moving points (and every wall end and door end
+// putting a door or window in a wall (a window is a door marked `window`,
+// so it is found, moved and removed as a door is), moving points (and every wall end and door end
 // on them, so joins stay joined), lights and the darkness, and removing a
 // stray wall segment, door or light.
 //
@@ -275,13 +276,13 @@ function cutLine(line: number[], a: Point, b: Point, tolerance: number) {
 }
 
 /**
- * With a new closed door from `a` to `b`. A door drawn along a wall (its
- * ends within `tolerance` of it) sits in that wall: its ends move onto the
- * wall, and the wall is cut between them, so the door alone closes the gap.
- * Unchanged when it has no length, the doors are full, or the cut would take
- * the walls past MAX_WALL_POINTS.
+ * With a new closed door from `a` to `b`, or a window (`window`). A door drawn
+ * along a wall (its ends within `tolerance` of it) sits in that wall: its ends
+ * move onto the wall, and the wall is cut between them, so the door alone
+ * closes the gap. Unchanged when it has no length, the doors (windows count
+ * among them) are full, or the cut would take the walls past MAX_WALL_POINTS.
  */
-export function addDoor(scene: MapScene, a: Point, b: Point, tolerance: number): MapScene {
+export function addDoor(scene: MapScene, a: Point, b: Point, tolerance: number, window = false): MapScene {
   if (scene.doors.length >= MAX_DOORS) return scene;
   let walls = scene.walls;
   let ends = { a, b };
@@ -306,6 +307,7 @@ export function addDoor(scene: MapScene, a: Point, b: Point, tolerance: number):
     b: { x: round(ends.b.x), y: round(ends.b.y) },
     open: false,
   };
+  if (window) door.window = true;
   return { ...scene, walls, doors: [...scene.doors, door] };
 }
 
@@ -457,9 +459,18 @@ export function wallsPath(scene: MapScene): string {
   return parts.join('');
 }
 
-/** One SVG path for the doors that are open (`open`) or closed. */
+const segmentPath = (door: SceneDoor) => `M${door.a.x} ${door.a.y}L${door.b.x} ${door.b.y}`;
+
+/** One SVG path for the doors that are open (`open`) or closed; windows aren't among them. */
 export const doorsPath = (scene: MapScene, open: boolean): string =>
   scene.doors
-    .filter((door) => door.open === open)
-    .map((door) => `M${door.a.x} ${door.a.y}L${door.b.x} ${door.b.y}`)
+    .filter((door) => !door.window && door.open === open)
+    .map(segmentPath)
+    .join('');
+
+/** One SVG path for the windows. */
+export const windowsPath = (scene: MapScene): string =>
+  scene.doors
+    .filter((door) => door.window)
+    .map(segmentPath)
     .join('');

@@ -1,11 +1,12 @@
-// A map's walls and doors (from a Universal VTT file, or drawn in the Walls
-// tool), in the DM window only: a guide while revealing fog. Players never
-// see them (the fog tools stop at them, and the lights they cut off darken
-// the player screen, elsewhere).
+// A map's walls, doors and windows (from a Universal VTT file, or drawn in
+// the Walls tool), in the DM window only: a guide while revealing fog.
+// Players never see them (the fog tools stop at them, and the lights they cut
+// off darken the player screen, elsewhere).
 //
-//   SceneLines   the walls and doors, drawn over the fog in every tool; the
-//                Walls tool draws and removes them (WallEditor)
-//   DoorHandles  a round button on each door, in the View tool and in Walls:
+//   SceneLines   the walls, doors and windows, drawn over the fog in every
+//                tool; the Walls tool draws and removes them (WallEditor)
+//   DoorHandles  a round button on each door (not a window, which never
+//                opens), in the View tool and in Walls:
 //                a click opens or closes it. On the stage surface, above the
 //                player frame, so a door inside the frame can be clicked.
 //
@@ -16,11 +17,12 @@
 import { memo, useMemo } from 'react';
 import type { MapScene, SceneDoor } from '../types/map';
 import { mapToOriented, type Orientation, type Size } from '../lib/geometry';
-import { doorsPath, wallsPath } from '../lib/sceneEdits';
+import { doorsPath, wallsPath, windowsPath } from '../lib/sceneEdits';
 
 export const WALL_COLOR = 'rgb(95 208 224)';
 export const CLOSED_DOOR_COLOR = 'rgb(245 166 35)';
 const OPEN_DOOR_COLOR = 'rgb(69 182 73)';
+export const WINDOW_COLOR = 'rgb(190 150 255)';
 const OUTLINE = 'rgb(0 0 0 / 0.6)';
 
 interface SceneLinesProps {
@@ -33,6 +35,7 @@ export const SceneLines = memo(function SceneLines({ scene, media }: SceneLinesP
   const walls = useMemo(() => wallsPath(scene), [scene]);
   const closedDoors = useMemo(() => doorsPath(scene, false), [scene]);
   const openDoors = useMemo(() => doorsPath(scene, true), [scene]);
+  const windows = useMemo(() => windowsPath(scene), [scene]);
 
   return (
     <svg
@@ -73,6 +76,18 @@ export const SceneLines = memo(function SceneLines({ scene, media }: SceneLinesP
             vectorEffect="non-scaling-stroke"
           />
         )}
+        {windows && (
+          <>
+            <path d={windows} stroke={OUTLINE} strokeWidth={5} vectorEffect="non-scaling-stroke" />
+            <path
+              data-windows=""
+              d={windows}
+              stroke={WINDOW_COLOR}
+              strokeWidth={3}
+              vectorEffect="non-scaling-stroke"
+            />
+          </>
+        )}
       </g>
     </svg>
   );
@@ -98,10 +113,12 @@ export const DoorHandles = memo(function DoorHandles({
   onToggle,
   onRemove,
 }: DoorHandlesProps) {
-  if (doors.length === 0) return null;
+  // A window never opens: no button (the Walls tool still selects and removes it)
+  const openable = doors.filter((door) => !door.window);
+  if (openable.length === 0) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
-      {doors.map((door) => {
+      {openable.map((door) => {
         const middle = { x: (door.a.x + door.b.x) / 2, y: (door.a.y + door.b.y) / 2 };
         const at = mapToOriented(middle, media, orientation);
         return (

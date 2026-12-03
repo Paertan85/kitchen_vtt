@@ -201,12 +201,18 @@ export interface MapGrid {
  */
 export type WallLine = number[];
 
-/** A door: a segment that blocks like a wall while closed. Map natural pixels. */
+/**
+ * A door: a segment that blocks like a wall while closed. Map natural pixels.
+ * A window (`window`) is never open: it lets light through, and stops the
+ * fog tools unless the DM's setting fogThroughWindows says otherwise.
+ */
 export interface SceneDoor {
   id: string;
   a: Point;
   b: Point;
   open: boolean;
+  /** A window, not a door; left out for a door */
+  window?: true;
 }
 
 /** A light from a Universal VTT file. Map natural pixels. */
@@ -368,6 +374,8 @@ export interface LibrarySettings {
    * on the player screen; off on slower computers, so nothing is drawn or run
    */
   showLighting: boolean;
+  /** Whether the fog tools reveal and cover through windows on maps with walls; off, they stop at them */
+  fogThroughWindows: boolean;
   /**
    * The folder the DM chose for the slideshow; the library's own slideshow
    * folder when not set. Only the main process sets it, from its folder dialog.

@@ -299,6 +299,9 @@ export interface DmSettings {
   /** Whether Universal VTT maps' lights and darkness are drawn on the player screen */
   showLighting: boolean;
   toggleLighting: () => void;
+  /** Whether the fog tools reveal and cover through windows; off, they stop at them */
+  fogThroughWindows: boolean;
+  toggleFogThroughWindows: () => void;
   /** The player screen's diagonal, for the true-scale grid; null when not set */
   screenDiagonal: number | null;
   setScreenDiagonal: (diagonal: number | null) => void;
@@ -484,8 +487,6 @@ export function useDmController(): DmController {
   const fog = useFog();
   const effects = useEffectLayer();
   const { whenIdle: fogIdle, setBlockers: setFogBlockers } = fog;
-  // Fog strokes and shapes stop at the map's walls and closed doors
-  useEffect(() => setFogBlockers(scene ? blockingSegments(scene) : null), [scene, setFogBlockers]);
   const { whenIdle: effectsIdle } = effects;
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
   // Fog tool: brush, freehand lasso, rectangle, circle, or marking out rooms
@@ -540,7 +541,15 @@ export function useDmController(): DmController {
     showRuleHints,
     // Lights and darkness of Universal VTT maps on the player screen
     showLighting,
+    // Whether the fog tools stop at windows
+    fogThroughWindows,
   } = settings;
+  // Fog strokes and shapes stop at the map's walls and closed doors, and at
+  // its windows unless the setting lets the fog through them
+  useEffect(
+    () => setFogBlockers(scene ? blockingSegments(scene, !fogThroughWindows) : null),
+    [scene, fogThroughWindows, setFogBlockers],
+  );
   const showRulerRef = useRef(false);
   showRulerRef.current = showRulerToPlayers;
   const rulerRef = useRef<RulerState | null>(null);
@@ -1527,6 +1536,7 @@ export function useDmController(): DmController {
   const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
   const handleToggleLighting = () => updateSettings({ showLighting: !showLighting });
+  const handleToggleFogThroughWindows = () => updateSettings({ fogThroughWindows: !fogThroughWindows });
 
   const handleMovementRuleChange = (rule: MovementRule) => updateSettings({ diagonalRule: rule });
   const handleOpacityChange = (layer: OpacityLayer, value: number, save: boolean) =>
@@ -1916,6 +1926,7 @@ export function useDmController(): DmController {
     setSlideshowSeconds: (seconds: number) => updateSettings({ slideshowSeconds: seconds }),
     toggleRuleHints: handleToggleRuleHints,
     toggleLighting: handleToggleLighting,
+    toggleFogThroughWindows: handleToggleFogThroughWindows,
     setScreenDiagonal: (diagonal: number | null) => updateSettings({ playerScreenDiagonal: diagonal }),
     setGridSize: (size: number) => updateSettings({ gridSize: size }),
     setPortraitRotation: (value: number) => updateSettings({ portraitRotation: value }),
@@ -1940,6 +1951,7 @@ export function useDmController(): DmController {
       slideshowSeconds,
       showRuleHints,
       showLighting,
+      fogThroughWindows,
       screenDiagonal,
       gridSize,
       portraitRotation,
@@ -1964,6 +1976,7 @@ export function useDmController(): DmController {
       slideshowSeconds,
       showRuleHints,
       showLighting,
+      fogThroughWindows,
       screenDiagonal,
       gridSize,
       portraitRotation,

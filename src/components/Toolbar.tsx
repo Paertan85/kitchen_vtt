@@ -119,7 +119,7 @@ const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
     mode: 'select',
     label: 'Select',
     title:
-      'Select: click a wall, door or light to select it, then drag it to move it, or drag a square handle to move that end (walls and doors that meet there move too). Delete removes it.',
+      'Select: click a wall, door, window or light to select it, then drag it to move it, or drag a square handle to move that end (walls and doors that meet there move too). Delete removes it.',
   },
   {
     mode: 'wall',
@@ -137,6 +137,12 @@ const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
     mode: 'door',
     label: 'Door',
     title: 'Door: drag along a wall to put a closed door in it. Click the door’s handle to open or close it.',
+  },
+  {
+    mode: 'window',
+    label: 'Window',
+    title:
+      'Window: drag along a wall to put a window in it. Light passes through it; the fog tools stop at it unless Settings lets the fog through windows.',
   },
   {
     mode: 'light',

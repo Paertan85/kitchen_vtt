@@ -12,10 +12,14 @@ All notable changes to this project are documented here. The format is based on
   others), added like any map. The image is decoded straight into the
   library, without holding the file's text or a second copy in memory (a
   210 MB file takes under half a second), and the grid comes from the file.
-  Walls and doors show in the DM window only; a click on a door's handle in
-  the View tool opens or closes it, kept for each map. The fog
-  tools stop at walls and closed doors, on the side where a stroke or lasso
-  starts (a rectangle or circle: its middle). The file's lights, with shadows from walls and closed doors, and
+  Walls, doors and windows show in the DM window only; a click on a door's handle in
+  the View tool opens or closes it, kept for each map. A portal the file
+  marks as not closed, which is how Dungeondraft writes a window, comes in as
+  a window. The fog
+  tools stop at walls, closed doors and windows, on the side where a stroke or lasso
+  starts (a rectangle or circle: its middle), so revealing a room doesn't
+  show the street through its windows; **Settings → Fog passes through
+  windows** lets the fog tools through them. Light always passes windows. The file's lights, with shadows from walls and closed doors, and
   its darkness show on the player screen (a file with its lighting painted
   into the image starts in daylight, as the image shows it), drawn only when a light, a door or
   the map changes; **Settings → Show lighting on the player screen** turns
@@ -31,13 +35,13 @@ All notable changes to this project are documented here. The format is based on
   or rock beyond its outer wall. The player screen draws a map's darkness
   in the same step that shows the map, so it never shows at full brightness
   first.
-- **Walls tool** (W), on the left: draw walls, rooms, doors and lights on
+- **Walls tool** (W), on the left: draw walls, rooms, doors, windows and lights on
   any map, or fix those a Universal VTT file brought. **Wall** draws point
   by point, each point snapping to a wall's end, onto a wall (a T join) or,
   with Ctrl, to the grid, and Shift keeps it to 45° steps; a click on the
   first point closes the walls round. **Room** drags a rectangle of four
   walls. **Door** drags a door along a wall and cuts the wall there, even
-  across a bend. **Select** picks a wall, door or light to drag it or one of
+  across a bend; **Window** puts a window in a wall the same way. **Select** picks a wall, door or light to drag it or one of
   its ends (walls and doors meeting there move along), and Delete removes
   it. **Light** puts down a candle, torch, lamp, lantern or magical light,
   with its reach in feet and a colour (one dropped exactly on a wall moves

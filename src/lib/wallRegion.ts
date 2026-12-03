@@ -1,9 +1,9 @@
 // Fog stops at walls: the part of a fog mask a stroke or shape may change,
-// worked out once when it ends. The walls and closed doors (blockingSegments
-// in scene.ts) are drawn into a grid of mask pixels, and the space around the
-// point the stroke started from is filled up to them, within the box the
-// stroke covers; the stroke then changes the mask only there, so revealing
-// one room doesn't spill into the next.
+// worked out once when it ends. The walls, closed doors and windows
+// (blockingSegments in scene.ts) are drawn into a grid of mask pixels, and
+// the space around the point the stroke started from is filled up to them,
+// within the box the stroke covers; the stroke then changes the mask only
+// there, so revealing one room doesn't spill into the next.
 //
 // Pure functions on typed arrays, with no DOM access, so they can be tested
 // in Node; useFog turns the result into a canvas.

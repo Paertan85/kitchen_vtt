@@ -74,13 +74,20 @@ export function normalizeScene(value: unknown): MapScene {
   if (Array.isArray(raw.doors)) {
     for (const door of raw.doors) {
       if (doors.length >= MAX_DOORS) break;
-      const { id, a, b, open } = (door && typeof door === 'object' ? door : {}) as Record<string, unknown>;
+      const { id, a, b, open, window } = (door && typeof door === 'object' ? door : {}) as Record<
+        string,
+        unknown
+      >;
       if (typeof id !== 'string' || !DOOR_ID.test(id) || seen.has(id)) continue;
       const from = normalizePoint(a);
       const to = normalizePoint(b);
       if (!from || !to) continue;
       seen.add(id);
-      doors.push({ id, a: from, b: to, open: open === true });
+      doors.push(
+        window === true
+          ? { id, a: from, b: to, open: false, window: true }
+          : { id, a: from, b: to, open: open === true },
+      );
     }
   }
   const lights: SceneLight[] = [];
@@ -112,11 +119,14 @@ export function normalizeScene(value: unknown): MapScene {
 }
 
 /**
- * What blocks light and fog: every wall segment and every closed door, as a
- * flat list x1, y1, x2, y2, … (four numbers a segment).
+ * What blocks light, or the fog tools: every wall segment and every closed
+ * door, as a flat list x1, y1, x2, y2, … (four numbers a segment). Windows
+ * block only with `windows` (the fog tools, unless the DM lets the fog through
+ * them); light always passes them.
  */
-export function blockingSegments(scene: MapScene): Float64Array {
-  let count = scene.doors.filter((door) => !door.open).length;
+export function blockingSegments(scene: MapScene, windows = false): Float64Array {
+  const blocks = (door: SceneDoor) => (door.window ? windows : !door.open);
+  let count = scene.doors.filter(blocks).length;
   for (const line of scene.walls) count += line.length / 2 - 1;
   const out = new Float64Array(count * 4);
   let at = 0;
@@ -129,7 +139,7 @@ export function blockingSegments(scene: MapScene): Float64Array {
     }
   }
   for (const door of scene.doors) {
-    if (door.open) continue;
+    if (!blocks(door)) continue;
     out[at++] = door.a.x;
     out[at++] = door.a.y;
     out[at++] = door.b.x;
@@ -138,10 +148,10 @@ export function blockingSegments(scene: MapScene): Float64Array {
   return out;
 }
 
-/** With one door opened or closed. */
+/** With one door opened or closed; a window stays as it is. */
 export const setDoorOpen = (scene: MapScene, id: string, open: boolean): MapScene => ({
   ...scene,
-  doors: scene.doors.map((door) => (door.id === id ? { ...door, open } : door)),
+  doors: scene.doors.map((door) => (door.id === id && !door.window ? { ...door, open } : door)),
 });
 
 // ─── Universal VTT files ──────────────────────────────────────────────────────
@@ -170,11 +180,13 @@ export interface UvttContent {
 }
 
 /**
- * The grid, walls, doors and lights in a Universal VTT file's JSON. Positions
- * there are in grid squares from `map_origin`; here they become map pixels.
- * Line-of-sight objects (`objects_line_of_sight`) and windows are left out:
- * they only matter for line of sight, which the app doesn't have. Null when
- * the file has no usable `resolution`.
+ * The grid, walls, doors, windows and lights in a Universal VTT file's JSON.
+ * Positions there are in grid squares from `map_origin`; here they become map
+ * pixels. The format has no windows of its own: Dungeondraft writes a window
+ * as a portal that isn't `closed` (its doors are written closed), so such a
+ * portal becomes a window. Line-of-sight objects (`objects_line_of_sight`)
+ * are left out: they only matter for line of sight, which the app doesn't
+ * have. Null when the file has no usable `resolution`.
  */
 export function uvttContent(json: unknown): UvttContent | null {
   const raw = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
@@ -223,7 +235,13 @@ export function uvttContent(json: unknown): UvttContent | null {
       if (!Array.isArray(bounds) || bounds.length < 2) return;
       const a = toPixels(bounds[0]);
       const b = toPixels(bounds[bounds.length - 1]);
-      if (a && b) doors.push({ id: `door${index + 1}`, a, b, open: closed === false });
+      if (a && b) {
+        doors.push(
+          closed === false
+            ? { id: `door${index + 1}`, a, b, open: false, window: true }
+            : { id: `door${index + 1}`, a, b, open: false },
+        );
+      }
     });
   }
   const lights: unknown[] = [];

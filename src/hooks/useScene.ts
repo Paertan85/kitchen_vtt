@@ -1,5 +1,5 @@
 // The loaded map's walls, doors and lights in the DM window: opening and
-// closing doors, the Walls tool's changes (walls, rooms, doors, lights, the
+// closing doors, the Walls tool's changes (walls, rooms, doors, windows, lights, the
 // darkness, moving and removing them), what it has selected, undo for those
 // changes, and saving.
 //
@@ -49,8 +49,8 @@ export interface SceneEdits {
   addWall: (points: Point[], closed: boolean) => void;
   /** A room's four walls, the rectangle from `a` to `b` */
   addRoom: (a: Point, b: Point) => void;
-  /** A new closed door; one drawn along a wall is cut into it (sceneEdits.addDoor) */
-  addDoor: (a: Point, b: Point, tolerance: number) => void;
+  /** A new closed door, or a window; one drawn along a wall is cut into it (sceneEdits.addDoor) */
+  addDoor: (a: Point, b: Point, tolerance: number, window?: boolean) => void;
   /** Wall points and door ends on `targets` moved by (dx, dy), as one undo step */
   move: (targets: Point[], dx: number, dy: number) => void;
   /** A new light, which is then selected */
@@ -196,14 +196,17 @@ export function useScene(
         if (wallPointCount(current()) + 5 > MAX_WALL_POINTS) return wallsFull();
         commit((scene) => addRoom(scene, a, b));
       },
-      addDoor: (a, b, tolerance) => {
+      addDoor: (a, b, tolerance, window = false) => {
         if (current().doors.length >= MAX_DOORS) {
-          notify(`A map can have up to ${MAX_DOORS} doors. Remove a door to put in another.`, 'error');
+          notify(
+            `A map can have up to ${MAX_DOORS} doors and windows. Remove one to put in another.`,
+            'error',
+          );
           return;
         }
         // Cutting the wall adds up to two points
         if (wallPointCount(current()) + 2 > MAX_WALL_POINTS) return wallsFull();
-        commit((scene) => addDoor(scene, a, b, tolerance));
+        commit((scene) => addDoor(scene, a, b, tolerance, window));
       },
       move: (targets, dx, dy) => {
         commit((scene) => moveVertices(scene, targets, dx, dy));
