@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+## 1.8.0 - 2026-12-03
+
 ### Added
 
 - **Universal VTT maps** (`.dd2vtt`, `.uvtt`, `.df2vtt`, from Dungeondraft and
