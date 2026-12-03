@@ -20,7 +20,9 @@ import { mapToOriented, type Orientation, type Size } from '../lib/geometry';
 import { doorsPath, wallsPath, windowsPath } from '../lib/sceneEdits';
 
 export const WALL_COLOR = 'rgb(95 208 224)';
-export const CLOSED_DOOR_COLOR = 'rgb(245 166 35)';
+// A closed door blocks as a wall does, so it is the wall's colour: thicker,
+// with its handle. Open, it is green.
+export const CLOSED_DOOR_COLOR = WALL_COLOR;
 const OPEN_DOOR_COLOR = 'rgb(69 182 73)';
 export const WINDOW_COLOR = 'rgb(190 150 255)';
 const OUTLINE = 'rgb(0 0 0 / 0.6)';
