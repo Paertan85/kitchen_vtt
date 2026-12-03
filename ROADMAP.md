@@ -7,12 +7,6 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 ## Next
 
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
-- **Universal VTT support** (`.dd2vtt`, `.uvtt`, from Dungeondraft and others), everything in the file except what needs tokens. After the rest of **Next**, since the group plays with plain images; for a DM who uses the same maps in an online VTT.
-  - **The map and its grid:** the image is decoded straight to a library file, without keeping the file's base64 text or a second copy in memory (exports can be 100 MB or more), and the grid is set from the file's `resolution`, so it needs no measuring.
-  - **Walls and doors**, shown to the DM only, as a guide while revealing fog. A click opens or closes a door, saved for each map. The DM can fix walls the export got wrong (gaps, stray lines). They are saved with the map, validated in the main process and limited in number, as rooms are.
-  - **Fog stops at walls:** the fog tools reveal and cover only on the side of the walls and closed doors where the stroke or shape starts, so revealing one room doesn't spill into the next; an open door lets it through. The clipping is worked out when the stroke ends, as the fog is sent now, not while it is painted.
-  - **Lighting**, on by default, as a setting in the menu (☰) that can be turned off on slower computers: the file's lights, with their range and colour, shadows cast by the walls and closed doors, and the ambient darkness. When the file says the lighting is already in the image (`baked_lighting`), only the darkness applies. The darkness can share the Time of day layer, which already multiplies the map by one colour. Drawn only when a light, a door or the map changes, never every frame; with the setting off, nothing is drawn and nothing runs.
-  - Not included: tokens, line of sight, and the windows and see-through objects that only matter for line of sight (see **Decided against**).
 
 ## Ideas
 
@@ -57,7 +51,7 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 
 - **Showing fog strokes to players while they are painted.** Players see a stroke when the mouse is released, so a room is revealed all at once, and the mask is encoded once per stroke rather than continuously.
 - **Areas snapping to the grid by default.** Some spells start in the middle of a square and others anywhere at all, so areas move freely; holding Ctrl snaps them.
-- **Tokens and line of sight.** The group plays with minis on the table, so the app has no tokens, and without them there is nothing to see from. The walls, doors and lighting in Universal VTT files are planned without them (see **Next**): the walls keep the DM's fog tools inside a room, but nothing reveals what a figure could see.
+- **Tokens and line of sight.** The group plays with minis on the table, so the app has no tokens, and without them there is nothing to see from. Walls, doors and lighting (from Universal VTT files, or drawn in the Walls tool) work without them: the walls keep the DM's fog tools inside a room, but nothing reveals what a figure could see.
 - **“Explored” fog** (areas the party has left shown dimmed) **and weather overlays** (rain, snow or mist over the map). Explored fog needs a second fog mask for every map, and an overlay a second video playing on top of the map, which costs on a low-end laptop. Not planned for Mini VTT; a fork is welcome to add them.
 - **A crossfade between maps.** It would hold both maps in the player window at once: twice the memory for a very large map, and two video decoders for video maps. The fade through black holds one at a time.
 - **Drawing on the player screen.** The ruler with **Show players**, and Ping, cover pointing things out.
