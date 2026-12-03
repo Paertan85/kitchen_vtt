@@ -20,7 +20,17 @@ All notable changes to this project are documented here. The format is based on
   into the image starts in daylight, as the image shows it), drawn only when a light, a door or
   the map changes; **Settings → Show lighting on the player screen** turns
   them off, and then nothing is drawn or run. Project files carry the walls,
-  doors and lights.
+  doors and lights. Image text written in unusual ways is read too
+  (escaped, broken into lines or pieces, or given twice), a JPEG turned by
+  its own orientation tag keeps its grid and walls on the picture as shown,
+  and a file copied in the file manager can be pasted into **Maps** with
+  Ctrl+V. On a map with walls, a fog stroke works only on the part of the
+  fog it covers, so it costs no more on a large map or in a large room.
+  A light sitting exactly on a wall or door (a torch hung there) lights
+  only one side of it: the smaller, so the room rather than the open ground
+  or rock beyond its outer wall. The player screen draws a map's darkness
+  in the same step that shows the map, so it never shows at full brightness
+  first.
 - **Walls tool** (W), on the left: draw walls, rooms, doors and lights on
   any map, or fix those a Universal VTT file brought. **Wall** draws point
   by point, each point snapping to a wall's end, onto a wall (a T join) or,
@@ -30,7 +40,8 @@ All notable changes to this project are documented here. The format is based on
   across a bend. **Select** picks a wall, door or light to drag it or one of
   its ends (walls and doors meeting there move along), and Delete removes
   it. **Light** puts down a candle, torch, lamp, lantern or magical light,
-  with its reach in feet and a colour, and **Darkness** sets how dark the
+  with its reach in feet and a colour (one dropped exactly on a wall moves
+  just off it, to the side it lights), and **Darkness** sets how dark the
   map is where no light reaches, from daylight to pitch black. Right-click
   removes a wall, door or light; undo and redo work as in the other tools.
 - **Choose the player screen:** an arrow beside **Player screen** lists the

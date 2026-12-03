@@ -8,6 +8,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { Button } from '../ui/controls';
 import { Menu, type MenuItem } from '../ui/Menu';
 import { gridSquares } from '../lib/grid';
+import { UVTT_EXTENSIONS } from '../lib/scene';
 import { keyLabel, shortcutsPaused } from '../lib/platform';
 import { drawThumbnail, toDataUrl } from '../lib/thumbnail';
 import type { DmLibrary, DmPlayerScreen, OrientationChange } from '../hooks/useDmController';
@@ -22,6 +23,9 @@ interface MapLibraryPanelProps {
 }
 
 type Tab = 'maps' | 'handouts';
+
+/** Whether a file's name says it is a Universal VTT file (.dd2vtt, .uvtt, .df2vtt). */
+const isUvttName = (name: string) => UVTT_EXTENSIONS.includes(name.split('.').pop()?.toLowerCase() ?? '');
 
 type ListProps = Pick<MapLibraryPanelProps, 'library' | 'playerScreen'>;
 
@@ -39,14 +43,17 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
   const hasFiles = (event: React.DragEvent) => event.dataTransfer.types.includes('Files');
 
   // Ctrl+V anywhere in the window but a text field or a dialog: a screenshot,
-  // a picture copied from a web page, or picture files copied in a file manager.
+  // a picture copied from a web page, or picture, video or Universal VTT files
+  // copied in a file manager.
   // Pasting a copied fog room takes the key before this (FogRoomsLayer).
   const { pasteMaps, pasteHandouts } = library;
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       if (shortcutsPaused(event.target)) return;
+      // A Universal VTT file has no picture type: its name tells
       const files = Array.from(event.clipboardData?.files ?? []).filter(
-        (file) => file.type.startsWith('image/') || (isMaps && file.type === 'video/webm'),
+        (file) =>
+          file.type.startsWith('image/') || (isMaps && (file.type === 'video/webm' || isUvttName(file.name))),
       );
       if (files.length === 0) return;
       event.preventDefault();

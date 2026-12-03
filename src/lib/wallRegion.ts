@@ -1,8 +1,9 @@
 // Fog stops at walls: the part of a fog mask a stroke or shape may change,
 // worked out once when it ends. The walls and closed doors (blockingSegments
 // in scene.ts) are drawn into a grid of mask pixels, and the space around the
-// point the stroke started from is filled up to them; the stroke then changes
-// the mask only there, so revealing one room doesn't spill into the next.
+// point the stroke started from is filled up to them, within the box the
+// stroke covers; the stroke then changes the mask only there, so revealing
+// one room doesn't spill into the next.
 //
 // Pure functions on typed arrays, with no DOM access, so they can be tested
 // in Node; useFog turns the result into a canvas.
@@ -132,27 +133,35 @@ export function rasterizeWalls(
 }
 
 /**
- * The open pixel whose middle is nearest the point (x, y) (mask pixels, not
- * rounded), out to `reach` pixels: a stroke that starts on a wall line counts
- * from the side of it the point is on. A point on the mask's edge counts as
- * inside it. Null when the point is off the mask or every pixel near it is wall.
+ * The open pixel in `box` whose middle is nearest the point (x, y) (mask
+ * pixels, not rounded), out to `reach` pixels: a stroke that starts on a wall
+ * line counts from the side of it the point is on. A point on the box's edge
+ * counts as inside it. Null when the point is outside the box or every pixel
+ * near it is wall.
  */
-function openPixelNear(blocked: Uint8Array, width: number, height: number, x: number, y: number, reach = 3) {
-  if (x < 0 || y < 0 || x > width || y > height) return null;
-  const px = Math.min(x, width - 1e-6);
-  const py = Math.min(y, height - 1e-6);
+function openPixelNear(
+  blocked: Uint8Array,
+  width: number,
+  box: PixelBox,
+  x: number,
+  y: number,
+  reach = 3,
+): { col: number; row: number } | null {
+  if (x < box.x0 || y < box.y0 || x > box.x1 || y > box.y1) return null;
+  const px = Math.min(x, box.x1 - 1e-6);
+  const py = Math.min(y, box.y1 - 1e-6);
   const col0 = Math.floor(px);
   const row0 = Math.floor(py);
-  if (!blocked[row0 * width + col0]) return row0 * width + col0;
-  let best: number | null = null;
+  if (!blocked[row0 * width + col0]) return { col: col0, row: row0 };
+  let best: { col: number; row: number } | null = null;
   let bestDistance = Infinity;
-  for (let row = Math.max(0, row0 - reach); row <= Math.min(height - 1, row0 + reach); row++) {
-    for (let col = Math.max(0, col0 - reach); col <= Math.min(width - 1, col0 + reach); col++) {
+  for (let row = Math.max(box.y0, row0 - reach); row <= Math.min(box.y1 - 1, row0 + reach); row++) {
+    for (let col = Math.max(box.x0, col0 - reach); col <= Math.min(box.x1 - 1, col0 + reach); col++) {
       if (blocked[row * width + col]) continue;
       const distance = (col + 0.5 - px) ** 2 + (row + 0.5 - py) ** 2;
       if (distance < bestDistance) {
         bestDistance = distance;
-        best = row * width + col;
+        best = { col, row };
       }
     }
   }
@@ -161,21 +170,27 @@ function openPixelNear(blocked: Uint8Array, width: number, height: number, x: nu
 
 /**
  * Fill the space around mask pixel (x, y) up to the walls (4-connected, so a
- * diagonal wall holds): `region` gets 1 there and 0 elsewhere. A scanline
- * fill with its own stack, never recursion. Returns false, leaving `region`
- * empty, when there is no open pixel at the point.
+ * diagonal wall holds), inside `box` only: the part of the mask a stroke or
+ * shape can have changed, so the fill costs what the stroke covers, not the
+ * whole room (or the whole map, outdoors). A wall that cuts across the box
+ * stops it even where it could go round outside the box: the stroke changes
+ * only what is on its own side within reach. `blocked` is the whole mask
+ * (`width` pixels a row); the result is the box's own, a row of its width
+ * after another: 1 in the region, 0 elsewhere. Null when there is no open
+ * pixel at the point. A scanline fill with its own stack, never recursion.
  */
 export function floodRegion(
   blocked: Uint8Array,
   width: number,
-  height: number,
+  box: PixelBox,
   x: number,
   y: number,
-  region: Uint8Array,
-): boolean {
-  region.fill(0);
-  const start = openPixelNear(blocked, width, height, x, y);
-  if (start === null) return false;
+): Uint8Array | null {
+  const start = openPixelNear(blocked, width, box, x, y);
+  if (start === null) return null;
+  const boxWidth = box.x1 - box.x0;
+  const boxHeight = box.y1 - box.y0;
+  const region = new Uint8Array(boxWidth * boxHeight);
   let stack = new Int32Array(1024);
   let top = 0;
   const push = (index: number) => {
@@ -186,22 +201,27 @@ export function floodRegion(
     }
     stack[top++] = index;
   };
-  const open = (index: number) => blocked[index] === 0 && region[index] === 0;
-  push(start);
+  // `index` is the box's; the wall under it is at the same place on the whole mask
+  const open = (index: number) => {
+    if (region[index] !== 0) return false;
+    const row = Math.floor(index / boxWidth);
+    return blocked[(box.y0 + row) * width + box.x0 + (index - row * boxWidth)] === 0;
+  };
+  push((start.row - box.y0) * boxWidth + (start.col - box.x0));
   while (top > 0) {
     const index = stack[--top];
     if (!open(index)) continue;
-    const row = Math.floor(index / width);
-    const rowStart = row * width;
+    const row = Math.floor(index / boxWidth);
+    const rowStart = row * boxWidth;
     let left = index;
     while (left > rowStart && open(left - 1)) left--;
     let right = index;
-    while (right < rowStart + width - 1 && open(right + 1)) right++;
+    while (right < rowStart + boxWidth - 1 && open(right + 1)) right++;
     region.fill(1, left, right + 1);
     // Seed each open run in the rows above and below
     for (const next of [row - 1, row + 1]) {
-      if (next < 0 || next >= height) continue;
-      const shift = (next - row) * width;
+      if (next < 0 || next >= boxHeight) continue;
+      const shift = (next - row) * boxWidth;
       let inRun = false;
       for (let at = left + shift; at <= right + shift; at++) {
         if (open(at)) {
@@ -211,43 +231,41 @@ export function floodRegion(
       }
     }
   }
-  return true;
+  return region;
 }
 
 /**
- * The region inside `box`, as RGBA for a canvas: opaque where the stroke may
- * change the mask (the filled region, and the walls along it, see
- * WALL_REACH), clear elsewhere. Only the box is read, so this costs what the
- * stroke covers, not the whole map.
+ * The region (floodRegion's, for `box`) as RGBA for a canvas the box's size:
+ * opaque where the stroke may change the mask (the filled region, and the
+ * walls along it, see WALL_REACH), clear elsewhere.
  */
 export function regionPixels(
   region: Uint8Array,
   blocked: Uint8Array,
   width: number,
-  height: number,
   box: PixelBox,
 ): Uint8ClampedArray<ArrayBuffer> {
   const boxWidth = box.x1 - box.x0;
   const boxHeight = box.y1 - box.y0;
   const pixels = new Uint8ClampedArray(Math.max(0, boxWidth * boxHeight * 4));
-  for (let y = box.y0; y < box.y1; y++) {
-    for (let x = box.x0; x < box.x1; x++) {
-      const index = y * width + x;
+  for (let y = 0; y < boxHeight; y++) {
+    for (let x = 0; x < boxWidth; x++) {
+      const index = y * boxWidth + x;
       let inside = region[index] === 1;
-      if (!inside && blocked[index]) {
+      if (!inside && blocked[(box.y0 + y) * width + box.x0 + x]) {
         for (let oy = -WALL_REACH; oy <= WALL_REACH && !inside; oy++) {
           const row = y + oy;
-          if (row < 0 || row >= height) continue;
+          if (row < 0 || row >= boxHeight) continue;
           for (let ox = -WALL_REACH; ox <= WALL_REACH; ox++) {
             const col = x + ox;
-            if (col >= 0 && col < width && region[row * width + col] === 1) {
+            if (col >= 0 && col < boxWidth && region[row * boxWidth + col] === 1) {
               inside = true;
               break;
             }
           }
         }
       }
-      if (inside) pixels[((y - box.y0) * boxWidth + (x - box.x0)) * 4 + 3] = 255;
+      if (inside) pixels[index * 4 + 3] = 255;
     }
   }
   return pixels;

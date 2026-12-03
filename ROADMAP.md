@@ -7,13 +7,6 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 ## Next
 
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
-- **Fixes for walls and lighting**, left from the review of the Walls tool and Universal VTT maps. None of them touch maps without walls:
-  - A light put exactly on a wall lights both sides of it.
-  - On a map with walls, each fog stroke copies the whole fog mask and fills a room, which is heavier on a slow laptop than it needs to be.
-  - When the DM switches maps, the player screen can show the new map at full brightness for a moment before its darkness comes.
-  - Some unusually written `.dd2vtt` files (escaped or broken-up image text, or the image given twice) may not import.
-  - A map from a JPEG that is turned by its own orientation tag can get the wrong size when the grid is fitted to the image.
-  - Pasting a `.dd2vtt` copied in the file manager doesn't add it; adding it as a file does.
 
 ## Ideas
 

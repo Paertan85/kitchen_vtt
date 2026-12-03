@@ -16,7 +16,7 @@ import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
 import { normalizeScene, sceneHasContent, uvttContent } from '../src/lib/scene';
-import { fitToImage, isUvttPath, splitUvtt, UvttError } from './uvtt';
+import { fitToImage, isUvttPath, lightsOffWalls, orientContent, splitUvtt, UvttError } from './uvtt';
 import { isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { mediaUrlOf } from '../src/lib/media';
 import { cleanSettingsPatch, isLibraryId } from '../src/lib/settings';
@@ -50,6 +50,7 @@ import {
   isCompletePng,
   probeImage,
   readHeader,
+  readJpegOrientation,
   readVideoSize,
   sniffVideoCodec,
   toDataUrl,
@@ -400,7 +401,11 @@ async function addUvttMap(sourcePath: string): Promise<MapEntryMeta | null> {
     if (!probe.size) throw new UvttError('Unreadable image');
     const size = probe.size;
     if (probe.thumb) await fs.writeFile(path.join(dir, 'thumb.png'), probe.thumb);
-    const { grid, scene } = fitToImage(content, size);
+    // A JPEG turned by its orientation tag is shown turned: its walls turn with it
+    const orientation = ext === 'jpg' ? readJpegOrientation(header) : 1;
+    const fitted = fitToImage(orientContent(content, orientation, size), size);
+    const { grid } = fitted;
+    const scene = lightsOffWalls(fitted.scene);
     const hasScene = sceneHasContent(scene);
     if (hasScene) await writeScene(dir, scene);
 

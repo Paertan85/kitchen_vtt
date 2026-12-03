@@ -1525,7 +1525,7 @@ app.whenReady().then(async () => {
 
     // ── Lighting (Universal VTT maps) ───────────────────────────────────────
     {
-      const { lightingFrom, lightReaches, normalizeLighting, visibilityPolygon } = lightingLib;
+      const { lightingFrom, lightReaches, normalizeLighting, placeOffWalls, visibilityPolygon } = lightingLib;
       const light = { x: 0, y: 0, range: 100, color: '#ffcc88', intensity: 1 };
       // A wall from (50, -20) to (50, 20), between the light and (80, 0)
       const wall = [50, -20, 50, 20];
@@ -1552,7 +1552,33 @@ app.whenReady().then(async () => {
         'a closed door casts a shadow, an open one lets the light through',
         !lightReaches(light, 80, 0, closed.segments) && lightReaches(light, 80, 0, opened.segments),
       );
-      check('a torch on a wall still lights its room', lightReaches({ ...light, x: 50, y: 0 }, 20, 0, wall));
+      {
+        // A room 0 to 50 across, -20 to 20 down, inside open ground: a torch
+        // exactly on its right wall, and one in its top-left corner
+        const roomWalls = [0, -20, 50, -20, 50, -20, 50, 20, 50, 20, 0, 20, 0, 20, 0, -20];
+        const onWall = { ...light, x: 50, y: 0 };
+        const inCorner = { ...light, x: 0, y: -20 };
+        check(
+          'a light exactly on a wall lights the smaller side of it (the room), not both',
+          lightReaches(onWall, 20, 0, roomWalls) &&
+            !lightReaches(onWall, 80, 0, roomWalls) &&
+            lightReaches(inCorner, 10, -10, roomWalls) &&
+            !lightReaches(inCorner, -10, -30, roomWalls) &&
+            !lightReaches(inCorner, 10, -30, roomWalls),
+        );
+        const moved = placeOffWalls(onWall, roomWalls);
+        check(
+          'a light on a wall is moved just off it, into the room; one off the walls stays as it is',
+          moved.x === 49.5 && moved.y === 0 && placeOffWalls({ ...light, x: 25 }, roomWalls).x === 25,
+          JSON.stringify(moved),
+        );
+        // At the free end of a wall the light goes every way, as it did
+        check(
+          'a light at the free end of a wall lights both sides of it',
+          lightReaches({ ...light, x: 50, y: 20 }, 30, 0, wall) &&
+            lightReaches({ ...light, x: 50, y: 20 }, 70, 0, wall),
+        );
+      }
       check(
         'a scene without darkness sends no lighting, lights or not: they can’t brighten the map',
         lightingFrom('m_lit', { ...scene(false), ambient: '#ffffff' }) === null &&
@@ -2984,6 +3010,108 @@ app.whenReady().then(async () => {
         noImage === null && notJson === null && notImage === null && (await folderCount()) === before,
       );
 
+      // Image text written in unusual ways: escaped, broken into lines or
+      // pieces, or the image given twice
+      const plain = uvttImage.toString('base64');
+      const decodedImage = async (entry) =>
+        entry ? await fs.readFile(path.join(tmp, 'library', entry.id, 'image.png')) : null;
+      const sameImage = async (entry) => (await decodedImage(entry))?.equals(uvttImage) === true;
+      // Every `+`, `/` and `=`, and the first character, as JSON unicode escapes
+      const backslash = String.fromCharCode(92);
+      const newline = String.fromCharCode(10);
+      const unicodeEscape = (c) => `${backslash}u${c.charCodeAt(0).toString(16).padStart(4, '0')}`;
+      const escapedText = unicodeEscape(plain[0]) + plain.slice(1).replace(/[+/=]/g, unicodeEscape);
+      const rawUvtt = (imageText) =>
+        Buffer.from(
+          `{"format":0.3,"resolution":${JSON.stringify(dungeon.resolution)},"image":"${imageText}"}`,
+        );
+      const escapedMap = await lib.addMap(await fixture('Escaped.dd2vtt', rawUvtt(escapedText)));
+      // Lines of 76 characters, as base64 tools write them, joined by escaped
+      // line breaks, and some by line breaks as they are
+      const lines = plain
+        .match(/.{1,76}/g)
+        .map((line, index) => (index % 2 ? `${backslash}r${backslash}n${line}` : `${newline}${line}`))
+        .join('');
+      const linesMap = await lib.addMap(await fixture('Lines.dd2vtt', rawUvtt(lines)));
+      // Spaces in it, and the image in two pieces, each with its own padding
+      const cutAt = 100;
+      const pieces =
+        uvttImage.subarray(0, cutAt).toString('base64') + ' ' + uvttImage.subarray(cutAt).toString('base64');
+      const piecesMap = await lib.addMap(await fixture('Pieces.dd2vtt', rawUvtt(pieces)));
+      check(
+        'image text with unicode escapes, line breaks, spaces or padded pieces is read',
+        (await sameImage(escapedMap)) && (await sameImage(linesMap)) && (await sameImage(piecesMap)),
+        JSON.stringify([escapedMap?.width, linesMap?.width, piecesMap?.width]),
+      );
+      const twice = (first, second) =>
+        Buffer.from(
+          `{"format":0.3,"resolution":${JSON.stringify(dungeon.resolution)},"image":"${first}","image":"${second}"}`,
+        );
+      const twiceMap = await lib.addMap(
+        await fixture('Twice.dd2vtt', twice(plain, Buffer.from('not the map').toString('base64'))),
+      );
+      const emptyFirst = await lib.addMap(await fixture('Empty first.dd2vtt', twice('', plain)));
+      check(
+        'an image given twice is read once: the first that has anything in it',
+        (await sameImage(twiceMap)) && (await sameImage(emptyFirst)),
+      );
+
+      // A JPEG turned by its orientation tag (the sideways test image, stored
+      // 80 × 40 and shown 40 × 80): the file places its walls on the stored image
+      const turnedJson = (squares) =>
+        Buffer.from(
+          JSON.stringify({
+            format: 0.3,
+            resolution: { map_origin: { x: 0, y: 0 }, map_size: squares, pixels_per_grid: 40 },
+            line_of_sight: [
+              [
+                { x: 0, y: 0 },
+                { x: 2, y: 0 },
+              ],
+            ],
+            lights: [{ position: { x: 0.5, y: 0.5 }, range: 1, intensity: 1, color: 'ffffffff' }],
+            image: sideways.toString('base64'),
+          }),
+        );
+      const turned = await lib.addMap(await fixture('Turned.dd2vtt', turnedJson({ x: 2, y: 1 })));
+      const turnedScene = await lib.loadMapScene(turned?.id);
+      check(
+        'a JPEG turned by its orientation tag keeps its grid size, and its walls and lights turn with it',
+        turned?.width === 40 &&
+          turned.height === 80 &&
+          turned.grid?.cell === 40 &&
+          JSON.stringify(turnedScene?.walls) === '[[0,80,0,0]]' &&
+          turnedScene.lights[0].x === 20 &&
+          turnedScene.lights[0].y === 60,
+        JSON.stringify({ grid: turned?.grid, walls: turnedScene?.walls, lights: turnedScene?.lights }),
+      );
+      // The same, from a file that already counts on the image as shown
+      const upright = await lib.addMap(await fixture('Upright.dd2vtt', turnedJson({ x: 1, y: 2 })));
+      const uprightScene = await lib.loadMapScene(upright?.id);
+      check(
+        'a file whose size fits the turned image as shown is left as it is',
+        upright?.grid?.cell === 40 && JSON.stringify(uprightScene?.walls) === '[[0,0,80,0]]',
+        JSON.stringify({ grid: upright?.grid, walls: uprightScene?.walls }),
+      );
+
+      // A torch exactly on the wall down the middle: moved just off it
+      const torch = await lib.addMap(
+        await fixture(
+          'Torch.dd2vtt',
+          uvttJson({
+            ...dungeon,
+            notes: undefined,
+            lights: [{ position: { x: 1, y: 0.4 }, range: 2, intensity: 1, color: 'ffffffff' }],
+          }),
+        ),
+      );
+      const torchLight = (await lib.loadMapScene(torch?.id))?.lights[0];
+      check(
+        'a light the file puts exactly on a wall is moved just off it',
+        torchLight && Math.abs(torchLight.x - 32) === 0.5 && torchLight.y === 12.8,
+        JSON.stringify(torchLight),
+      );
+
       // A door opened in the DM window, and a scene sent with junk in it
       const opened = { ...scene, doors: scene.doors.map((door) => ({ ...door, open: true })) };
       check('a changed scene is saved', (await lib.saveMapScene(uvtt.id, opened)) === true);
@@ -3359,6 +3487,34 @@ app.whenReady().then(async () => {
           edits.removeLight(changed, 0).lights.length === 0 &&
           edits.lightAt(changed, { x: 12, y: 21 }, 5) === 0,
       );
+      {
+        // A room 0 to 50 by 0 to 40, with a door in its bottom wall
+        const walled = {
+          ...empty,
+          walls: [
+            [0, 0, 50, 0, 50, 40, 30, 40],
+            [20, 40, 0, 40, 0, 0],
+          ],
+          doors: [{ id: 'd1', a: { x: 20, y: 40 }, b: { x: 30, y: 40 }, open: true }],
+        };
+        const torch = { range: 100, color: '#ffa94d', intensity: 1 };
+        const onWall = edits.addLight(walled, { ...torch, x: 50, y: 20 });
+        const onDoor = edits.addLight(walled, { ...torch, x: 25, y: 40 });
+        const dragged = edits.updateLight(edits.addLight(walled, { ...torch, x: 25, y: 20 }), 0, {
+          x: 0,
+          y: 20,
+        });
+        const reach = edits.updateLight(onWall, 0, { range: 80 });
+        check(
+          'the Walls tool keeps a light off a wall or door it is dropped on, on the room’s side',
+          onWall.lights[0].x === 49.5 &&
+            onWall.lights[0].y === 20 &&
+            onDoor.lights[0].y === 39.5 &&
+            dragged.lights[0].x === 0.5 &&
+            reach.lights[0].x === 49.5,
+          JSON.stringify([onWall.lights[0], onDoor.lights[0], dragged.lights[0]]),
+        );
+      }
       check(
         'the darkness is set for the whole map',
         edits.setAmbient(empty, '#2f3545').ambient === '#2f3545' &&
@@ -3374,50 +3530,48 @@ app.whenReady().then(async () => {
     {
       const wallLib = await import('../dist-electron/wallRegion.test.mjs');
       const { rasterizeWalls, floodRegion, regionPixels, pixelBox } = wallLib;
+      // The whole of a mask as the box a fill stays in
+      const whole = (width, height = width) => ({ x0: 0, y0: 0, x1: width, y1: height });
       {
         // A wall across a 100 × 100 mask at y = 20: a start just either side of it
         const across = rasterizeWalls([0, 20, 100, 20], 100, 100, 1, 1);
-        const side = new Uint8Array(100 * 100);
-        const below =
-          floodRegion(across, 100, 100, 50, 20.3, side) &&
-          side[60 * 100 + 50] === 1 &&
-          side[5 * 100 + 50] === 0;
-        const above =
-          floodRegion(across, 100, 100, 50, 19.7, side) &&
-          side[5 * 100 + 50] === 1 &&
-          side[60 * 100 + 50] === 0;
-        const edge = floodRegion(across, 100, 100, 100, 60, side) && side[60 * 100 + 99] === 1;
+        const below = floodRegion(across, 100, whole(100), 50, 20.3);
+        const above = floodRegion(across, 100, whole(100), 50, 19.7);
+        const edge = floodRegion(across, 100, whole(100), 100, 60);
+        const sides = {
+          below: below?.[60 * 100 + 50] === 1 && below[5 * 100 + 50] === 0,
+          above: above?.[5 * 100 + 50] === 1 && above[60 * 100 + 50] === 0,
+          edge: edge?.[60 * 100 + 99] === 1,
+        };
         check(
           'fog stops at walls: a stroke starting just past a wall fills its own side; one on the mask’s edge counts',
-          below && above && edge,
-          JSON.stringify({ below, above, edge }),
+          sides.below && sides.above && sides.edge,
+          JSON.stringify(sides),
         );
       }
       const size = 100;
-      const at = (region, x, y) => region[y * size + x];
+      const all = whole(size);
+      const at = (region, x, y) => region?.[y * size + x];
       // A square room, 20 to 60, with a doorway in its right wall from y 35 to 45
       const room = [60, 35, 60, 20, 60, 20, 20, 20, 20, 20, 20, 60, 20, 60, 60, 60, 60, 60, 60, 45];
       const door = [60, 35, 60, 45];
-      const region = new Uint8Array(size * size);
       const closed = rasterizeWalls([...room, ...door], size, size, 1, 1);
+      let region = floodRegion(closed, size, all, 40, 40);
       check(
         'fog stops at walls: from inside a room with its door closed, only the room',
-        floodRegion(closed, size, size, 40, 40, region) &&
-          at(region, 40, 40) === 1 &&
-          at(region, 80, 40) === 0 &&
-          at(region, 5, 5) === 0,
+        at(region, 40, 40) === 1 && at(region, 80, 40) === 0 && at(region, 5, 5) === 0,
       );
       const open = rasterizeWalls(room, size, size, 1, 1);
+      region = floodRegion(open, size, all, 40, 40);
       check(
         'fog stops at walls: an open door lets it through',
-        floodRegion(open, size, size, 40, 40, region) && at(region, 80, 40) === 1 && at(region, 5, 5) === 1,
+        at(region, 80, 40) === 1 && at(region, 5, 5) === 1,
       );
       const diagonal = rasterizeWalls([0, 100, 100, 0], size, size, 1, 1);
+      region = floodRegion(diagonal, size, all, 10, 10);
       check(
         'fog stops at walls: a diagonal wall holds',
-        floodRegion(diagonal, size, size, 10, 10, region) &&
-          at(region, 10, 10) === 1 &&
-          at(region, 90, 90) === 0,
+        at(region, 10, 10) === 1 && at(region, 90, 90) === 0,
       );
       // Walls are given in map pixels: a map twice the mask's size
       const scaled = rasterizeWalls(
@@ -3427,23 +3581,37 @@ app.whenReady().then(async () => {
         0.5,
         0.5,
       );
+      region = floodRegion(scaled, size, all, 40, 40);
       check(
         'fog stops at walls: walls are scaled to the mask',
-        floodRegion(scaled, size, size, 40, 40, region) &&
-          at(region, 40, 40) === 1 &&
-          at(region, 80, 40) === 0,
+        at(region, 40, 40) === 1 && at(region, 80, 40) === 0,
       );
       check(
         'fog stops at walls: a stroke started on a wall counts from beside it',
-        floodRegion(closed, size, size, 20, 40, region) && region.some((value) => value === 1),
+        floodRegion(closed, size, all, 20, 40)?.some((value) => value === 1) === true,
       );
       check(
         'fog stops at walls: a stroke started off the mask finds no side, so it stays as painted',
-        !floodRegion(closed, size, size, -5, 40, region) && !region.some((value) => value === 1),
+        floodRegion(closed, size, all, -5, 40) === null,
       );
-      floodRegion(closed, size, size, 40, 40, region);
-      const box = { x0: 0, y0: 0, x1: size, y1: size };
-      const pixels = regionPixels(region, closed, size, size, box);
+      {
+        // A wall down from the top to y = 80: round its end, both sides are one
+        // space, but a stroke across it near the top stays on its own side
+        const stub = rasterizeWalls([50, 0, 50, 80], size, size, 1, 1);
+        const stroke = { x0: 30, y0: 20, x1: 70, y1: 60 };
+        const inBox = floodRegion(stub, size, stroke, 40, 40);
+        const boxAt = (x, y) => inBox?.[(y - stroke.y0) * (stroke.x1 - stroke.x0) + (x - stroke.x0)];
+        check(
+          'fog stops at walls: the fill stays in the box a stroke covers, so a wall across it holds',
+          inBox?.length === 40 * 40 &&
+            boxAt(40, 40) === 1 &&
+            boxAt(65, 40) === 0 &&
+            at(floodRegion(stub, size, all, 40, 40), 65, 40) === 1 &&
+            floodRegion(stub, size, stroke, 10, 40) === null,
+        );
+      }
+      region = floodRegion(closed, size, all, 40, 40);
+      const pixels = regionPixels(region, closed, size, all);
       const opaque = (x, y) => pixels[(y * size + x) * 4 + 3] === 255;
       check(
         'fog stops at walls: the walls along the room are revealed with it, nothing past them',
@@ -3454,6 +3622,20 @@ app.whenReady().then(async () => {
           !opaque(10, 40) &&
           !opaque(80, 40),
       );
+      {
+        // The same, in a box around the room's left wall: the box's own pixels
+        const part = { x0: 10, y0: 30, x1: 30, y1: 50 };
+        const partRegion = floodRegion(closed, size, part, 25, 40);
+        const partPixels = regionPixels(partRegion, closed, size, part);
+        const partOpaque = (x, y) => partPixels[((y - part.y0) * 20 + (x - part.x0)) * 4 + 3] === 255;
+        check(
+          'fog stops at walls: a box’s region and pixels are the box’s own',
+          partPixels.length === 20 * 20 * 4 &&
+            partOpaque(25, 40) &&
+            partOpaque(20, 40) &&
+            !partOpaque(12, 40),
+        );
+      }
       const cut = pixelBox([{ x: 10, y: 10 }], 30, size, size, 1, 1);
       check(
         'fog stops at walls: the box a stroke painted in stays on the mask',
@@ -3477,25 +3659,26 @@ app.whenReady().then(async () => {
           segments.push(j * cell, i * cell, (j + 1) * cell, i * cell);
         }
       }
-      const bigRegion = new Uint8Array(big * big);
       let started = performance.now();
       const bigWalls = rasterizeWalls(segments, big, big, 1, 1);
       const rasterMs = performance.now() - started;
       started = performance.now();
-      floodRegion(bigWalls, big, big, cell * 1.5, cell * 1.5, bigRegion);
+      floodRegion(bigWalls, big, whole(big), cell * 1.5, cell * 1.5);
       const roomMs = performance.now() - started;
-      // The worst case: one open area as large as the mask
+      // The worst case: one open area as large as the mask, a stroke over all of it
       const empty = rasterizeWalls([], big, big, 1, 1);
       started = performance.now();
-      floodRegion(empty, big, big, 10, 10, bigRegion);
+      floodRegion(empty, big, whole(big), 10, 10);
       const fullMs = performance.now() - started;
+      // A usual stroke: a 400 × 400 box of it
+      const strokeBox = { x0: 0, y0: 0, x1: 400, y1: 400 };
       started = performance.now();
-      regionPixels(bigRegion, empty, big, big, { x0: 0, y0: 0, x1: 400, y1: 400 });
+      regionPixels(floodRegion(empty, big, strokeBox, 10, 10), empty, big, strokeBox);
       const pixelsMs = performance.now() - started;
       check(
         'fog stops at walls: a 1920 × 1920 mask is worked out quickly',
         fullMs < 1000,
-        `walls ${rasterMs.toFixed(1)} ms, one room ${roomMs.toFixed(1)} ms, whole mask ${fullMs.toFixed(1)} ms, 400 × 400 box ${pixelsMs.toFixed(1)} ms`,
+        `walls ${rasterMs.toFixed(1)} ms, one room ${roomMs.toFixed(1)} ms, whole mask ${fullMs.toFixed(1)} ms, a 400 × 400 stroke ${pixelsMs.toFixed(1)} ms`,
       );
     }
   } catch (err) {

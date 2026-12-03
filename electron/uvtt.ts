@@ -11,9 +11,10 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Point } from '../src/types/map';
+import type { MapScene, Point } from '../src/types/map';
 import { normalizeGrid } from '../src/lib/grid';
-import { normalizeScene, UVTT_EXTENSIONS, type UvttContent } from '../src/lib/scene';
+import { placeOffWalls } from '../src/lib/lighting';
+import { blockingSegments, normalizeScene, UVTT_EXTENSIONS, type UvttContent } from '../src/lib/scene';
 
 /** The rest of the file (walls, doors, lights) may be this large at most */
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
@@ -34,32 +35,50 @@ export const isUvttPath = (filePath: string) =>
 /** Thrown when a Universal VTT file can't be read as one. */
 export class UvttError extends Error {}
 
+/** Bytes that are no part of base64 but some writers put in it: line breaks and spaces */
+const WHITESPACE = [0x0a, 0x0d, 0x20, 0x09];
+/** Anything but base64 (either alphabet) and its padding */
+const NOT_BASE64 = /[^A-Za-z0-9+/=_-]/g;
+
 /**
  * Base64 text decoded as it arrives, written to a file. Text is decoded in
- * whole groups of four characters; the rest waits for the next piece.
+ * whole groups of four characters; the rest waits for the next piece. Line
+ * breaks and spaces (base64 broken into lines) are left out first, so they
+ * don't upset the groups, and padding (`=`) ends a piece of its own, for
+ * base64 written in pieces put end to end. Plain base64, nearly every file,
+ * is only searched for those, natively, and never filtered.
  */
 class Base64Sink {
-  private pending = Buffer.alloc(0);
+  private pending = '';
   bytes = 0;
   constructor(private readonly file: fs.FileHandle) {}
 
-  async write(text: Buffer) {
-    const all = this.pending.length ? Buffer.concat([this.pending, text]) : text;
-    const whole = all.length - (all.length % 4);
-    // Copied: `text` is a view into the read buffer, which the next read reuses
-    this.pending = Buffer.from(all.subarray(whole));
-    if (whole === 0) return;
-    const decoded = Buffer.from(all.subarray(0, whole).toString('latin1'), 'base64');
+  private async emit(text: string) {
+    const decoded = Buffer.from(text, 'base64');
+    if (decoded.length === 0) return;
     await this.file.write(decoded);
     this.bytes += decoded.length;
   }
 
-  async end() {
-    if (this.pending.length) {
-      const decoded = Buffer.from(this.pending.toString('latin1'), 'base64');
-      await this.file.write(decoded);
-      this.bytes += decoded.length;
+  async write(text: Buffer) {
+    let chunk = text.toString('latin1');
+    if (WHITESPACE.some((byte) => text.includes(byte))) chunk = chunk.replace(NOT_BASE64, '');
+    let all = this.pending + chunk;
+    for (let at = all.indexOf('='); at !== -1; at = all.indexOf('=')) {
+      let end = at + 1;
+      while (all.charCodeAt(end) === 0x3d) end++;
+      await this.emit(all.slice(0, end));
+      all = all.slice(end);
     }
+    const whole = all.length - (all.length % 4);
+    this.pending = all.slice(whole);
+    if (whole > 0) await this.emit(all.slice(0, whole));
+  }
+
+  /** The image's string has ended: what is left is decoded as it is. */
+  async end() {
+    if (this.pending) await this.emit(this.pending);
+    this.pending = '';
   }
 }
 
@@ -100,12 +119,19 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
   let imageNext = false;
   /** Inside the image's string */
   let inImage = false;
-  let imageEscape = false;
+  /**
+   * Inside an escape in the image's string: '' just after its backslash,
+   * 'u' and the hex digits so far in a unicode escape; null outside one
+   */
+  let imageEscape: string | null = null;
+  /** The image is given again after one that had something in it: the first is kept */
+  let skipImage = false;
   /** The image's first characters, to skip a `data:...;base64,` prefix some tools write */
   let head: Buffer | null = null;
   let sawImage = false;
 
   const feedImage = async (text: Buffer) => {
+    if (skipImage) return;
     if (head === null) return image.write(text);
     head = Buffer.concat([head, text]);
     if (head.length < 5) return;
@@ -130,16 +156,31 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
       let i = 0;
       while (i < bytes.length) {
         if (inImage) {
+          if (imageEscape !== null) {
+            // One escape at a time: rare, so byte by byte. `\/` is a slash and
+            // a unicode escape a character (some writers escape `+` or `=` that way);
+            // the rest (`\n`, `\"`, `\\`) is no part of base64 and left out
+            const byte = bytes[i];
+            i += 1;
+            if (imageEscape === '') {
+              if (byte === 0x75) imageEscape = 'u';
+              else {
+                if (byte === 0x2f) await feedImage(Buffer.from('/'));
+                imageEscape = null;
+              }
+            } else {
+              imageEscape += String.fromCharCode(byte);
+              if (imageEscape.length === 5) {
+                const code = parseInt(imageEscape.slice(1), 16);
+                if (code > 0x20 && code < 0x7f) await feedImage(Buffer.from([code]));
+                imageEscape = null;
+              }
+            }
+            continue;
+          }
           // Most of the file: take everything up to the next quote or backslash at once
           let end = i;
           while (end < bytes.length && bytes[end] !== QUOTE && bytes[end] !== BACKSLASH) end++;
-          if (imageEscape && end > i) {
-            // After a backslash: `\/` is a slash; anything else (`\n`) is left out
-            if (bytes[i] === 0x2f) await feedImage(Buffer.from('/'));
-            imageEscape = false;
-            i += 1;
-            continue;
-          }
           if (end > i) await feedImage(bytes.subarray(i, end));
           if (end === bytes.length) {
             i = end;
@@ -147,15 +188,7 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
             break;
           }
           if (bytes[end] === BACKSLASH) {
-            if (imageEscape)
-              imageEscape = false; // `\\` isn't base64 either
-            else imageEscape = true;
-            i = end + 1;
-            continue;
-          }
-          if (imageEscape) {
-            // `\"`: not base64, and not the end
-            imageEscape = false;
+            imageEscape = '';
             i = end + 1;
             continue;
           }
@@ -164,8 +197,9 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
           if (head !== null) {
             const rest: Buffer = head;
             head = null;
-            await image.write(rest);
+            if (!skipImage) await image.write(rest);
           }
+          if (!skipImage) await image.end();
           from = end;
           i = end + 1;
           continue;
@@ -194,6 +228,9 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
             keep(bytes.subarray(from, i + 1));
             inImage = true;
             sawImage = true;
+            imageEscape = null;
+            // Given twice: the first that had anything in it is the image
+            skipImage = image.bytes > 0;
             head = Buffer.alloc(0);
             i += 1;
             from = i;
@@ -218,7 +255,6 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
       }
       if (!inImage) keep(bytes.subarray(from));
     }
-    await image.end();
   } finally {
     // Each closed on its own, so one failing still closes the other (an open
     // handle would keep the folder from being removed on Windows)
@@ -266,4 +302,81 @@ export function fitToImage(content: UvttContent, actual: { width: number; height
       lights: scene.lights.map((light) => ({ ...light, ...point(light), range: light.range * sx })),
     }),
   };
+}
+
+/**
+ * The content turned the way a JPEG's EXIF `orientation` (2 to 8) turns its
+ * image to show it, so the walls stay on the picture the windows show.
+ * Exporters place everything on the image as its pixels are stored: when the
+ * file's size fits the stored image, the walls, doors, lights and grid are
+ * turned with it. A file whose size fits the image as shown (`shown`, turned
+ * on its side) already counts from that, and is left as it is.
+ */
+export function orientContent(
+  content: UvttContent,
+  orientation: number,
+  shown: { width: number; height: number },
+): UvttContent {
+  if (orientation < 2 || orientation > 8) return content;
+  const { width: w, height: h } = content.size;
+  if (!(w > 0 && h > 0 && shown.width > 0 && shown.height > 0)) return content;
+  const sideways = orientation >= 5;
+  if (sideways) {
+    // How far the file's shape is from the image's, as shown and as stored
+    const shape = Math.log(w / h);
+    const fromShown = Math.abs(shape - Math.log(shown.width / shown.height));
+    const fromStored = Math.abs(shape - Math.log(shown.height / shown.width));
+    if (fromShown < fromStored) return content;
+  }
+  const turn = (p: Point): Point => {
+    switch (orientation) {
+      case 2:
+        return { x: w - p.x, y: p.y };
+      case 3:
+        return { x: w - p.x, y: h - p.y };
+      case 4:
+        return { x: p.x, y: h - p.y };
+      case 5:
+        return { x: p.y, y: p.x };
+      case 6:
+        return { x: h - p.y, y: p.x };
+      case 7:
+        return { x: h - p.y, y: w - p.x };
+      default: // 8
+        return { x: p.y, y: w - p.x };
+    }
+  };
+  const { scene, grid } = content;
+  const corner = grid && turn({ x: grid.offsetX, y: grid.offsetY });
+  return {
+    size: sideways ? { width: h, height: w } : { width: w, height: h },
+    grid: grid && corner && normalizeGrid({ ...grid, offsetX: corner.x, offsetY: corner.y }),
+    scene: normalizeScene({
+      ...scene,
+      walls: scene.walls.map((line) => {
+        const out: number[] = [];
+        for (let i = 0; i + 1 < line.length; i += 2) {
+          const p = turn({ x: line[i], y: line[i + 1] });
+          out.push(p.x, p.y);
+        }
+        return out;
+      }),
+      doors: scene.doors.map((door) => ({ ...door, a: turn(door.a), b: turn(door.b) })),
+      lights: scene.lights.map((light) => ({ ...light, ...turn(light) })),
+    }),
+  };
+}
+
+/**
+ * The scene with each light that sits exactly on a wall or door moved just
+ * off it, to the side it lights (lighting.ts, placeOffWalls): exporters
+ * often put a torch right on the wall it hangs on.
+ */
+export function lightsOffWalls(scene: MapScene): MapScene {
+  if (scene.lights.length === 0) return scene;
+  const segments = blockingSegments({
+    ...scene,
+    doors: scene.doors.map((door) => ({ ...door, open: false })),
+  });
+  return normalizeScene({ ...scene, lights: scene.lights.map((light) => placeOffWalls(light, segments)) });
 }

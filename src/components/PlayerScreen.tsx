@@ -12,7 +12,7 @@
 // effects) is kept and shown once it is black, so nothing of the new map is
 // ever drawn over the old one. Only one map is held at a time.
 
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import type {
   EffectSnapshot,
@@ -484,10 +484,13 @@ export function PlayerScreen() {
   useEffect(() => trailRef.current?.redraw());
 
   // Draw the light map once per change of the lighting, the map or its time of
-  // day; without lighting the canvas is let go (0 × 0)
+  // day; without lighting the canvas is let go (0 × 0). Before the screen is
+  // painted (a layout effect), in the same step that shows a new map: drawn
+  // after, the map could show at full brightness for a frame, or longer when
+  // its fog was decoded first.
   const mapMounted = !!(state.mediaUrl && pan);
   const timeTint = lightColor(state.timeOfDay, state.brightness);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = lightingCanvasRef.current;
     if (!canvas) return;
     if (!shownLighting || !mediaSize) {

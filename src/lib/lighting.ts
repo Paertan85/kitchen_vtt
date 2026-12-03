@@ -12,7 +12,7 @@
 // The geometry is pure, with no DOM access, so the main process validates
 // what arrives over IPC with normalizeLighting and the tests run it in Node.
 
-import type { MapScene, PlayerLighting, SceneLight } from '../types/map';
+import type { MapScene, PlayerLighting, Point, SceneLight } from '../types/map';
 import type { Size } from './geometry';
 import { blockingSegments, MAX_DOORS, MAX_WALL_POINTS, NO_DARKNESS, normalizeScene } from './scene';
 import { isLibraryId } from './settings';
@@ -25,6 +25,12 @@ const MAX_SEGMENTS = MAX_WALL_POINTS + MAX_DOORS;
 const RAY_NUDGE = 1e-4;
 /** A wall closer than this (map pixels) to a light doesn't stop it: a torch hung on a wall lights its room */
 const MIN_HIT = 1e-3;
+/**
+ * How far (map pixels) a light sitting on a wall is moved off it, to the
+ * side it lights (see lightOrigin): far enough that the wall stops it, too
+ * little to see
+ */
+const OFF_WALL = 0.5;
 /**
  * Walls near one light up to which their crossings get rays too (a pair at a
  * time, so the work grows with the square of this); past it, crossing walls
@@ -226,10 +232,85 @@ export function pointInPolygon(x: number, y: number, polygon: ArrayLike<number>)
   return inside;
 }
 
+/** Twice the area of a polygon given as a flat list of points (shoelace), unsigned. */
+function polygonArea(polygon: ArrayLike<number>): number {
+  let sum = 0;
+  const count = polygon.length / 2;
+  for (let i = 0, j = count - 1; i < count; j = i++) {
+    sum += polygon[j * 2] * polygon[i * 2 + 1] - polygon[i * 2] * polygon[j * 2 + 1];
+  }
+  return Math.abs(sum);
+}
+
+/**
+ * The directions (radians) in which walls leave the point (x, y): two for a
+ * wall that runs through it, one for a wall that ends there, none for a wall
+ * that doesn't touch it (further than MIN_HIT).
+ */
+function wallsLeaving(x: number, y: number, segments: ArrayLike<number>): number[] {
+  const directions: number[] = [];
+  for (let i = 0; i + 3 < segments.length; i += 4) {
+    const [ax, ay, bx, by] = [segments[i], segments[i + 1], segments[i + 2], segments[i + 3]];
+    if (segmentDistance2(x, y, ax, ay, bx, by) > MIN_HIT * MIN_HIT) continue;
+    if (Math.hypot(ax - x, ay - y) > MIN_HIT) directions.push(Math.atan2(ay - y, ax - x));
+    if (Math.hypot(bx - x, by - y) > MIN_HIT) directions.push(Math.atan2(by - y, bx - x));
+  }
+  return directions;
+}
+
+/**
+ * Where a light at (x, y) shines from, and the area it lights. A light on a
+ * wall or closed door (a torch hung there) would light both sides of it, so
+ * it shines from just off the wall (OFF_WALL), on the side where it reaches
+ * least: the room, not the open ground or rock beyond its outer wall. Where
+ * walls meet at the light, each gap between them is a side. Anywhere else it
+ * shines from where it is, worked out once.
+ */
+export function lightOrigin(
+  x: number,
+  y: number,
+  range: number,
+  segments: ArrayLike<number>,
+): { origin: Point; polygon: number[] } {
+  const directions = wallsLeaving(x, y, segments).sort((a, b) => a - b);
+  // Walls running the same way (a door in line with its wall) count once
+  const unique = directions.filter((angle, index) => index === 0 || angle - directions[index - 1] > 1e-9);
+  if (unique.length >= 2 && unique[unique.length - 1] - unique[0] > Math.PI * 2 - 1e-9) unique.pop();
+  // On no wall, or at the free end of one: every way out is open
+  if (unique.length < 2) return { origin: { x, y }, polygon: visibilityPolygon(x, y, range, segments) };
+  let best = { origin: { x, y }, polygon: [] as number[] };
+  let bestArea = Infinity;
+  for (let index = 0; index < unique.length; index++) {
+    const next = index + 1 < unique.length ? unique[index + 1] : unique[0] + Math.PI * 2;
+    const middle = (unique[index] + next) / 2;
+    // Rounded, so a wall straight across moves the light straight, with no 1e-17 the other way
+    const step = (value: number) => Math.round(value * OFF_WALL * 1e9) / 1e9;
+    const origin = { x: x + step(Math.cos(middle)), y: y + step(Math.sin(middle)) };
+    const polygon = visibilityPolygon(origin.x, origin.y, range, segments);
+    const area = polygonArea(polygon);
+    if (area < bestArea) {
+      best = { origin, polygon };
+      bestArea = area;
+    }
+  }
+  return best;
+}
+
+/**
+ * The light moved off a wall or door it sits on, to the side it lights
+ * (see lightOrigin); the same light when it sits on none. For lights put
+ * down in the Walls tool and those a Universal VTT file brings, so they are
+ * kept where they shine from.
+ */
+export function placeOffWalls<T extends SceneLight>(light: T, segments: ArrayLike<number>): T {
+  const { origin } = lightOrigin(light.x, light.y, light.range, segments);
+  return origin.x === light.x && origin.y === light.y ? light : { ...light, x: origin.x, y: origin.y };
+}
+
 /** Whether `light` reaches the point (x, y): within its range, and no wall or closed door between. */
 export function lightReaches(light: SceneLight, x: number, y: number, segments: ArrayLike<number>): boolean {
   if ((x - light.x) ** 2 + (y - light.y) ** 2 > light.range ** 2) return false;
-  return pointInPolygon(x, y, visibilityPolygon(light.x, light.y, light.range, segments));
+  return pointInPolygon(x, y, lightOrigin(light.x, light.y, light.range, segments).polygon);
 }
 
 /** The light map's size for a map of `media` size: the map's shape, at most MAX_LIGHTING_EDGE a side. */
@@ -250,8 +331,8 @@ const polygonCache = new WeakMap<PlayerLighting, number[][]>();
 function lightPolygons(lighting: PlayerLighting): number[][] {
   let polygons = polygonCache.get(lighting);
   if (!polygons) {
-    polygons = lighting.lights.map((light) =>
-      visibilityPolygon(light.x, light.y, light.range, lighting.segments),
+    polygons = lighting.lights.map(
+      (light) => lightOrigin(light.x, light.y, light.range, lighting.segments).polygon,
     );
     polygonCache.set(lighting, polygons);
   }

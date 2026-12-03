@@ -140,6 +140,17 @@ for (const id of ['m_alpha', 'm_beta', 'm_gamma']) {
   fs.mkdirSync(path.join(libraryDir, id), { recursive: true });
   fs.writeFileSync(path.join(libraryDir, id, 'image.png'), makePng(800, 600));
 }
+// Beta has one wall, down its middle, which the fog tools stop at; in daylight, so no lighting
+fs.writeFileSync(
+  path.join(libraryDir, 'm_beta', 'scene.json'),
+  JSON.stringify({
+    walls: [[400, 0, 400, 600]],
+    doors: [],
+    lights: [],
+    ambient: '#ffffff',
+    bakedLighting: false,
+  }),
+);
 fs.writeFileSync(
   path.join(libraryDir, 'index.json'),
   JSON.stringify({
@@ -147,7 +158,7 @@ fs.writeFileSync(
     settings: { currentMapId: 'm_alpha', playerViewDiagonal: '27', gridSize: '1' },
     maps: [
       mapEntry('m_alpha', 'Alpha', 2.5, { x: 50, y: 40 }),
-      mapEntry('m_beta', 'Beta', 1, { x: 0, y: 0 }),
+      { ...mapEntry('m_beta', 'Beta', 1, { x: 0, y: 0 }), hasScene: true },
       gamma,
     ],
     handouts: [{ id: 'h_grey', name: 'Grey note', width: 64, height: 32, rotation: 0, addedAt: Date.now() }],
@@ -3045,6 +3056,48 @@ app.whenReady().then(async () => {
       !!beta.grid && Math.abs(beta.zoom / (pixelsPerInch / beta.grid.cell) - 1) < 1e-6,
       JSON.stringify({ zoom: beta.zoom, grid: beta.grid }),
     );
+    // Beta's wall: a long brush stroke across it reveals only the side it
+    // starts on. The stroke's copy of the mask grows as it goes, and what was
+    // painted past the wall is put back when it ends.
+    {
+      await press('f');
+      await sleep(100);
+      await clickText('Brush');
+      await sleep(100);
+      const wallFogAt = (fx, fy) =>
+        js(`(() => { const c = document.querySelector('canvas[aria-label="Fog of war"]');
+          return c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}), 1, 1).data[3]; })()`);
+      const rect =
+        await js(`(() => { const r = document.querySelector('canvas[aria-label="Fog of war"]').getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+      const point = (fx, fy) => ({ x: rect.x + rect.w * fx, y: rect.y + rect.h * fy });
+      const foggedFirst = (await wallFogAt(0.3, 0.5)) > 0 && (await wallFogAt(0.7, 0.5)) > 0;
+      const start = point(0.15, 0.5);
+      mouse('mouseDown', start.x, start.y);
+      for (let i = 1; i <= 30; i++) {
+        const next = point(0.15 + (0.75 * i) / 30, 0.5 + (i % 2 ? 0.02 : -0.02));
+        mouse('mouseMove', next.x, next.y);
+        await sleep(10);
+      }
+      const end = point(0.9, 0.5);
+      mouse('mouseUp', end.x, end.y);
+      const revealed = await waitFor(async () => (await wallFogAt(0.3, 0.5)) === 0);
+      const results = {
+        foggedFirst,
+        revealed,
+        pastWall: await wallFogAt(0.7, 0.5),
+        aboveStroke: await wallFogAt(0.3, 0.1),
+      };
+      check(
+        'on a map with walls, a brush stroke across a wall reveals only the side it starts on',
+        foggedFirst && revealed === true && results.pastWall > 0 && results.aboveStroke > 0,
+        JSON.stringify(results),
+      );
+      await press('z', { ctrlKey: true });
+      await sleep(300);
+      await press('Escape');
+      await sleep(100);
+    }
     await loadMap('Alpha');
     await sleep(1200);
     check('switching back restores the latest zoom', (await zoomText()) === '150', `${await zoomText()}%`);

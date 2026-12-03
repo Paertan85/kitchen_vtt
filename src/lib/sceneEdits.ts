@@ -11,7 +11,8 @@
 // the searches the mouse runs on every move) is worked out once.
 
 import type { MapGrid, MapScene, Point, SceneDoor, SceneLight } from '../types/map';
-import { MAX_DOORS, MAX_LIGHTS, MAX_WALL_POINTS, newDoorId } from './scene';
+import { placeOffWalls } from './lighting';
+import { blockingSegments, MAX_DOORS, MAX_LIGHTS, MAX_WALL_POINTS, newDoorId } from './scene';
 
 /** A wall segment: the `segment`-th one of wall `line` (from point `segment` to the next). */
 export interface WallHit {
@@ -405,17 +406,28 @@ export function nearestEnd(scene: MapScene, point: Point, tolerance: number, ski
   return best;
 }
 
+/**
+ * A light put down or moved to `light`, kept off the walls and doors (open
+ * ones too, as they may close): one dropped exactly on a wall moves just off
+ * it, to the side it lights (lighting.ts, placeOffWalls).
+ */
+function placed(scene: MapScene, light: SceneLight): SceneLight {
+  const allClosed = { ...scene, doors: scene.doors.map((door) => ({ ...door, open: false })) };
+  return roundLight(placeOffWalls(light, blockingSegments(allClosed)));
+}
+
 /** With a new light; unchanged when the lights are full or it reaches nowhere. */
 export function addLight(scene: MapScene, light: SceneLight): MapScene {
   if (scene.lights.length >= MAX_LIGHTS || !(light.range > 0)) return scene;
-  return { ...scene, lights: [...scene.lights, roundLight(light)] };
+  return { ...scene, lights: [...scene.lights, placed(scene, light)] };
 }
 
 /** With the `index`-th light changed: moved, its reach, colour or brightness. */
 export function updateLight(scene: MapScene, index: number, change: Partial<SceneLight>): MapScene {
   const light = scene.lights[index];
   if (!light) return scene;
-  const next = roundLight({ ...light, ...change });
+  const moved = change.x !== undefined || change.y !== undefined;
+  const next = moved ? placed(scene, { ...light, ...change }) : roundLight({ ...light, ...change });
   if (!(next.range > 0)) return scene;
   return { ...scene, lights: scene.lights.map((entry, i) => (i === index ? next : entry)) };
 }

@@ -16,7 +16,9 @@
 // shape changes the mask only on the side of the walls and closed doors it
 // starts from (see lib/wallRegion.ts). While it is painted it shows as it
 // is; when it ends, the mask past the walls is put back as it was, before it
-// is sent. A brush stroke counts from where it starts, a lasso from its first
+// is sent. Only the part of the mask the stroke reaches is copied beforehand
+// (growing as the stroke does) and worked on, so a short stroke costs little
+// however large the map or the room. A brush stroke counts from where it starts, a lasso from its first
 // point, a rectangle and the Circle from their middle; fog rooms, Reveal all
 // and Cover all are never cut off. Without walls none of this runs or is kept.
 
@@ -32,7 +34,7 @@ import {
   fogMaskSize,
   loadImage,
 } from '../lib/fog';
-import { floodRegion, pixelBox, rasterizeWalls, regionPixels } from '../lib/wallRegion';
+import { floodRegion, pixelBox, rasterizeWalls, regionPixels, type PixelBox } from '../lib/wallRegion';
 import { useLayerHistory } from './useLayerHistory';
 
 /** Mask colour in the DM window: a deep indigo, so fog never blends into dark maps. */
@@ -82,18 +84,27 @@ interface Stroke {
   start: Point;
   min: Point;
   max: Point;
-  /** The mask as it was before the stroke, on a map with walls; null otherwise */
-  before: HTMLCanvasElement | null;
+  /** The mask as it was before the stroke, where it reaches, on a map with walls; null otherwise */
+  before: MaskCopy | null;
 }
 
-/** The walls drawn into mask pixels, and room for a region: one set of walls at one mask size. */
+/** Part of the mask as it was before a stroke: `canvas` holds the mask pixels in `box`. */
+interface MaskCopy {
+  canvas: HTMLCanvasElement;
+  box: PixelBox;
+}
+
+/** The walls drawn into mask pixels: one set of walls at one mask size. */
 interface WallRaster {
   segments: Float64Array;
   width: number;
   height: number;
   blocked: Uint8Array;
-  region: Uint8Array;
 }
+
+/** Whether box `inner` lies within box `outer`. */
+const within = (inner: PixelBox, outer: PixelBox) =>
+  inner.x0 >= outer.x0 && inner.y0 >= outer.y0 && inner.x1 <= outer.x1 && inner.y1 <= outer.y1;
 
 /** Free a canvas's pixels now, rather than whenever it is collected. */
 function freeCanvas(canvas: HTMLCanvasElement | null) {
@@ -147,83 +158,126 @@ export function useFog(): Fog {
     commit(encodeMask(canvas));
   }, [commit, changed]);
 
-  /** A copy of the mask as it is now, to put back what a stroke paints past a wall; null without walls. */
-  const copyBefore = useCallback((): HTMLCanvasElement | null => {
+  /** The mask pixels around `points` (map pixels), grown by `radius`; null when off the mask. */
+  const boxAround = useCallback((points: Point[], radius: number): PixelBox | null => {
     const canvas = canvasRef.current;
-    if (!canvas || !blockersRef.current || canvas.width === 0) return null;
-    const copy = document.createElement('canvas');
-    copy.width = canvas.width;
-    copy.height = canvas.height;
-    copy.getContext('2d')?.drawImage(canvas, 0, 0);
-    return copy;
+    const media = mediaRef.current;
+    if (!canvas || !media.w || !media.h) return null;
+    const { width, height } = canvas;
+    return pixelBox(points, radius, width, height, width / media.w, height / media.h);
+  }, []);
+
+  /**
+   * Make sure `copy` (null: none yet) holds the mask from before the stroke
+   * over `box` too, before anything is painted there, and return it; null
+   * without walls. It grows with some room to spare, so a long stroke copies
+   * again only a few times, and is never larger than the box the stroke covers
+   * by more than that. Outside the copy so far nothing has been painted yet,
+   * so the mask there is still as it was.
+   */
+  const copyBefore = useCallback((copy: MaskCopy | null, box: PixelBox | null): MaskCopy | null => {
+    const canvas = canvasRef.current;
+    if (!canvas || !blockersRef.current || canvas.width === 0 || !box) return copy;
+    if (copy && within(box, copy.box)) return copy;
+    const union = copy
+      ? {
+          x0: Math.min(copy.box.x0, box.x0),
+          y0: Math.min(copy.box.y0, box.y0),
+          x1: Math.max(copy.box.x1, box.x1),
+          y1: Math.max(copy.box.y1, box.y1),
+        }
+      : box;
+    // Grown copies get a quarter more each way, so a stroke going one way copies seldom
+    const spare = copy ? Math.ceil(Math.max(union.x1 - union.x0, union.y1 - union.y0) / 4) : 0;
+    const grown = {
+      x0: Math.max(0, union.x0 - spare),
+      y0: Math.max(0, union.y0 - spare),
+      x1: Math.min(canvas.width, union.x1 + spare),
+      y1: Math.min(canvas.height, union.y1 + spare),
+    };
+    const next = document.createElement('canvas');
+    next.width = grown.x1 - grown.x0;
+    next.height = grown.y1 - grown.y0;
+    const ctx = next.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(canvas, grown.x0, grown.y0, next.width, next.height, 0, 0, next.width, next.height);
+      if (copy) {
+        // Where the stroke has painted already, the copy from before it
+        const x = copy.box.x0 - grown.x0;
+        const y = copy.box.y0 - grown.y0;
+        ctx.clearRect(x, y, copy.canvas.width, copy.canvas.height);
+        ctx.drawImage(copy.canvas, x, y);
+      }
+    }
+    freeCanvas(copy?.canvas ?? null);
+    return { canvas: next, box: grown };
   }, []);
 
   /**
    * Keep what was just painted (in the box around `bounds`, grown by
    * `radius`) only on the side of the walls `from` is on, and put the mask
-   * from `before` back everywhere else. Frees `before`.
+   * from `before` back everywhere else. Frees `before`'s canvas.
    */
-  const keepWithinWalls = useCallback(
-    (before: HTMLCanvasElement, from: Point, bounds: Point[], radius: number) => {
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      const blockers = blockersRef.current;
-      const media = mediaRef.current;
-      try {
-        if (!canvas || !ctx || !blockers || !media.w || !media.h) return;
-        const { width, height } = canvas;
-        if (before.width !== width || before.height !== height) return;
-        const scaleX = width / media.w;
-        const scaleY = height / media.h;
-        const box = pixelBox(bounds, radius, width, height, scaleX, scaleY);
-        if (!box) return;
-        let raster = rasterRef.current;
-        if (!raster || raster.segments !== blockers || raster.width !== width || raster.height !== height) {
-          const reuse = raster?.blocked.length === width * height ? raster : null;
-          raster = {
-            segments: blockers,
-            width,
-            height,
-            blocked: rasterizeWalls(blockers, width, height, scaleX, scaleY, reuse?.blocked),
-            region: reuse?.region ?? new Uint8Array(width * height),
-          };
-          rasterRef.current = raster;
-        }
-        // Started off the map or deep inside a wall: nothing to go by, so it stays as painted
-        if (!floodRegion(raster.blocked, width, height, from.x * scaleX, from.y * scaleY, raster.region))
-          return;
-        const boxWidth = box.x1 - box.x0;
-        const boxHeight = box.y1 - box.y0;
-        const inside = document.createElement('canvas');
-        inside.width = boxWidth;
-        inside.height = boxHeight;
-        const insideCtx = inside.getContext('2d');
-        const beforeCtx = before.getContext('2d');
-        if (insideCtx && beforeCtx) {
-          const pixels = regionPixels(raster.region, raster.blocked, width, height, box);
-          insideCtx.putImageData(new ImageData(pixels, boxWidth, boxHeight), 0, 0);
-          // The mask from before, only outside the region…
-          beforeCtx.globalCompositeOperation = 'destination-out';
-          beforeCtx.drawImage(inside, box.x0, box.y0);
-          // …and the painted one only inside it
-          insideCtx.globalCompositeOperation = 'source-in';
-          insideCtx.drawImage(canvas, box.x0, box.y0, boxWidth, boxHeight, 0, 0, boxWidth, boxHeight);
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.clearRect(box.x0, box.y0, boxWidth, boxHeight);
-          ctx.drawImage(before, box.x0, box.y0, boxWidth, boxHeight, box.x0, box.y0, boxWidth, boxHeight);
-          ctx.drawImage(inside, box.x0, box.y0);
-        }
-        freeCanvas(inside);
-      } finally {
-        freeCanvas(before);
+  const keepWithinWalls = useCallback((before: MaskCopy, from: Point, bounds: Point[], radius: number) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    const blockers = blockersRef.current;
+    const media = mediaRef.current;
+    try {
+      if (!canvas || !ctx || !blockers || !media.w || !media.h) return;
+      const { width, height } = canvas;
+      const scaleX = width / media.w;
+      const scaleY = height / media.h;
+      const box = pixelBox(bounds, radius, width, height, scaleX, scaleY);
+      // The copy covers everything painted; a box past it (the mask resized meanwhile) is left alone
+      if (!box || !within(box, before.box)) return;
+      let raster = rasterRef.current;
+      if (!raster || raster.segments !== blockers || raster.width !== width || raster.height !== height) {
+        const reuse = raster?.blocked.length === width * height ? raster.blocked : undefined;
+        raster = {
+          segments: blockers,
+          width,
+          height,
+          blocked: rasterizeWalls(blockers, width, height, scaleX, scaleY, reuse),
+        };
+        rasterRef.current = raster;
       }
-    },
-    [],
-  );
+      // Started off the map or deep inside a wall: nothing to go by, so it stays as painted
+      const region = floodRegion(raster.blocked, width, box, from.x * scaleX, from.y * scaleY);
+      if (!region) return;
+      const boxWidth = box.x1 - box.x0;
+      const boxHeight = box.y1 - box.y0;
+      const inside = document.createElement('canvas');
+      inside.width = boxWidth;
+      inside.height = boxHeight;
+      const insideCtx = inside.getContext('2d');
+      const beforeCtx = before.canvas.getContext('2d');
+      if (insideCtx && beforeCtx) {
+        const pixels = regionPixels(region, raster.blocked, width, box);
+        insideCtx.putImageData(new ImageData(pixels, boxWidth, boxHeight), 0, 0);
+        // Where the box is in the copy
+        const x = box.x0 - before.box.x0;
+        const y = box.y0 - before.box.y0;
+        // The mask from before, only outside the region…
+        beforeCtx.globalCompositeOperation = 'destination-out';
+        beforeCtx.drawImage(inside, x, y);
+        // …and the painted one only inside it
+        insideCtx.globalCompositeOperation = 'source-in';
+        insideCtx.drawImage(canvas, box.x0, box.y0, boxWidth, boxHeight, 0, 0, boxWidth, boxHeight);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(box.x0, box.y0, boxWidth, boxHeight);
+        ctx.drawImage(before.canvas, x, y, boxWidth, boxHeight, box.x0, box.y0, boxWidth, boxHeight);
+        ctx.drawImage(inside, box.x0, box.y0);
+      }
+      freeCanvas(inside);
+    } finally {
+      freeCanvas(before.canvas);
+    }
+  }, []);
 
   /** Drop a stroke in progress, and its copy of the mask. */
   const dropStroke = useCallback(() => {
-    freeCanvas(strokeRef.current?.before ?? null);
+    freeCanvas(strokeRef.current?.before?.canvas ?? null);
     strokeRef.current = null;
   }, []);
 
@@ -282,35 +336,45 @@ export function useFog(): Fog {
     window.electronAPI?.sendFogReset();
   }, [releaseHistory, changed, dropStroke]);
 
-  /** Paint one segment in the DM window only. */
-  const paint = useCallback((mode: FogMode, from: Point, to: Point, radius: number) => {
-    const ctx = canvasRef.current?.getContext('2d');
-    if (ctx) drawStroke(ctx, { mode, from, to, radius }, mediaRef.current, DM_FOG_COLOR);
-  }, []);
+  /**
+   * Paint one segment in the DM window only. On a map with walls, the mask
+   * where it goes is copied first, to put back what lands past a wall.
+   */
+  const paint = useCallback(
+    (stroke: Stroke, from: Point, to: Point) => {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (!ctx) return;
+      if (blockersRef.current)
+        stroke.before = copyBefore(stroke.before, boxAround([from, to], stroke.radius));
+      drawStroke(ctx, { mode: stroke.mode, from, to, radius: stroke.radius }, mediaRef.current, DM_FOG_COLOR);
+    },
+    [copyBefore, boxAround],
+  );
 
   const beginStroke = useCallback(
     (mode: FogMode, point: Point, radius: number) => {
       dropStroke();
-      strokeRef.current = {
+      const stroke: Stroke = {
         mode,
         last: point,
         radius,
         start: point,
         min: { ...point },
         max: { ...point },
-        before: copyBefore(),
+        before: null,
       };
+      strokeRef.current = stroke;
       // A zero-length segment paints a dot where the stroke starts
-      paint(mode, point, { x: point.x + 0.01, y: point.y + 0.01 }, radius);
+      paint(stroke, point, { x: point.x + 0.01, y: point.y + 0.01 });
     },
-    [paint, copyBefore, dropStroke],
+    [paint, dropStroke],
   );
 
   const continueStroke = useCallback(
     (point: Point) => {
       const stroke = strokeRef.current;
       if (!stroke) return;
-      paint(stroke.mode, stroke.last, point, stroke.radius);
+      paint(stroke, stroke.last, point);
       stroke.last = point;
       stroke.min = { x: Math.min(stroke.min.x, point.x), y: Math.min(stroke.min.y, point.y) };
       stroke.max = { x: Math.max(stroke.max.x, point.x), y: Math.max(stroke.max.y, point.y) };
@@ -331,12 +395,13 @@ export function useFog(): Fog {
       const ctx = context();
       // A click or a line encloses nothing
       if (!ctx || outline.length < 3) return;
-      const before = clipFrom ? copyBefore() : null;
+      // Only the outline's box can change, so only that is copied
+      const before = clipFrom ? copyBefore(null, boxAround(outline, 0)) : null;
       fillOutline(ctx, outline, mode, mediaRef.current, DM_FOG_COLOR);
       if (before && clipFrom) keepWithinWalls(before, clipFrom, outline, 0);
       publish();
     },
-    [publish, copyBefore, keepWithinWalls],
+    [publish, copyBefore, boxAround, keepWithinWalls],
   );
 
   const setBlockers = useCallback((segments: Float64Array | null) => {
