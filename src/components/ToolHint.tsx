@@ -26,7 +26,7 @@ const WALL_HINTS: Record<WallMode, string> = {
   room: 'Drag a rectangle to wall in a room; its corners snap to walls nearby, Ctrl to the grid. Right-click a wall or door to remove it.',
   door: 'Drag along a wall to put a door in it. Click a door’s handle to open or close it, right-click a door to remove it.',
   light:
-    'Click to put down a light, or drag out its reach. Lights show on the player screen where the map is dark: set Darkness above.',
+    'Click to put down a light, or drag out its reach; drag a light to move it. Lights show on the player screen where the map is dark: set Darkness above.',
 };
 
 const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {

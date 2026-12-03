@@ -262,6 +262,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         ['Click', 'Drag out its reach'],
         'Light: as the toolbar sets it; Ctrl centres it on a square',
       ],
+      ['Move a light', ['Drag it'], 'In any mode of the Walls tool'],
       ['Select a wall, door or light', ['Click it'], 'Select'],
       [
         'Move it, or one end of it',

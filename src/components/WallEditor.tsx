@@ -22,6 +22,9 @@
 //           keeps it to 45° steps, as a wall.
 //   Light   click to put down a light as the toolbar sets it (Ctrl: in the
 //           middle of a square), or drag out from its middle to set its reach.
+//   any     a light is picked up in every mode, unless a chain is being
+//           drawn: a click on it selects it, a drag moves it, and the
+//           selected light's square handle sets its reach.
 //   any     right-click on a light, door or wall, with no chain being drawn,
 //           removes it.
 //
@@ -250,18 +253,29 @@ export const WallEditor = memo(function WallEditor({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [drawing, hasSelection, finish, takeBack, edits]);
 
-  /** What a left press at `point` grabs in the Select mode: a handle, else whatever is under it. */
+  /**
+   * A light a left press at `point` grabs, in any mode: the selected light's
+   * reach handle, else the light under it (selected then). Null if neither.
+   */
+  const grabLight = (point: Point): Drag | null => {
+    const handleTolerance = (HANDLE_PX + 3) / displayScale;
+    if (selected?.kind === 'light' && handles.some((entry) => samePlace(point, entry, handleTolerance))) {
+      return { kind: 'reach', index: selected.index };
+    }
+    const light = lightAt(scene, point, HIT_PX / displayScale);
+    if (light === null) return null;
+    edits.select({ kind: 'light', index: light });
+    return { kind: 'light', index: light, origin: { x: scene.lights[light].x, y: scene.lights[light].y } };
+  };
+
+  /** What a left press at `point` grabs in the Select mode: a handle, a light, else whatever is under it. */
   const grab = (point: Point): Drag | null => {
+    const lightDrag = grabLight(point);
+    if (lightDrag) return lightDrag;
     const handleTolerance = (HANDLE_PX + 3) / displayScale;
     const handle = handles.find((entry) => samePlace(point, entry, handleTolerance));
-    if (handle && selected?.kind === 'light') return { kind: 'reach', index: selected.index };
     if (handle) return pointsDrag([handle], handle);
     const hitTolerance = HIT_PX / displayScale;
-    const light = lightAt(scene, point, hitTolerance);
-    if (light !== null) {
-      edits.select({ kind: 'light', index: light });
-      return { kind: 'light', index: light, origin: { x: scene.lights[light].x, y: scene.lights[light].y } };
-    }
     const door = doorAt(scene, point, hitTolerance);
     if (door) {
       edits.select({ kind: 'door', id: door.id });
@@ -338,8 +352,10 @@ export const WallEditor = memo(function WallEditor({
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (mode === 'select') {
-      const drag = grab(raw);
+    // A light is picked up in every mode (a click selects it, a drag moves it),
+    // but not while a chain of walls is drawn: a click there adds a point
+    const drag = mode === 'select' ? grab(raw) : chainRef.current ? null : grabLight(raw);
+    if (mode === 'select' || drag) {
       pressRef.current = {
         kind: 'left',
         pointerId: event.pointerId,
@@ -374,8 +390,14 @@ export const WallEditor = memo(function WallEditor({
       press?.kind === 'left' &&
       press.pointerId === event.pointerId &&
       slipped(press.from, { x: event.clientX, y: event.clientY });
-    if (mode === 'select') {
-      const drag = pressed ? press.drag : null;
+    const held = press?.kind === 'left' && press.pointerId === event.pointerId ? press.drag : null;
+    // Over a light (no button held, no chain drawn): the move cursor says it can be dragged
+    if (!press) {
+      const overLight = !chainRef.current && lightAt(scene, raw, HIT_PX / displayScale) !== null;
+      event.currentTarget.style.cursor = overLight ? 'move' : '';
+    }
+    if (mode === 'select' || held) {
+      const drag = pressed ? held : null;
       if (!drag) return;
       if (drag.kind === 'points') {
         const delta = dragDelta(drag, raw, event);
@@ -450,7 +472,7 @@ export const WallEditor = memo(function WallEditor({
     }
 
     const raw = toMapPoint(event.clientX, event.clientY) ?? press.start;
-    if (mode === 'select') {
+    if (mode === 'select' || press.drag) {
       const drag = press.drag;
       if (!drag || !moved) return;
       if (drag.kind === 'points') {

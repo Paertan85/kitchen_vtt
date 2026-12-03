@@ -142,7 +142,7 @@ const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
     mode: 'light',
     label: 'Light',
     title:
-      'Light: click to put down a light as chosen beside, or drag out from its middle to set its reach; Ctrl puts it in the middle of a square. Lights show on the player screen where the map is dark.',
+      'Light: click to put down a light as chosen beside, or drag out from its middle to set its reach; Ctrl puts it in the middle of a square. Drag a light to move it, in any mode. Lights show on the player screen where the map is dark.',
   },
 ];
 
