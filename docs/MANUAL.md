@@ -154,6 +154,6 @@ Corner cases Mini VTT doesn't handle, so they don't come as a surprise.
 
 - Maps can be PNG, JPEG, GIF, WebP or BMP images, or WebM videos. MP4 and other video formats are not supported; convert them to WebM first.
 - Handouts are images only, not videos.
-- Universal VTT files (`.dd2vtt`, `.uvtt`) bring their image, grid, walls, doors and lights. Line-of-sight objects and windows are left out, as Mini VTT has no line of sight.
+- Universal VTT files (`.dd2vtt`, `.uvtt`, `.df2vtt`) bring their image, grid, walls, doors, windows and lights. Line-of-sight objects are left out, as Mini VTT has no line of sight.
 
 **Very large maps.** A map takes about 4 bytes of memory per pixel while it is shown, in each window that shows it, whatever the size of its file. An 18900 × 16800 map (318 megapixels) can use 3 GB or more while it is shown. On a laptop with little memory, use a smaller copy of such a map; 4K (3840 pixels on the long side) is plenty for a TV or a monitor.

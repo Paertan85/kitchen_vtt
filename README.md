@@ -20,6 +20,13 @@ You run Mini VTT on your laptop. The **DM window** stays on your screen, where y
 | ![The DM window with the Spells tool: a magic emanation, a poison cone, a fire cube, a magic line and a fire sphere with the squares they cover outlined, painted poison, markers A and B, and the selected cube's size and colour toolbar](docs/screenshots/dm-window-full-spells.jpg) | ![The player screen: the same spell areas with a small dot on each one's point of origin, the painted poison and the measured 65 ft path, without the markers](docs/screenshots/player-screen-full.jpg) |
 | ![The DM window with the Measure tool: a 65 ft path from marker A to marker B around the spell areas, with Show players on](docs/screenshots/dm-window-full-measure.jpg)                                                                                                                |                                                                                                                                                                                                         |
 
+**Universal VTT maps:** a Dungeondraft map with its grid, walls, doors, windows and lights, lit at night on the player screen.
+
+| DM window                                                                                                                                                                                                                                                          | Player screen                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The DM window with the View tool: a tavern and the street outside it, its walls outlined in cyan, closed doors in red, open doors in green and windows in violet, with the white player-view frame over the main hall](docs/screenshots/dm-window-uvtt-view.jpg) | ![The player screen at night: the tavern's main hall and side rooms lit by their lamps, with the walls' shadows, and the street and unexplored rooms dark or black](docs/screenshots/player-uvtt.jpg) |
+| ![The DM window with the Walls tool and its Light mode: every light in the tavern drawn as a dot with its dashed reach, one selected, and the bar with light kinds, reach, colours and Darkness: Night](docs/screenshots/dm-window-uvtt-walls.jpg)                 |                                                                                                                                                                                                       |
+
 ## About
 
 Welcome to my hobby project Mini VTT that I created because I wanted a basic, low resource VTT that me and my friends use when we play.
@@ -53,6 +60,10 @@ I will write more of the text myself when it is more feature complete but from h
 - **Blackout, slideshow and kill screen**, with a short D&D rules reminder on
   the blackout and the slideshow.
 - **Handouts.** Letters, portraits and clues shown full screen.
+- **Universal VTT maps** from Dungeondraft and other map makers, with their
+  grid, walls, doors, windows and lights. The fog stops at walls, and the
+  player screen is lit by the map's lights at night. The **Walls** tool draws
+  walls and lights on any map.
 - **Animated maps.** WebM videos alongside PNG, JPEG, GIF, WebP and BMP images.
 - **Everything saved as you go.** Each map comes back with its fog, rooms,
   markers, effects and framing, and the whole library moves to another
