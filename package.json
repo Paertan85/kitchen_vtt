@@ -1,5 +1,5 @@
 {
-  "name": "mini-vtt",
+  "name": "kitchen-vtt",
   "version": "1.8.0",
   "description": "Lightweight two-screen map display for tabletop RPGs: a DM control window with fog of war and a separate player screen.",
   "main": "dist-electron/main.js",
@@ -65,7 +65,7 @@
   },
   "build": {
     "appId": "com.minivtt.app",
-    "productName": "Mini VTT",
+    "productName": "Kitchen VTT",
     "afterPack": "scripts/patch-icon.cjs",
     "directories": {
       "output": "release"

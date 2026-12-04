@@ -43,9 +43,10 @@ import { HEADER_BYTES, detectExt, isCompletePng, probeImage, readHeader, readVid
 
 // ─── Project files ────────────────────────────────────────────────────────────
 //
-// A project file (.minivtt) carries the whole library to another computer in
-// one file. It is a ZIP archive, described for anyone who reads or writes one
-// (forks included) in docs/project-format.md:
+// A project file (.kitchenvtt, or .minivtt from before the app was renamed)
+// carries the whole library to another computer in one file. It is a ZIP
+// archive, described for anyone who reads or writes one (forks included) in
+// docs/project-format.md:
 //
 //   manifest.json              names, view state, settings, and the paths below
 //   maps/<n>/media.<ext>       a map's image or WebM video
@@ -66,10 +67,11 @@ import { HEADER_BYTES, detectExt, isCompletePng, probeImage, readHeader, readVid
 //     read means full fog, never a revealed map.
 //   - Files from 1.1 and 1.2, in the format before ZIP, still import.
 
+// From the app's old name, Mini VTT, and kept: files already written carry it
 const PROJECT_FORMAT = 'mini-vtt-project';
 /** Goes up only for changes older versions would read wrongly. Version 1 was the format before ZIP. */
 const PROJECT_VERSION = 2;
-/** Features a file may name in `requires` that this version has. Mini VTT itself requires none yet. */
+/** Features a file may name in `requires` that this version has. Kitchen VTT itself requires none yet. */
 const KNOWN_REQUIREMENTS: ReadonlySet<string> = new Set();
 const MANIFEST_NAME = 'manifest.json';
 const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
@@ -82,7 +84,7 @@ const MAX_ZIP_FILES = 100_000;
 const MAX_SIDECAR_BYTES = 64 * 1024 * 1024;
 const STORED = { compress: false };
 
-const NOT_A_PROJECT = 'This isn’t a Mini VTT project file.';
+const NOT_A_PROJECT = 'This isn’t a Kitchen VTT project file.';
 const DAMAGED = 'The project file is incomplete or damaged.';
 
 /** A failure with a message that can be shown to the user as is. */
@@ -175,7 +177,7 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
   const manifest: ProjectManifest = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
-    generator: `Mini VTT ${app.getVersion()}`,
+    generator: `Kitchen VTT ${app.getVersion()}`,
     exportedAt: Date.now(),
     settings: {
       playerScreenDiagonal: settings.playerScreenDiagonal,
@@ -413,7 +415,8 @@ async function openZipProject(sourcePath: string, looksLikeZip: boolean): Promis
   }
 }
 
-// The format of Mini VTT 1.1 and 1.2, still read so their files import:
+// The format of versions 1.1 and 1.2 (then called Mini VTT), still read so
+// their files import:
 //
 //   8 bytes   magic "MVTTPRJ1"
 //   4 bytes   manifest length, uint32 little-endian
@@ -468,7 +471,7 @@ async function copyBytes(
   }
 }
 
-/** A project file from Mini VTT 1.1 or 1.2. Takes over `file` and closes it. */
+/** A project file from version 1.1 or 1.2. Takes over `file` and closes it. */
 async function openLegacyProject(file: FileHandle): Promise<ProjectSource> {
   const fileSize = (await file.stat()).size;
   if (fileSize < PROJECT_HEADER_BYTES) throw new ProjectError(DAMAGED);
@@ -544,7 +547,7 @@ function checkManifest(manifest: Record<string, unknown>, maxVersion: number) {
   }
   if (manifest.version > maxVersion) {
     throw new ProjectError(
-      `This project was saved by a newer version of Mini VTT. Update the app to open it.${madeWith(manifest)}`,
+      `This project was saved by a newer version of Kitchen VTT. Update the app to open it.${madeWith(manifest)}`,
     );
   }
   const { requires } = manifest;
@@ -556,7 +559,7 @@ function checkManifest(manifest: Record<string, unknown>, maxVersion: number) {
       .map((name) => (typeof name === 'string' ? name.slice(0, 40) : '?'))
       .join(', ');
     throw new ProjectError(
-      `This project needs features this version of Mini VTT doesn’t have (${names}).${madeWith(manifest)}`,
+      `This project needs features this version of Kitchen VTT doesn’t have (${names}).${madeWith(manifest)}`,
     );
   }
 }

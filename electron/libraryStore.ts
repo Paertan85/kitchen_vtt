@@ -31,6 +31,52 @@ import { normalizeGrid } from '../src/lib/grid';
 
 export const LIBRARY_DIR = () => path.join(app.getPath('userData'), 'library');
 export const INDEX_FILE = () => path.join(LIBRARY_DIR(), 'index.json');
+
+/** The app's user-data folder while it was called Mini VTT (from package.json's name). */
+const OLD_USER_DATA_NAME = 'mini-vtt';
+
+const isThere = (p: string) =>
+  fs.access(p).then(
+    () => true,
+    () => false,
+  );
+
+/**
+ * Kitchen VTT was called Mini VTT, and kept its library in a folder of that
+ * name. On the first start after the rename the library moves over, once,
+ * before anything reads it. Only from and to the usual folders: a test or a
+ * trial run with a folder of its own is left alone. If the move fails, the
+ * library is used where it is, and the next start tries again.
+ */
+export async function moveLibraryFromOldName(): Promise<void> {
+  const appData = app.getPath('appData');
+  const userData = app.getPath('userData');
+  const oldUserData = path.join(appData, OLD_USER_DATA_NAME);
+  const oldLibrary = path.join(oldUserData, 'library');
+  if (userData !== path.join(appData, app.getName()) || userData === oldUserData) return;
+  if ((await isThere(LIBRARY_DIR())) || !(await isThere(oldLibrary))) return;
+  try {
+    await fs.mkdir(userData, { recursive: true });
+    await fs.rename(oldLibrary, LIBRARY_DIR());
+  } catch (err) {
+    console.error('Couldn’t move the library from Mini VTT’s folder; using it there:', err);
+    app.setPath('userData', oldUserData);
+    return;
+  }
+  // A slideshow folder chosen inside the library moved with it
+  try {
+    await mutateIndex((index) => {
+      const chosen = index.settings.slideshowFolder;
+      if (!chosen) return;
+      const inside = path.relative(oldLibrary, chosen);
+      if (inside === '' || (!inside.startsWith('..') && !path.isAbsolute(inside))) {
+        index.settings.slideshowFolder = path.join(LIBRARY_DIR(), inside);
+      }
+    });
+  } catch (err) {
+    console.error('Couldn’t update the slideshow folder after moving the library:', err);
+  }
+}
 export const mapDir = (id: string) => path.join(LIBRARY_DIR(), id);
 
 // Ids are prefixed by kind, so the media protocol can tell maps from handouts

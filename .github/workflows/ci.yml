@@ -73,7 +73,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: mini-vtt-linux
+          name: kitchen-vtt-linux
           path: release/*.AppImage
           if-no-files-found: error
 
@@ -113,7 +113,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: mini-vtt-windows
+          name: kitchen-vtt-windows
           path: release/*.exe
           if-no-files-found: error
 
@@ -151,7 +151,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: mini-vtt-mac
+          name: kitchen-vtt-mac
           path: release/*.dmg
           if-no-files-found: error
 
@@ -192,5 +192,5 @@ jobs:
             gh release upload "$TAG" installers/* --clobber
           else
             gh release create "$TAG" installers/* --draft --verify-tag \
-              --title "Mini VTT $version" --notes-file notes.md
+              --title "Kitchen VTT $version" --notes-file notes.md
           fi

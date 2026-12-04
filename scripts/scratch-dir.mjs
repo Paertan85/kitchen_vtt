@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 /** Every scratch folder starts with this; the app itself never uses the temp folder */
-const PREFIX = 'minivtt-';
+const PREFIX = 'kitchenvtt-';
 /** Older than this, a scratch folder is left over (no run takes this long) */
 const STALE_MS = 60 * 60 * 1000;
 
@@ -50,7 +50,7 @@ function sweep() {
 }
 
 /**
- * A new scratch folder named `minivtt-<name>-…`, deleted once this process
+ * A new scratch folder named `kitchenvtt-<name>-…`, deleted once this process
  * has ended. Leftovers from earlier runs are deleted first.
  */
 export function scratchDir(name) {

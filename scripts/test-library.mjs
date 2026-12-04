@@ -2265,7 +2265,7 @@ app.whenReady().then(async () => {
       (await lib.loadSnapshot()).maps.map((map) => [map.name, travelling(map)]),
     );
 
-    const projectPath = path.join(fixtures, 'campaign.minivtt');
+    const projectPath = path.join(fixtures, 'campaign.kitchenvtt');
     const exported = await lib.exportProject(projectPath);
     check(
       'export counts maps and handouts',
@@ -2329,7 +2329,9 @@ app.whenReady().then(async () => {
     );
     check(
       'the manifest names its format, version and maker',
-      written.format === 'mini-vtt-project' && written.version === 2 && /^Mini VTT /.test(written.generator),
+      written.format === 'mini-vtt-project' &&
+        written.version === 2 &&
+        /^Kitchen VTT /.test(written.generator),
       JSON.stringify({ format: written.format, version: written.version, generator: written.generator }),
     );
     check(
@@ -2552,7 +2554,7 @@ app.whenReady().then(async () => {
     const forkManifest = {
       format: 'mini-vtt-project',
       version: 2,
-      generator: 'Mini VTT Halfmoon 2.0',
+      generator: 'Kitchen VTT Halfmoon 2.0',
       somethingNew: { anything: true },
       extensions: { halfmoon: { theme: 'dusk' } },
       settings: {},
@@ -2584,7 +2586,7 @@ app.whenReady().then(async () => {
             'manifest.json': forkManifest,
             'maps/1/media.png': mapPng,
             'maps/1/fog.vec': 'fog in a form this version does not know',
-            'maps/2/media.mp4': 'not a map Mini VTT can show',
+            'maps/2/media.mp4': 'not a map Kitchen VTT can show',
             'halfmoon/settings.json': '{}',
           },
           { compress: true },
@@ -2646,7 +2648,7 @@ app.whenReady().then(async () => {
       'a file requiring a feature this version lacks is refused, naming it and its maker',
       needsFeature.rejected &&
         needsFeature.message.includes('halfmoon-arcs') &&
-        needsFeature.message.includes('Mini VTT Halfmoon 2.0'),
+        needsFeature.message.includes('Kitchen VTT Halfmoon 2.0'),
       needsFeature.message,
     );
     const newerZip = await rejects(
@@ -2661,7 +2663,7 @@ app.whenReady().then(async () => {
     const plainZip = await rejects('photos.minivtt', await makeZip({ 'photo.png': mapPng }));
     check(
       'a ZIP without a manifest is not a project',
-      plainZip.rejected && plainZip.message.includes('isn’t a Mini VTT project'),
+      plainZip.rejected && plainZip.message.includes('isn’t a Kitchen VTT project'),
       plainZip.message,
     );
     const zippedFolder = await rejects(
@@ -3357,6 +3359,52 @@ app.whenReady().then(async () => {
     await lib.removeLeftovers();
     check('with an unreadable index, unlisted folders are left alone', await exists(stillKept));
     await fs.rm(unreadable, { recursive: true, force: true });
+
+    // ── The library moves over from Mini VTT's folder ────────────────────────
+    {
+      const realAppData = app.getPath('appData');
+      const appData = path.join(tmp, 'appData');
+      const oldLibrary = path.join(appData, 'mini-vtt', 'library');
+      const newLibrary = path.join(appData, app.getName(), 'library');
+      const oldIndex = {
+        settings: { slideshowFolder: path.join(oldLibrary, 'slideshow') },
+        maps: [],
+        handouts: [],
+      };
+      await fs.mkdir(path.join(oldLibrary, 'slideshow'), { recursive: true });
+      await fs.writeFile(path.join(oldLibrary, 'index.json'), JSON.stringify(oldIndex));
+      app.setPath('appData', appData);
+      try {
+        app.setPath('userData', path.join(tmp, 'elsewhere'));
+        await lib.moveLibraryFromOldName();
+        check(
+          'a library in a folder of its own (a test, a trial run) never takes over the old one',
+          (await exists(oldLibrary)) && !(await exists(path.join(tmp, 'elsewhere', 'library'))),
+        );
+        app.setPath('userData', path.join(appData, app.getName()));
+        await lib.moveLibraryFromOldName();
+        check(
+          'on the first start after the rename, the library moves over from Mini VTT’s folder',
+          !(await exists(oldLibrary)) && (await exists(path.join(newLibrary, 'index.json'))),
+        );
+        check(
+          'a slideshow folder chosen inside it moves with it',
+          (await lib.slideshowFolder()) === path.join(newLibrary, 'slideshow'),
+          await lib.slideshowFolder(),
+        );
+        await fs.mkdir(oldLibrary, { recursive: true });
+        await fs.writeFile(path.join(oldLibrary, 'index.json'), JSON.stringify(oldIndex));
+        await lib.moveLibraryFromOldName();
+        check(
+          'once there is a library, an old one is left where it is',
+          (await exists(path.join(oldLibrary, 'index.json'))) &&
+            (await lib.slideshowFolder()) === path.join(newLibrary, 'slideshow'),
+        );
+      } finally {
+        app.setPath('appData', realAppData);
+        app.setPath('userData', tmp);
+      }
+    }
 
     // ── The Walls tool (src/lib/sceneEdits.ts) ───────────────────────────────
     {

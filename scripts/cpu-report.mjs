@@ -161,7 +161,7 @@ async function run() {
   const imported = await js(`window.electronAPI.importMaps(${JSON.stringify(mapFiles)})`);
   show(`import (${((Date.now() - started) / 1000).toFixed(1)} s)`, cpu());
   if (imported.skipped.length)
-    console.log(`Skipped (not a map Mini VTT can open): ${imported.skipped.join(', ')}`);
+    console.log(`Skipped (not a map Kitchen VTT can open): ${imported.skipped.join(', ')}`);
   await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
   dm.webContents.reload();
   await sleep(300);

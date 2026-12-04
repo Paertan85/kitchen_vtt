@@ -1,12 +1,14 @@
-# The `.minivtt` project file
+# The `.kitchenvtt` project file
 
-A project file holds a whole Mini VTT library in one file: maps, handouts, fog, painted effects, spell areas and the player screen setup. **Menu (☰) → Export project…** writes one; **Menu (☰) → Import project…** reads one.
+A project file holds a whole Kitchen VTT library in one file: maps, handouts, fog, painted effects, spell areas and the player screen setup. **Menu (☰) → Export project…** writes one; **Menu (☰) → Import project…** reads one.
+
+Until the app was renamed from Mini VTT, project files ended in `.minivtt`. That is the same format, and those files still import; the `"mini-vtt-project"` in every manifest stays from that name too.
 
 This page explains how to create one yourself, by hand or from your own program. [`project-manifest.schema.json`](project-manifest.schema.json) defines the same format as a JSON Schema, for tools that check files.
 
 ## In short
 
-- A `.minivtt` file is a **ZIP archive**.
+- A `.kitchenvtt` file is a **ZIP archive**.
 - At its top is **`manifest.json`**, which lists the maps and handouts and names their files.
 - The images and videos are files in the same archive.
 - Only three things are required: `"format"`, `"version"`, and at least one map or handout with a `"media"` file. Everything else is optional and has a default.
@@ -25,16 +27,16 @@ This page explains how to create one yourself, by hand or from your own program.
    ```
 
 3. **Zip what is in the folder**, not the folder itself: `manifest.json` must be at the top of the ZIP.
-4. **Rename the `.zip` to `.minivtt`** and open it with **Menu (☰) → Import project…**.
+4. **Rename the `.zip` to `.kitchenvtt`** and open it with **Menu (☰) → Import project…**.
 
-Mini VTT measures each image, makes the thumbnails, and starts every map fully fogged.
+Kitchen VTT measures each image, makes the thumbnails, and starts every map fully fogged.
 
 ### With a script
 
 This Python script (standard library only) makes a project from image files:
 
 ```python
-# make_project.py: python make_project.py session.minivtt crypt.png tavern.jpg
+# make_project.py: python make_project.py session.kitchenvtt crypt.png tavern.jpg
 import json
 import sys
 import zipfile
@@ -55,7 +57,7 @@ Any ZIP library works. The order of files in the archive doesn't matter, and the
 
 ## A complete example
 
-Every field Mini VTT understands, filled in. All of them are explained in [Fields](#fields).
+Every field Kitchen VTT understands, filled in. All of them are explained in [Fields](#fields).
 
 ```json
 {
@@ -151,7 +153,7 @@ The usual mistakes:
 - [ ] In a fog mask, opaque means hidden from the players and transparent means revealed.
 - [ ] Each spell area's `id` is unique on its map.
 
-To check a manifest, validate it against [`project-manifest.schema.json`](project-manifest.schema.json) with any JSON Schema validator that supports draft 2020-12, such as Ajv for JavaScript or `jsonschema` for Python. Then import the file into Mini VTT. If anything couldn't be used, the import message says what it left out.
+To check a manifest, validate it against [`project-manifest.schema.json`](project-manifest.schema.json) with any JSON Schema validator that supports draft 2020-12, such as Ajv for JavaScript or `jsonschema` for Python. Then import the file into Kitchen VTT. If anything couldn't be used, the import message says what it left out.
 
 ## Fields
 
@@ -166,7 +168,7 @@ Positions and sizes use these units:
 
 | Field        | Required | Value                                                                                              |
 | ------------ | -------- | -------------------------------------------------------------------------------------------------- |
-| `format`     | yes      | Always `"mini-vtt-project"`.                                                                       |
+| `format`     | yes      | Always `"mini-vtt-project"` (from the app's old name, kept so every file keeps working).           |
 | `version`    | yes      | `2`. See [Compatibility](#compatibility) for when it changes.                                      |
 | `maps`       | \*       | The maps, top of the library first.                                                                |
 | `handouts`   | \*       | The handouts, top of the library first.                                                            |
@@ -193,7 +195,7 @@ All optional. They are only taken over when the library being imported into is e
 | Field              | Default         | Value                                                                                        |
 | ------------------ | --------------- | -------------------------------------------------------------------------------------------- |
 | `media`            | required        | Path of the image or video in the archive.                                                   |
-| `name`             | "Imported map"  | Shown in the library. Mini VTT keeps up to 80 characters.                                    |
+| `name`             | "Imported map"  | Shown in the library. Kitchen VTT keeps up to 80 characters.                                 |
 | `thumb`            | made from media | Path of a PNG thumbnail.                                                                     |
 | `fog`              | fully fogged    | Path of the PNG fog mask. See [Images](#images).                                             |
 | `effects`          | none            | Path of the PNG with painted effects. See [Images](#images).                                 |
@@ -240,12 +242,12 @@ The squares drawn on the map image, in map pixels.
 
 A rectangle the DM marked out to reveal or cover in one click. It doesn't change the fog by itself, so a reader that ignores rooms shows players nothing extra.
 
-| Field             | Default  | Value                                                                              |
-| ----------------- | -------- | ---------------------------------------------------------------------------------- |
-| `id`              | required | 1 to 32 of `A–Z a–z 0–9 _ -`, unique on its map.                                   |
-| `x`, `y`          | required | The top-left corner, in pixels of the unrotated map.                               |
-| `width`, `height` | required | In pixels of the unrotated map, more than 0.                                       |
-| `name`            | none     | The DM's name for it, up to 40 characters. Without one, Mini VTT shows its number. |
+| Field             | Default  | Value                                                                                 |
+| ----------------- | -------- | ------------------------------------------------------------------------------------- |
+| `id`              | required | 1 to 32 of `A–Z a–z 0–9 _ -`, unique on its map.                                      |
+| `x`, `y`          | required | The top-left corner, in pixels of the unrotated map.                                  |
+| `width`, `height` | required | In pixels of the unrotated map, more than 0.                                          |
+| `name`            | none     | The DM's name for it, up to 40 characters. Without one, Kitchen VTT shows its number. |
 
 ### A marker
 
@@ -271,10 +273,10 @@ A round mark the DM puts on the map to plan with, such as where enemies will app
 
 ### Images
 
-- **Media**: PNG, JPEG, GIF, WebP or BMP images, and for maps also WebM video (VP8, VP9 or AV1). Mini VTT recognises the type from the file's bytes, so the file name's extension doesn't matter.
-- **Fog mask** (`fog`): a PNG, opaque where the map is hidden and transparent where it is revealed. It is stretched over the whole map, so any size works; Mini VTT writes up to 1920 pixels on the long edge.
-- **Effects** (`effects`): a PNG of coloured paint on a transparent background, stretched over the whole map and shown under the fog at the opacity set in the app's settings (35% unless changed). Mini VTT writes up to 1024 pixels on the long edge.
-- **Thumbnails** (`thumb`): PNGs, up to 240 pixels wide. Leave them out and Mini VTT makes its own.
+- **Media**: PNG, JPEG, GIF, WebP or BMP images, and for maps also WebM video (VP8, VP9 or AV1). Kitchen VTT recognises the type from the file's bytes, so the file name's extension doesn't matter.
+- **Fog mask** (`fog`): a PNG, opaque where the map is hidden and transparent where it is revealed. It is stretched over the whole map, so any size works; Kitchen VTT writes up to 1920 pixels on the long edge.
+- **Effects** (`effects`): a PNG of coloured paint on a transparent background, stretched over the whole map and shown under the fog at the opacity set in the app's settings (35% unless changed). Kitchen VTT writes up to 1024 pixels on the long edge.
+- **Thumbnails** (`thumb`): PNGs, up to 240 pixels wide. Leave them out and Kitchen VTT makes its own.
 
 ### Scenes
 
@@ -300,12 +302,12 @@ Anything malformed is left out. Readers without scenes ignore the file.
 
 ### Limits
 
-Mini VTT reads up to 10,000 maps and 10,000 handouts, a manifest of up to 16 MB, fog masks, effects and thumbnails of up to 64 MB each, and up to 100,000 files in the archive. It refuses a project that needs more disk space than is free.
+Kitchen VTT reads up to 10,000 maps and 10,000 handouts, a manifest of up to 16 MB, fog masks, effects and thumbnails of up to 64 MB each, and up to 100,000 files in the archive. It refuses a project that needs more disk space than is free.
 
-## How Mini VTT reads a file
+## How Kitchen VTT reads a file
 
 - Files are found only through the paths in the manifest. Other files in the archive are ignored.
-- Mini VTT checks each file's size and CRC-32 checksum. A map or handout whose file fails either check, or isn't a supported type, is skipped.
+- Kitchen VTT checks each file's size and CRC-32 checksum. A map or handout whose file fails either check, or isn't a supported type, is skipped.
 - A file that is encrypted, or compressed in a way other than deflate, counts as missing.
 - Each file in the archive is read once: a path the manifest names a second time counts as missing there. So does a file that would take the bytes read past the size of the archive, as happens only when entries share their bytes. Give each map and handout files of its own.
 - An archive with a name that points outside it (`..`, or starting with `/`) is refused.
@@ -313,7 +315,7 @@ Mini VTT reads up to 10,000 maps and 10,000 handouts, a manifest of up to 16 MB,
 
 ## Compatibility
 
-Project files travel between Mini VTT versions, forks and other tools. These rules decide what happens to the parts a reader doesn't understand.
+Project files travel between Kitchen VTT versions, forks and other tools. These rules decide what happens to the parts a reader doesn't understand.
 
 ### Reading a file
 
@@ -321,7 +323,7 @@ Project files travel between Mini VTT versions, forks and other tools. These rul
 2. If `version` is higher than the reader knows, refuse the file and ask the user to update.
 3. If `requires` names a feature the reader doesn't have, refuse the file, naming the feature and the `generator`.
 4. Ignore everything else unknown: fields anywhere, files in the archive, and all of `extensions`.
-5. For a known field with an unknown value, keep what can still be shown correctly, leave out what can't, and tell the user. Mini VTT:
+5. For a known field with an unknown value, keep what can still be shown correctly, leave out what can't, and tell the user. Kitchen VTT:
    - leaves out a spell area of an unknown `shape`, as it can't know which squares that covers;
    - keeps a spell area of an unknown `kind`, shown as the known kind nearest to its `color` (magic without one);
    - skips a map or handout whose media isn't a supported type.
@@ -330,8 +332,8 @@ Project files travel between Mini VTT versions, forks and other tools. These rul
 ### Writing a file, in a fork or another tool
 
 - **Add, don't change.** A new optional field or file needs no new version, because older readers ignore it. Never change what an existing field means.
-- **`version` belongs to Mini VTT.** It goes up only for a change older readers would misread. A fork shouldn't raise it; use `requires`.
-- **Keep your own data under `extensions`**, in an object named after your app, so it never clashes with a field Mini VTT adds later. The manifest, maps, handouts and spell areas can each have one:
+- **`version` belongs to Kitchen VTT.** It goes up only for a change older readers would misread. A fork shouldn't raise it; use `requires`.
+- **Keep your own data under `extensions`**, in an object named after your app, so it never clashes with a field Kitchen VTT adds later. The manifest, maps, handouts and spell areas can each have one:
 
   ```json
   "extensions": { "halfmoon": { "pinned": true } }
@@ -344,11 +346,11 @@ Project files travel between Mini VTT versions, forks and other tools. These rul
 
 ### Round trips
 
-Mini VTT doesn't keep what it doesn't understand. Importing a fork's file and exporting it again drops unknown fields and files, `extensions`, spell areas of unknown shapes, and the original kind of recoloured spell areas.
+Kitchen VTT doesn't keep what it doesn't understand. Importing a fork's file and exporting it again drops unknown fields and files, `extensions`, spell areas of unknown shapes, and the original kind of recoloured spell areas.
 
-## Version 1 (Mini VTT 1.1 and 1.2)
+## Version 1 (versions 1.1 and 1.2)
 
-Mini VTT 1.1 and 1.2 wrote a different file with the same extension. Later versions still import it, but 1.1 and 1.2 can't open ZIP project files.
+Versions 1.1 and 1.2, then called Mini VTT, wrote a different file with the same extension. Later versions still import it, but 1.1 and 1.2 can't open ZIP project files.
 
 ```
 8 bytes   "MVTTPRJ1"

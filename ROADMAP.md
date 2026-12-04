@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Mini VTT might go next. Nothing here is a promise. **Next** is what is planned, **Ideas** collects thoughts that haven't been decided on, and **Decided against** keeps the reasons something was turned down, so it doesn't have to be argued again. Finished work moves to the [changelog](CHANGELOG.md).
+Where Kitchen VTT might go next. Nothing here is a promise. **Next** is what is planned, **Ideas** collects thoughts that haven't been decided on, and **Decided against** keeps the reasons something was turned down, so it doesn't have to be argued again. Finished work moves to the [changelog](CHANGELOG.md).
 
 Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 
@@ -52,7 +52,7 @@ Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
 - **Showing fog strokes to players while they are painted.** Players see a stroke when the mouse is released, so a room is revealed all at once, and the mask is encoded once per stroke rather than continuously.
 - **Areas snapping to the grid by default.** Some spells start in the middle of a square and others anywhere at all, so areas move freely; holding Ctrl snaps them.
 - **Tokens and line of sight.** The group plays with minis on the table, so the app has no tokens, and without them there is nothing to see from. Walls, doors and lighting (from Universal VTT files, or drawn in the Walls tool) work without them: the walls keep the DM's fog tools inside a room, but nothing reveals what a figure could see.
-- **“Explored” fog** (areas the party has left shown dimmed) **and weather overlays** (rain, snow or mist over the map). Explored fog needs a second fog mask for every map, and an overlay a second video playing on top of the map, which costs on a low-end laptop. Not planned for Mini VTT; a fork is welcome to add them.
+- **“Explored” fog** (areas the party has left shown dimmed) **and weather overlays** (rain, snow or mist over the map). Explored fog needs a second fog mask for every map, and an overlay a second video playing on top of the map, which costs on a low-end laptop. Not planned for Kitchen VTT; a fork is welcome to add them.
 - **A crossfade between maps.** It would hold both maps in the player window at once: twice the memory for a very large map, and two video decoders for video maps. The fade through black holds one at a time.
 - **Drawing on the player screen.** The ruler with **Show players**, and Ping, cover pointing things out.
 - **Controlling the app from a phone.** It would need a server on the local network, and the app stays offline with nothing running in the background.

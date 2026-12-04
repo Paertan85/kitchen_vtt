@@ -76,10 +76,10 @@ const api = {
   reorderMaps: (ids: string[]): Promise<boolean> => ipcRenderer.invoke('library:reorderMaps', ids),
   saveSettings: (patch: SettingsPatch): Promise<boolean> => ipcRenderer.invoke('library:saveSettings', patch),
   revealLibraryFolder: (): Promise<boolean> => ipcRenderer.invoke('library:revealFolder'),
-  /** Saves the whole library to one .minivtt file chosen in a dialog; null if cancelled. */
+  /** Saves the whole library to one .kitchenvtt file chosen in a dialog; null if cancelled. */
   exportProject: (): Promise<ProjectResult<{ maps: number; handouts: number }> | null> =>
     ipcRenderer.invoke('library:exportProject'),
-  /** Adds everything in a .minivtt file chosen in a dialog to the library; null if cancelled. */
+  /** Adds everything in a .kitchenvtt (or older .minivtt) file chosen in a dialog; null if cancelled. */
   importProject: (): Promise<ProjectResult<ProjectImportSummary> | null> =>
     ipcRenderer.invoke('library:importProject'),
 

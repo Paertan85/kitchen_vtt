@@ -189,7 +189,7 @@ async function run() {
   const imported = await js(`window.electronAPI.importMaps(${JSON.stringify(mapFiles)})`);
   if (handoutFiles.length) await js(`window.electronAPI.importHandouts(${JSON.stringify(handoutFiles)})`);
   if (imported.skipped.length)
-    console.log(`Skipped (not a map Mini VTT can open): ${imported.skipped.join(', ')}`);
+    console.log(`Skipped (not a map Kitchen VTT can open): ${imported.skipped.join(', ')}`);
   console.log(`Imported in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
   dm.webContents.reload();

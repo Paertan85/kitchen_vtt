@@ -1,11 +1,11 @@
-# Mini VTT
+# Kitchen VTT
 
 A light, offline virtual tabletop for playing in person with miniatures: maps
 and fog of war, run from a modest laptop. No accounts, no server, no internet
 connection, and nothing running in the background while you're not touching
 it. For Windows, macOS and Linux, including the Steam Deck.
 
-You run Mini VTT on your laptop. The **DM window** stays on your screen, where you pick maps, paint fog of war and decide what the players see. The **player screen** goes on a TV, a monitor laid flat on the table, or a projector, and shows only the part of the map you've framed, with unrevealed areas in solid black.
+You run Kitchen VTT on your laptop. The **DM window** stays on your screen, where you pick maps, paint fog of war and decide what the players see. The **player screen** goes on a TV, a monitor laid flat on the table, or a projector, and shows only the part of the map you've framed, with unrevealed areas in solid black.
 
 **Quick setup:** add a map, paint away the fog, and frame what the players see.
 
@@ -29,7 +29,7 @@ You run Mini VTT on your laptop. The **DM window** stays on your screen, where y
 
 ## About
 
-Welcome to my hobby project Mini VTT that I created because I wanted a basic, low resource VTT that me and my friends use when we play.
+Welcome to my hobby project Kitchen VTT that I created because I wanted a basic, low resource VTT that me and my friends use when we play.
 We only play locally with mini figures so we do not need tokens, online capabilities, initiative tracker etc.
 First of all I have used AI to generated code for this project. But no AI art, music or other artistic assets are AI generated nor will there be any. Yes I drew the icon myself. In Paint.
 
@@ -73,7 +73,7 @@ Every feature and control is described in the **[manual](docs/MANUAL.md)**.
 
 ## Download
 
-Prebuilt Windows, macOS and Linux builds are published on the [Releases](https://github.com/Paertan85/mini_vtt/releases) page when available. The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them. On a Mac, right-click the app and choose **Open**; if macOS says the app is damaged, run `xattr -cr "/Applications/Mini VTT.app"` in Terminal once.
+Prebuilt Windows, macOS and Linux builds are published on the [Releases](https://github.com/Paertan85/mini_vtt/releases) page when available. The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them. On a Mac, right-click the app and choose **Open**; if macOS says the app is damaged, run `xattr -cr "/Applications/Kitchen VTT.app"` in Terminal once.
 
 The macOS build needs macOS 13 (Ventura) or later. It is tested automatically but hasn't been tried on a real Mac yet; reports are welcome.
 
@@ -107,7 +107,7 @@ has more, such as starting maps fogged and setting up a true-scale grid.
 
 [Electron](https://www.electronjs.org/), [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/) and [Tailwind CSS](https://tailwindcss.com/). Typeface: [IBM Plex Sans](https://github.com/IBM/plex) (SIL Open Font License), bundled with the app.
 
-It runs on Electron, which brings the same browser engine to every platform. I tested a move to Tauri, but on the laptops Mini VTT is made for it saved little memory and no CPU, so Mini VTT stays on Electron ([why](docs/TAURI-DECISION.md)).
+It runs on Electron, which brings the same browser engine to every platform. I tested a move to Tauri, but on the laptops Kitchen VTT is made for it saved little memory and no CPU, so Kitchen VTT stays on Electron ([why](docs/TAURI-DECISION.md)).
 
 ## License
 

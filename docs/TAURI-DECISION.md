@@ -1,14 +1,14 @@
-# Why Mini VTT stays on Electron
+# Why Kitchen VTT stays on Electron
 
 _Written 2026-11-17 from a Tauri spike._
 
-**Decision: Mini VTT stays on Electron.** `ROADMAP.md` planned a move to Tauri 2 "once the app is more feature complete", expecting a much smaller download and some memory saved. A spike tested that on the hardware Mini VTT is meant for, low-end Windows laptops. On such a laptop Tauri saves about 20 MB of memory and 113 MB of download. The cost is a rewrite of the main process in Rust and of the test suites. That is not worth it.
+**Decision: Kitchen VTT stays on Electron.** `ROADMAP.md` planned a move to Tauri 2 "once the app is more feature complete", expecting a much smaller download and some memory saved. A spike tested that on the hardware Kitchen VTT is meant for, low-end Windows laptops. On such a laptop Tauri saves about 20 MB of memory and 113 MB of download. The cost is a rewrite of the main process in Rust and of the test suites. That is not worth it.
 
-The spike is kept as its own repo (`mini_vtt_spike`). It ran Mini VTT's renderer unchanged inside Tauri windows, with a Rust main process covering the library, the media protocol, the player window and every relay. Its `FINDINGS.md` and `OPTIMIZE.md` hold every number below with the way it was taken.
+The spike is kept as its own repo (`mini_vtt_spike`). It ran Kitchen VTT's renderer unchanged inside Tauri windows, with a Rust main process covering the library, the media protocol, the player window and every relay. Its `FINDINGS.md` and `OPTIMIZE.md` hold every number below with the way it was taken.
 
 ## What was compared
 
-- **The apps:** Mini VTT 1.5.0 as packaged (Electron 45), against the spike's release build (Tauri 2.12, WebView2 157).
+- **The apps:** Kitchen VTT 1.5.0 as packaged (Electron 45), against the spike's release build (Tauri 2.12, WebView2 157).
 - **The steps:** the same library, steps and clicks in both apps, driven by script.
   1. App open, no map.
   2. A 5550 × 3150 VP9 video map on both screens for a minute.

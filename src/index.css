@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
-  Mini VTT's palette: plain neutral greys, one light blue accent for the active
+  Kitchen VTT's palette: plain neutral greys, one light blue accent for the active
   choice (also drawn on the map: the ruler, handles, rooms, the grid being
   measured), and crimson for anything players can see change. Text contrast on
   the panel: ink 13.8:1, muted 6.8:1, accent 9.3:1; dark text on the accent

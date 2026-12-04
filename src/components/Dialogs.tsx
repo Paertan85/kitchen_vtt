@@ -86,7 +86,7 @@ export function WelcomeDialog({
 }: WelcomeDialogProps) {
   return (
     <Dialog
-      title="Welcome to Mini VTT"
+      title="Welcome to Kitchen VTT"
       onClose={onClose}
       width="w-136"
       footer={
@@ -108,7 +108,7 @@ export function WelcomeDialog({
       }
     >
       <p className="text-[13px] leading-relaxed text-ink">
-        Mini VTT shows your maps on a screen at the table: a TV lying flat, a monitor or a projector. This
+        Kitchen VTT shows your maps on a screen at the table: a TV lying flat, a monitor or a projector. This
         window is yours: pick maps, paint fog of war and choose what the players see. The player screen shows
         only that, with unexplored areas in black.
       </p>

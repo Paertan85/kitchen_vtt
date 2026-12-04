@@ -1,4 +1,4 @@
-# Mini VTT Guidelines
+# Kitchen VTT Guidelines
 
 ## Low-resource design
 
@@ -24,7 +24,7 @@
 
 ## A plain main process
 
-Mini VTT stays on Electron (see `docs/TAURI-DECISION.md`). These rules keep the code simple, and keep another shell possible if that decision is ever looked at again:
+Kitchen VTT stays on Electron (see `docs/TAURI-DECISION.md`). These rules keep the code simple, and keep another shell possible if that decision is ever looked at again:
 
 - Keep the main process to plain file and data handling. Don't add npm packages to `electron/`, or new uses of Electron-only APIs (such as `nativeImage` or `webUtils`), when a plain way exists.
 - The renderer reaches the main process only through `electron/preload.ts`; nothing in `src/` imports Electron.

@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an idea for Mini VTT
+about: Suggest an idea for Kitchen VTT
 labels: enhancement
 ---
 

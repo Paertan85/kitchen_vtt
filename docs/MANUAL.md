@@ -1,7 +1,7 @@
-# Mini VTT manual
+# Kitchen VTT manual
 
-How to run a session with Mini VTT, everything each tool does, and every
-control. For what Mini VTT is and how to install it, see the
+How to run a session with Kitchen VTT, everything each tool does, and every
+control. For what Kitchen VTT is and how to install it, see the
 [README](../README.md).
 
 - [Running a session](#running-a-session)
@@ -58,7 +58,7 @@ Everything is saved as you go. Double-click another map in the library to switch
 
   Right-click a wall, door, window or light to remove it, and Ctrl+Z / Ctrl+Y undo and redo.
 
-- **Animated maps.** WebM videos work as maps alongside PNG, JPEG, GIF, WebP and BMP images. If a video is larger than your computer can decode in hardware, Mini VTT suggests a size that plays smoothly.
+- **Animated maps.** WebM videos work as maps alongside PNG, JPEG, GIF, WebP and BMP images. If a video is larger than your computer can decode in hardware, Kitchen VTT suggests a size that plays smoothly.
 - **Handouts.** Show a letter, portrait or clue fullscreen on the player screen, then hide it to return to the map.
 - **Pasting a picture.** Ctrl+V adds a picture from the clipboard, such as a screenshot, or files copied in your file manager (pictures, and for **Maps** also WebM videos and Universal VTT files), to the library tab that is open: as a handout in **Handouts**, ready to show with a double-click, or as a map in **Maps**. A pasted map is loaded at once only when no map is loaded, so the players' map doesn't change under them. A pasted picture is named “Pasted” with the date and time (rename it from its **⋯** menu); a file keeps its name.
 - **Clean player screen.** Its few buttons and the mouse cursor fade out when the mouse is idle, so players only see the map.
@@ -128,17 +128,17 @@ All shortcuts are also listed under **Menu (☰) → Keyboard shortcuts…**.
 
 ## Where your library is stored
 
-Maps, fog masks and settings live in a `library` folder inside the app's user-data directory (typically `%APPDATA%\mini-vtt\library` on Windows, `~/Library/Application Support/mini-vtt/library` on macOS, and `~/.config/mini-vtt/library` on Linux). **Menu (☰) → Open library folder** opens it. Imported files are copied there, so moving or deleting the originals doesn't affect the library. The slideshow's pictures are not copied: they stay in the slideshow folder, and they aren't part of project files. The list of maps and handouts is `index.json`, with the one before the last save kept as `index.json.prev`. If `index.json` is ever damaged, Mini VTT goes back to that copy and keeps the damaged file as `index.json.corrupt-<time>`.
+Maps, fog masks and settings live in a `library` folder inside the app's user-data directory (typically `%APPDATA%\kitchen-vtt\library` on Windows, `~/Library/Application Support/kitchen-vtt/library` on macOS, and `~/.config/kitchen-vtt/library` on Linux). **Menu (☰) → Open library folder** opens it. Before the app was renamed, the folder was named `mini-vtt`; the first start after the rename moves the library over by itself. Imported files are copied there, so moving or deleting the originals doesn't affect the library. The slideshow's pictures are not copied: they stay in the slideshow folder, and they aren't part of project files. The list of maps and handouts is `index.json`, with the one before the last save kept as `index.json.prev`. If `index.json` is ever damaged, Kitchen VTT goes back to that copy and keeps the damaged file as `index.json.corrupt-<time>`.
 
 ## Moving your library to another computer
 
-**Menu (☰) → Export project…** saves the whole library (every map and handout with its fog, effects, zoom, framing, rotation, mirroring and order, plus the player screen setup) as a single `.minivtt` file. Copy that file to the other computer and choose **Menu (☰) → Import project…** there. Importing adds the project's maps and handouts to whatever is already in the library and never replaces anything; the player screen setup is taken over only when the library is still empty.
+**Menu (☰) → Export project…** saves the whole library (every map and handout with its fog, effects, zoom, framing, rotation, mirroring and order, plus the player screen setup) as a single `.kitchenvtt` file. Copy that file to the other computer and choose **Menu (☰) → Import project…** there. Importing adds the project's maps and handouts to whatever is already in the library and never replaces anything; the player screen setup is taken over only when the library is still empty.
 
-A `.minivtt` file is an ordinary ZIP archive, so any unzip tool can open it (rename it to `.zip` first). [project-format.md](project-format.md) explains how to make one yourself, by hand or from another program, and the rules that keep files readable across versions and forks. Mini VTT 1.1 and 1.2 can't open these files, but files from those versions still import.
+A `.kitchenvtt` file is an ordinary ZIP archive, so any unzip tool can open it (rename it to `.zip` first). [project-format.md](project-format.md) explains how to make one yourself, by hand or from another program, and the rules that keep files readable across versions and forks. Project files from before the app was renamed end in `.minivtt`; they import the same way. Versions 1.1 and 1.2 can't open ZIP project files, but files from those versions still import.
 
 ## Known limitations
 
-Corner cases Mini VTT doesn't handle, so they don't come as a surprise.
+Corner cases Kitchen VTT doesn't handle, so they don't come as a surprise.
 
 **Grid from the file name.** When a name gives no grid that fits, the map is added without one, and you measure it with **Menu (☰) → Measure map grid…**.
 
@@ -154,6 +154,6 @@ Corner cases Mini VTT doesn't handle, so they don't come as a surprise.
 
 - Maps can be PNG, JPEG, GIF, WebP or BMP images, or WebM videos. MP4 and other video formats are not supported; convert them to WebM first.
 - Handouts are images only, not videos.
-- Universal VTT files (`.dd2vtt`, `.uvtt`, `.df2vtt`) bring their image, grid, walls, doors, windows and lights. Line-of-sight objects are left out, as Mini VTT has no line of sight.
+- Universal VTT files (`.dd2vtt`, `.uvtt`, `.df2vtt`) bring their image, grid, walls, doors, windows and lights. Line-of-sight objects are left out, as Kitchen VTT has no line of sight.
 
 **Very large maps.** A map takes about 4 bytes of memory per pixel while it is shown, in each window that shows it, whatever the size of its file. An 18900 × 16800 map (318 megapixels) can use 3 GB or more while it is shown. On a laptop with little memory, use a smaller copy of such a map; 4K (3840 pixels on the long side) is plenty for a TV or a monitor.

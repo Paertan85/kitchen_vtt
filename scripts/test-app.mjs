@@ -265,7 +265,7 @@ app.whenReady().then(async () => {
     // The welcome screen opens on start-up until its checkbox turns it off,
     // and the menu (☰) brings it back
     const welcomeOpen = () =>
-      js(`document.querySelector('[role="dialog"] h2')?.textContent === 'Welcome to Mini VTT'`);
+      js(`document.querySelector('[role="dialog"] h2')?.textContent === 'Welcome to Kitchen VTT'`);
     const welcomeBox = `[role="dialog"] input[type="checkbox"]`;
     check('the welcome screen opens on start-up', await waitFor(welcomeOpen));
     await click(welcomeBox);

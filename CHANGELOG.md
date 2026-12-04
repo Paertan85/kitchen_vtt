@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Changed
+
+- **Mini VTT is now Kitchen VTT.** The first start after updating moves the
+  library over from the old `mini-vtt` folder by itself; if it can't, it uses
+  the library where it is and tries again next time.
+- Project files are now saved as `.kitchenvtt`. It is the same format, and
+  `.minivtt` files still import.
+
 ## 1.8.0 - 2026-12-03
 
 ### Added

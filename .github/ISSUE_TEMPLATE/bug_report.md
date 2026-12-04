@@ -19,7 +19,7 @@ A clear description of the problem.
 **Environment**
 
 - OS and version:
-- Mini VTT version (or commit):
+- Kitchen VTT version (or commit):
 - Map type (image / WebM) and approximate size:
 
 **Screenshots**

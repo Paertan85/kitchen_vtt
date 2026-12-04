@@ -61,6 +61,7 @@ export {
   isHandoutId,
   isIndexBusy,
   loadSnapshot,
+  moveLibraryFromOldName,
   resolveHandoutPath,
   resolveMapMediaPath,
   takeIndexDamage,

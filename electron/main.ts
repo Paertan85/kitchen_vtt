@@ -67,9 +67,9 @@ process.env.APP_ROOT = path.join(__dirname, '..');
 const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
 const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 
-// Development only (npm run dev): MINI_VTT_USER_DATA gives the app another
+// Development only (npm run dev): KITCHEN_VTT_USER_DATA gives the app another
 // folder for its library, so a trial run never touches the real one
-const devUserData = process.env['MINI_VTT_USER_DATA'];
+const devUserData = process.env['KITCHEN_VTT_USER_DATA'];
 if (VITE_DEV_SERVER_URL && devUserData) app.setPath('userData', path.resolve(devUserData));
 
 // Windows takes the icon from the executable, except in unpacked runs (npm run
@@ -167,7 +167,7 @@ function createDmWindow() {
   const area = screen.getPrimaryDisplay().workArea;
   const tooSmall = area.width < DM_WINDOW.width || area.height < DM_WINDOW.height;
   dmWindow = new BrowserWindow({
-    title: 'Mini VTT',
+    title: 'Kitchen VTT',
     // In development and test runs, open at the left edge rather than centred,
     // so the window doesn't cover a terminal or chat kept on the right
     ...(app.isPackaged ? {} : { x: area.x, y: area.y }),
@@ -212,7 +212,7 @@ function openPlayerWindow(display?: Electron.Display) {
     ? placementOn(target, dmDisplayId())
     : { bounds: PLAYER_WINDOW, fullscreen: false };
   const created = new BrowserWindow({
-    title: 'Mini VTT — Player Screen',
+    title: 'Kitchen VTT — Player Screen',
     ...placement.bounds,
     // Only ever set to true: on macOS an explicit false makes the window
     // unable to go full screen at all (F11, double-click, the corner button)
@@ -723,7 +723,7 @@ async function importPasted(kind: unknown, bytes: unknown): Promise<ImportResult
   const nothing: ImportResult = { added: 0, skipped: [], firstMap: null };
   if (kind !== 'map' && kind !== 'handout') return nothing;
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_PASTED_BYTES) return nothing;
-  const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'mini-vtt-paste-'));
+  const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'kitchen-vtt-paste-'));
   try {
     // The extension is left to the header, which the library reads anyway
     const file = path.join(dir, `${pastedName()}.picture`);
@@ -841,7 +841,10 @@ ipcMain.handle('slideshow:revealFolder', async () => {
 
 // ─── Project files (the whole library in one file) ────────────────────────────
 
-const PROJECT_FILTERS = [{ name: 'Mini VTT project', extensions: ['minivtt'] }];
+// Written as .kitchenvtt; .minivtt is the same format, from before the app was renamed
+const PROJECT_EXTENSION = 'kitchenvtt';
+const EXPORT_FILTERS = [{ name: 'Kitchen VTT project', extensions: [PROJECT_EXTENSION] }];
+const IMPORT_FILTERS = [{ name: 'Kitchen VTT project', extensions: [PROJECT_EXTENSION, 'minivtt'] }];
 
 const projectErrorMessage = (err: unknown, fallback: string) => {
   if (err instanceof library.ProjectError) return err.message;
@@ -857,8 +860,8 @@ ipcMain.handle(
     const chosen = await dialog.showSaveDialog(dmWindow, {
       title: 'Export project',
       buttonLabel: 'Export',
-      defaultPath: path.join(app.getPath('documents'), `Mini VTT project ${date}.minivtt`),
-      filters: PROJECT_FILTERS,
+      defaultPath: path.join(app.getPath('documents'), `Kitchen VTT project ${date}.${PROJECT_EXTENSION}`),
+      filters: EXPORT_FILTERS,
     });
     if (chosen.canceled || !chosen.filePath) return null;
     // Include fog and effects painted in the last moment before exporting
@@ -878,7 +881,7 @@ ipcMain.handle('library:importProject', async (): Promise<ProjectResult<ProjectI
     title: 'Import project',
     buttonLabel: 'Import',
     properties: ['openFile'],
-    filters: PROJECT_FILTERS,
+    filters: IMPORT_FILTERS,
   });
   const sourcePath = chosen.filePaths[0];
   if (chosen.canceled || !sourcePath) return null;
@@ -933,7 +936,9 @@ app.on('before-quit', (event) => {
     .finally(() => app.quit());
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // Before anything reads the library: it may still be in Mini VTT's folder
+  await library.moveLibraryFromOldName();
   // The menu bar is never shown; the menu only provides these shortcuts. It
   // leaves out Electron's page zoom (Ctrl+= / Ctrl+- / Ctrl+0): that zooms
   // every window, the player screen too, and the DM window uses those keys to
@@ -941,7 +946,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
-        label: 'Mini VTT',
+        label: 'Kitchen VTT',
         submenu: [
           { role: 'reload' },
           { role: 'toggleDevTools' },

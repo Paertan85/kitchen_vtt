@@ -9,7 +9,7 @@ import './index.css';
 
 const isViewOnly = new URLSearchParams(window.location.search).get('mode') === 'view';
 if (isViewOnly) {
-  document.title = 'Mini VTT — Player Screen';
+  document.title = 'Kitchen VTT — Player Screen';
 }
 
 // Files dropped outside the library drop zones would otherwise make Chromium

@@ -637,7 +637,7 @@ export function PlayerScreen() {
         </div>
       ) : (
         <div className="flex h-full items-center justify-center">
-          <p className="text-2xl font-semibold text-line">Mini VTT</p>
+          <p className="text-2xl font-semibold text-line">Kitchen VTT</p>
         </div>
       )}
 

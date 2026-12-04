@@ -139,7 +139,7 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
 
 // ─── Maps ─────────────────────────────────────────────────────────────────────
 
-const MAP_DRAG_TYPE = 'application/x-mini-vtt-map';
+const MAP_DRAG_TYPE = 'application/x-kitchen-vtt-map';
 
 function MapList({ library, playerScreen }: ListProps) {
   const { maps, currentMapId, selectedMapId } = library;

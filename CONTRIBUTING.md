@@ -1,6 +1,6 @@
-# Contributing to Mini VTT
+# Contributing to Kitchen VTT
 
-Thanks for your interest in improving Mini VTT! Bug reports, ideas and pull
+Thanks for your interest in improving Kitchen VTT! Bug reports, ideas and pull
 requests are all welcome.
 
 ## Reporting bugs and requesting features
@@ -92,7 +92,7 @@ is marked, so a broken step can't pass for a cheap one.
 
 A few guidelines:
 
-- **Keep it light.** Mini VTT is meant to run well on low-end laptops. Read
+- **Keep it light.** Kitchen VTT is meant to run well on low-end laptops. Read
   [AGENTS.md](AGENTS.md) for the design rules: event-driven work over polling,
   no per-frame JavaScript, bounded caches, and media kept out of React state.
 - **Keep the main process in charge of the disk.** The renderer goes through
@@ -117,7 +117,7 @@ electron/
   library.ts        Maps and handouts: adding, changing, removing, fog and effect files
   libraryStore.ts   The library folder and index.json (every change through mutateIndex)
   mediaFiles.ts     Reading media files: type, size, orientation, thumbnails
-  project.ts        Project files: the whole library in one .minivtt file
+  project.ts        Project files: the whole library in one .kitchenvtt file
   slideshow.ts      The slideshow folder: listing its pictures, and which ones may be served
   delayedSave.ts    Saving fog and effects a moment after each change
 src/
@@ -172,7 +172,7 @@ The version only changes when a release is made: minor for new features
 3. In `CHANGELOG.md`, add a heading `## X.Y.Z - YYYY-MM-DD` right under
    "Unreleased", so everything listed so far belongs to the release.
 4. Set the version: `npm version X.Y.Z --no-git-tag-version`.
-5. Commit as "Release X.Y.Z" and tag it: `git tag -a vX.Y.Z -m "Mini VTT X.Y.Z"`.
+5. Commit as "Release X.Y.Z" and tag it: `git tag -a vX.Y.Z -m "Kitchen VTT X.Y.Z"`.
 6. Push both: `git push --follow-tags`. CI tests the tag on Windows, macOS
    and Linux, builds the installers, and drafts a GitHub release with them,
    using the changelog's section as its notes.

@@ -623,7 +623,7 @@ export function useDmController(): DmController {
       // fail the same way, so nothing overwrites it.
       console.error('Could not read the library.', err);
       notify(
-        'Couldn’t read the library. If another program (a virus scanner or backup) has it open, wait a moment and restart Mini VTT.',
+        'Couldn’t read the library. If another program (a virus scanner or backup) has it open, wait a moment and restart Kitchen VTT.',
         'error',
       );
       return null;
@@ -631,7 +631,7 @@ export function useDmController(): DmController {
     if (!snapshot) return null;
     if (snapshot.indexDamage === 'restored') {
       notify(
-        'The library’s list of maps was damaged. Mini VTT went back to the copy from before the last change, so that change may be missing.',
+        'The library’s list of maps was damaged. Kitchen VTT went back to the copy from before the last change, so that change may be missing.',
         'error',
       );
     } else if (snapshot.indexDamage === 'lost') {
@@ -937,7 +937,7 @@ export function useDmController(): DmController {
     if (result.added > 0) notify(`${plural(result.added, kind)} added`, 'info', { anchor });
     if (result.skipped.length > 0) {
       const what = kind === 'map' ? 'an image or WebM video' : 'an image';
-      notify(`Skipped ${result.skipped.join(', ')}: not ${what} Mini VTT can open.`, 'error', { anchor });
+      notify(`Skipped ${result.skipped.join(', ')}: not ${what} Kitchen VTT can open.`, 'error', { anchor });
     }
   };
 
@@ -1106,7 +1106,7 @@ export function useDmController(): DmController {
       'info',
       { anchor },
     );
-    // What didn't come across, e.g. from a newer version or a fork of Mini VTT
+    // What didn't come across, e.g. from a newer version or a fork of Kitchen VTT
     const leftOut = [
       result.skipped > 0 &&
         `Skipped ${plural(result.skipped, 'item')} that were damaged or in an unsupported format.`,
