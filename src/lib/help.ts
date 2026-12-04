@@ -115,7 +115,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         'Affected squares',
-        'The squares each area covers at least half of, on the player screen too, so it is plain which minis are caught. A click steps through off (grey), the squares over the areas (outlined), and the squares alone without the areas’ shapes (filled). Settings → Opacity sets how strongly they are filled.',
+        'The squares each area covers at least half of, on the player screen too, so it is plain which minis are caught. A click steps through off (grey), the squares over the areas (outlined), and the squares alone without the areas’ shapes (filled). A cone always catches the square at its tip, a house rule Settings can turn off. Settings → Opacity sets how strongly they are filled.',
       ],
       ['Copy and delete', 'Ctrl+D copies the selected area, Delete removes it, Esc lets go of it.'],
     ],

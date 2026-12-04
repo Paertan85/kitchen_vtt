@@ -116,6 +116,12 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
                 </div>
                 <p className={note}>How the Measure tool’s Movement counts diagonal squares.</p>
               </div>
+              <Check
+                label="Cones catch the square at their tip"
+                note="A house rule for Affected squares: the square nearest a cone’s point of origin always counts, even under half, so a creature right in front of the caster is never skipped. The square the point is in, the caster’s, doesn’t count. Off: only squares at least half covered, as the rules say."
+                checked={settings.coneTipSquare}
+                onChange={settings.toggleConeTipSquare}
+              />
             </div>
           </section>
 

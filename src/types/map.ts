@@ -115,6 +115,8 @@ export type PlayerGrid = Pick<MapGrid, 'cell' | 'offsetX' | 'offsetY'>;
  */
 export interface AreaGrid extends PlayerGrid {
   rule: MovementRule;
+  /** House rule: a cone always covers the square nearest its tip, outside the caster's (Settings: Cones catch the square at their tip) */
+  coneTip?: boolean;
 }
 
 /**
@@ -388,6 +390,12 @@ export interface LibrarySettings {
   showLighting: boolean;
   /** Whether the fog tools reveal and cover through windows on maps with walls; off, they stop at them */
   fogThroughWindows: boolean;
+  /**
+   * House rule: the square nearest a cone's point of origin, outside the
+   * square the point is in (the caster's), counts as covered even under half,
+   * so the square right in front of the caster is never skipped
+   */
+  coneTipSquare: boolean;
   /**
    * The folder the DM chose for the slideshow; the library's own slideshow
    * folder when not set. Only the main process sets it, from its folder dialog.

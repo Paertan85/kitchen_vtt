@@ -382,8 +382,8 @@ function normalizePlayerGrid(value: unknown): PlayerGrid | null {
 /** A grid to show the spell areas' squares on, with how circles count diagonals, or null. */
 function normalizeAreaGrid(value: unknown): AreaGrid | null {
   const grid = normalizePlayerGrid(value);
-  const { rule } = (value ?? {}) as Record<string, unknown>;
-  return grid && isMovementRule(rule) ? { ...grid, rule } : null;
+  const { rule, coneTip } = (value ?? {}) as Record<string, unknown>;
+  return grid && isMovementRule(rule) ? { ...grid, rule, coneTip: coneTip === true } : null;
 }
 
 ipcMain.handle('player:open', async () => {

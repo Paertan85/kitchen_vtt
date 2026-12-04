@@ -154,7 +154,11 @@ export const DrawnAreas = memo(function DrawnAreas({
 });
 
 const sameGrid = (a: AreaGrid, b: AreaGrid) =>
-  a.cell === b.cell && a.offsetX === b.offsetX && a.offsetY === b.offsetY && a.rule === b.rule;
+  a.cell === b.cell &&
+  a.offsetX === b.offsetX &&
+  a.offsetY === b.offsetY &&
+  a.rule === b.rule &&
+  !!a.coneTip === !!b.coneTip;
 
 const sameDisc = (a: DrawnArea, b: DrawnArea) =>
   a.x === b.x &&

@@ -111,6 +111,8 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   showLighting: { default: true, parse: boolean },
   // Off: revealing a room doesn't show the street through its windows
   fogThroughWindows: { default: false, parse: boolean },
+  // A house rule, on unless turned off: a cone never skips the square at its tip
+  coneTipSquare: { default: true, parse: boolean },
 };
 
 const KEYS = Object.keys(RULES) as (keyof SettingsPatch)[];

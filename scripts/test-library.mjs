@@ -1514,6 +1514,49 @@ app.whenReady().then(async () => {
           coneSquares.every((s) => s.col >= 3 && s.col <= 4 && s.row >= 1 && s.row <= 2),
         JSON.stringify(coneSquares),
       );
+      // House rule (Settings: Cones catch the square at their tip): of the
+      // squares at a cone's tip, the one it covers most counts even under half
+      {
+        const tipGrid = { ...grid, coneTip: true };
+        const steep = disc('cone', 100, 100, 15, { angle: -75 });
+        const hasIn = (area, g, col, row) =>
+          coveredSquares(area, g).some((s) => s.col === col && s.row === row);
+        check(
+          'by the rules, a cone aimed steeply can skip the square in front of its tip but catch the one behind',
+          !hasIn(steep, grid, 2, 1) && hasIn(steep, grid, 2, 0),
+        );
+        check(
+          'with the house rule, it catches the square in front of its tip too, and nothing else',
+          hasIn(steep, tipGrid, 2, 1) && count(steep, tipGrid) === count(steep) + 1,
+          `${count(steep)} → ${count(steep, tipGrid)}`,
+        );
+        check(
+          'a cone along a grid line covers the two squares at its tip alike: both count',
+          count(cone, tipGrid) === 6 && hasIn(cone, tipGrid, 2, 1) && hasIn(cone, tipGrid, 2, 2),
+          String(count(cone, tipGrid)),
+        );
+        // From just inside the caster's square (2, 2), near its top edge,
+        // aimed up and to the left: the square in front, not the caster's own
+        const fromInside = disc('cone', 110, 108, 15, { angle: -108 });
+        check(
+          'a cone starting inside the caster’s square catches the square in front of it, not the caster’s',
+          !hasIn(fromInside, grid, 2, 1) &&
+            hasIn(fromInside, tipGrid, 2, 1) &&
+            !hasIn(fromInside, tipGrid, 2, 2) &&
+            count(fromInside, tipGrid) === count(fromInside) + 1,
+          JSON.stringify(coveredSquares(fromInside, tipGrid)),
+        );
+        const diagonal = disc('cone', 100, 100, 15, { angle: -45 });
+        check(
+          'where the square at its tip is half covered already, the house rule changes nothing',
+          count(diagonal, tipGrid) === count(diagonal),
+        );
+        check(
+          'other shapes are counted by the rules alone',
+          count(disc('line', 0, 100, 30), tipGrid) === 12 &&
+            count(disc('circle', 100, 100, 20), tipGrid) === 52,
+        );
+      }
       check('a huge area shows no squares', coveredSquares(disc('circle', 0, 0, 500), grid) === null);
       check(
         'the limit leaves room for a 120 ft radius',
@@ -3244,6 +3287,7 @@ app.whenReady().then(async () => {
       JSON.stringify(migrated),
     );
     check('Affected squares off by default', migrated.areaSquares === 'off', migrated.areaSquares);
+    check('the cone tip house rule is on by default', migrated.coneTipSquare === true);
     // Before 1.9 Affected squares was on or off; on is the squares over the areas
     stored.settings = { currentMapId: null, showAreaSquares: true };
     await fs.writeFile(indexPath, JSON.stringify(stored));

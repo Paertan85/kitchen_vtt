@@ -302,6 +302,9 @@ export interface DmSettings {
   /** Whether the fog tools reveal and cover through windows; off, they stop at them */
   fogThroughWindows: boolean;
   toggleFogThroughWindows: () => void;
+  /** House rule: a cone always covers the square nearest its tip, outside the caster's */
+  coneTipSquare: boolean;
+  toggleConeTipSquare: () => void;
   /** The player screen's diagonal, for the true-scale grid; null when not set */
   screenDiagonal: number | null;
   setScreenDiagonal: (diagonal: number | null) => void;
@@ -544,6 +547,8 @@ export function useDmController(): DmController {
     showLighting,
     // Whether the fog tools stop at windows
     fogThroughWindows,
+    // House rule: a cone never skips the square at its tip
+    coneTipSquare,
   } = settings;
   // Fog strokes and shapes stop at the map's walls and closed doors, and at
   // its windows unless the setting lets the fog through them
@@ -1263,9 +1268,15 @@ export function useDmController(): DmController {
   const areaGrid = useMemo<AreaGrid | null>(
     () =>
       areaSquares !== 'off' && grid
-        ? { cell: grid.cell, offsetX: grid.offsetX, offsetY: grid.offsetY, rule: movementRule }
+        ? {
+            cell: grid.cell,
+            offsetX: grid.offsetX,
+            offsetY: grid.offsetY,
+            rule: movementRule,
+            coneTip: coneTipSquare,
+          }
         : null,
-    [areaSquares, grid, movementRule],
+    [areaSquares, grid, movementRule, coneTipSquare],
   );
   // The squares alone: the areas' shapes are left out where their squares show
   const areaSquaresOnly = areaSquares === 'only' && areaGrid !== null;
@@ -1590,6 +1601,7 @@ export function useDmController(): DmController {
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
   const handleToggleLighting = () => updateSettings({ showLighting: !showLighting });
   const handleToggleFogThroughWindows = () => updateSettings({ fogThroughWindows: !fogThroughWindows });
+  const handleToggleConeTipSquare = () => updateSettings({ coneTipSquare: !coneTipSquare });
 
   const handleMovementRuleChange = (rule: MovementRule) => updateSettings({ diagonalRule: rule });
   const handleOpacityChange = (layer: OpacityLayer, value: number, save: boolean) =>
@@ -1979,6 +1991,7 @@ export function useDmController(): DmController {
     toggleRuleHints: handleToggleRuleHints,
     toggleLighting: handleToggleLighting,
     toggleFogThroughWindows: handleToggleFogThroughWindows,
+    toggleConeTipSquare: handleToggleConeTipSquare,
     setScreenDiagonal: (diagonal: number | null) => updateSettings({ playerScreenDiagonal: diagonal }),
     setGridSize: (size: number) => updateSettings({ gridSize: size }),
     setPortraitRotation: (value: number) => updateSettings({ portraitRotation: value }),
@@ -2005,6 +2018,7 @@ export function useDmController(): DmController {
       showRuleHints,
       showLighting,
       fogThroughWindows,
+      coneTipSquare,
       screenDiagonal,
       gridSize,
       portraitRotation,
@@ -2031,6 +2045,7 @@ export function useDmController(): DmController {
       showRuleHints,
       showLighting,
       fogThroughWindows,
+      coneTipSquare,
       screenDiagonal,
       gridSize,
       portraitRotation,

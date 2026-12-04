@@ -301,6 +301,13 @@ const SQUARE_SAMPLES = 8;
  * spheres (circles, wherever their point of origin is), cubes, cones and
  * lines.
  *
+ * With the grid's coneTip (a house rule, Settings: Cones catch the square at
+ * their tip), a cone also covers the square nearest its point of origin,
+ * even under half: near its tip a cone is narrow, and could otherwise skip
+ * the square right in front of the caster but catch the one behind it. The
+ * square the point is inside is the caster's, so it isn't the one; of
+ * several as near (the point on a corner), the one the cone covers most.
+ *
  * An emanation (Spirit Guardians) reaches out from the square of the
  * creature it comes from, so it covers the squares within its distance of
  * that square, counted as movement is: diagonals 5, 10, 5 ft under the 5/10
@@ -346,6 +353,12 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
   if ((lastCol - firstCol + 1) * (lastRow - firstRow + 1) > MAX_AREA_SQUARES) return null;
   const half = (SQUARE_SAMPLES * SQUARE_SAMPLES) / 2;
   const sample = (index: number) => (index + 0.5) / SQUARE_SAMPLES;
+  // House rule: the squares the cone reaches into, how far each is from its
+  // point of origin and how much of it the cone covers; not the square the
+  // point is inside, which is the caster's
+  const tipRule = !!grid.coneTip && disc.shape === 'cone';
+  const own = { col: squareInside((disc.x - offsetX) / cell), row: squareInside((disc.y - offsetY) / cell) };
+  const reached: { col: number; row: number; distance: number; covered: number }[] = [];
   for (let row = firstRow; row <= lastRow; row++) {
     for (let col = firstCol; col <= lastCol; col++) {
       let covered = 0;
@@ -357,9 +370,31 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
         }
       }
       if (covered >= half) squares.push({ col, row });
+      if (tipRule && covered > 0 && !(col === own.col && row === own.row)) {
+        const left = offsetX + col * cell;
+        const top = offsetY + row * cell;
+        const dx = Math.max(left - disc.x, 0, disc.x - (left + cell));
+        const dy = Math.max(top - disc.y, 0, disc.y - (top + cell));
+        reached.push({ col, row, distance: Math.hypot(dx, dy), covered });
+      }
+    }
+  }
+  if (reached.length > 0) {
+    // The nearest square counts even under half; of several as near (round a
+    // corner), the one it covers most, and two covered alike both do
+    const nearest = Math.min(...reached.map((square) => square.distance));
+    const near = reached.filter((square) => square.distance <= nearest + cell * 1e-6);
+    const most = Math.max(...near.map((square) => square.covered));
+    if (most < half) {
+      for (const { col, row, covered } of near) if (covered === most) squares.push({ col, row });
     }
   }
   return squares;
+}
+
+/** The square a point is inside, given in squares; null when it is on a grid line, between two. */
+function squareInside(at: number): number | null {
+  return Math.abs(at - Math.round(at)) < 1e-6 ? null : Math.floor(at);
 }
 
 /**
