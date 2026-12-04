@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Paertan85/mini_vtt/main/docs/project-manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/Paertan85/kitchen_vtt/main/docs/project-manifest.schema.json",
   "title": "Kitchen VTT project manifest",
   "description": "manifest.json at the top of a .kitchenvtt project file (.minivtt before the app was renamed; a ZIP archive), format version 2. Explained in docs/project-format.md. Fields not listed here are allowed: readers ignore what they don't know.",
   "type": "object",

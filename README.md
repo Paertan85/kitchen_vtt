@@ -73,7 +73,7 @@ Every feature and control is described in the **[manual](docs/MANUAL.md)**.
 
 ## Download
 
-Prebuilt Windows, macOS and Linux builds are published on the [Releases](https://github.com/Paertan85/mini_vtt/releases) page when available. The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them. On a Mac, right-click the app and choose **Open**; if macOS says the app is damaged, run `xattr -cr "/Applications/Kitchen VTT.app"` in Terminal once.
+Prebuilt Windows, macOS and Linux builds are published on the [Releases](https://github.com/Paertan85/kitchen_vtt/releases) page when available. The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them. On a Mac, right-click the app and choose **Open**; if macOS says the app is damaged, run `xattr -cr "/Applications/Kitchen VTT.app"` in Terminal once.
 
 The macOS build needs macOS 13 (Ventura) or later. It is tested automatically but hasn't been tried on a real Mac yet; reports are welcome.
 

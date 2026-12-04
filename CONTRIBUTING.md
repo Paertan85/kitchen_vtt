@@ -5,7 +5,7 @@ requests are all welcome.
 
 ## Reporting bugs and requesting features
 
-Open an [issue](https://github.com/Paertan85/mini_vtt/issues) using one of the
+Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues) using one of the
 templates. For bugs, the most useful things to include are your operating
 system, the app version, the steps to reproduce, and whether the problem is in
 the DM window or on the player screen.
@@ -18,8 +18,8 @@ planned or listed as an idea, or have been decided against, with the reason.
 You'll need [Node.js](https://nodejs.org/) 22 or newer.
 
 ```bash
-git clone https://github.com/Paertan85/mini_vtt.git
-cd mini_vtt
+git clone https://github.com/Paertan85/kitchen_vtt.git
+cd kitchen_vtt
 npm install
 npm run dev
 ```

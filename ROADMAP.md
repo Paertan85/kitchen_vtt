@@ -2,7 +2,7 @@
 
 Where Kitchen VTT might go next. Nothing here is a promise. **Next** is what is planned, **Ideas** collects thoughts that haven't been decided on, and **Decided against** keeps the reasons something was turned down, so it doesn't have to be argued again. Finished work moves to the [changelog](CHANGELOG.md).
 
-Have an idea? Open an [issue](https://github.com/Paertan85/mini_vtt/issues).
+Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 
 ## Next
 
