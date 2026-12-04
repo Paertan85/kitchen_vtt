@@ -35,7 +35,6 @@ export type Command =
   | 'fogTool'
   | 'lasso'
   | 'rectangle'
-  | 'fogCircle'
   | 'wallsTool'
   | 'effectsTool'
   | 'shapesTool'
@@ -102,7 +101,6 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   // L for lasso, as in Photoshop
   { command: 'lasso', key: 'l', label: 'L' },
   { command: 'rectangle', key: 'r', label: 'R' },
-  { command: 'fogCircle', key: 'c', label: 'C' },
   { command: 'wallsTool', key: 'w', label: 'W' },
   { command: 'effectsTool', key: 'e', label: 'E' },
   { command: 'shapesTool', key: 's', label: 'S' },
@@ -208,11 +206,6 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         'Rectangle on or off',
         [keys('rectangle')],
         'Drag a rectangle to reveal or cover; Ctrl snaps it to the grid',
-      ],
-      [
-        'Circle on or off',
-        [keys('fogCircle')],
-        'Click to reveal a circle sized in feet; the wheel sizes it in 5 ft steps',
       ],
       ['Brush size', ['Wheel', keys('brushSize')]],
       ['Paint fog from any tool', ['Shift + drag'], 'But Walls, where Shift keeps a wall to 45°'],
@@ -364,7 +357,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       [
         'Pan when zoomed in',
         ['Middle-drag', 'Right-drag'],
-        'Right-drag where the right button doesn’t paint: not in the Fog tool’s brush, lasso, rectangle or circle, nor Effects',
+        'Right-drag where the right button doesn’t paint: not in the Fog tool’s brush, lasso or rectangle, nor Effects',
       ],
     ],
   },

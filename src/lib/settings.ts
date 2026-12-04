@@ -11,6 +11,7 @@ import { DEFAULT_MOVEMENT_RULE, isMovementRule } from './grid';
 import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
 import { DEFAULT_PING_COLOR, isPingColor } from './ping';
 import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
+import { isAreaSquaresMode } from './areas';
 
 const LIBRARY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -96,11 +97,12 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   frameColor: { default: DEFAULT_FRAME_COLOR, parse: (value) => (isFrameColor(value) ? value : undefined) },
   pingColor: { default: DEFAULT_PING_COLOR, parse: (value) => (isPingColor(value) ? value : undefined) },
   fogNewMaps: { default: false, parse: boolean },
-  showAreaSquares: { default: false, parse: boolean },
+  areaSquares: { default: 'off', parse: (value) => (isAreaSquaresMode(value) ? value : undefined) },
   // Markers stand out for the DM; effects and spell areas leave the map readable under them
   markerOpacity: { default: 0.55, parse: parseOpacity },
   effectOpacity: { default: 0.35, parse: parseOpacity },
   areaOpacity: { default: 0.35, parse: parseOpacity },
+  squareOpacity: { default: 0.2, parse: parseOpacity },
   slideshowSeconds: {
     default: DEFAULT_SLIDESHOW_SECONDS,
     parse: (value) => (isSlideshowSeconds(value) ? value : undefined),
@@ -119,13 +121,16 @@ export const DEFAULT_SETTINGS: LibrarySettings = Object.fromEntries(
 
 /**
  * Stored settings, each missing or invalid one replaced by its default.
- * Libraries written before 1.1 named the screen size `playerViewDiagonal`.
+ * Libraries written before 1.1 named the screen size `playerViewDiagonal`;
+ * before 1.9 Affected squares was on or off (`showAreaSquares`), and on is
+ * now the squares over the areas.
  */
 export function normalizeSettings(stored: unknown): LibrarySettings {
   const raw = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
   const values: Record<string, unknown> = {
     ...raw,
     playerScreenDiagonal: raw.playerScreenDiagonal ?? raw.playerViewDiagonal ?? null,
+    areaSquares: raw.areaSquares ?? (raw.showAreaSquares === true ? 'over' : undefined),
   };
   const settings = Object.fromEntries(
     KEYS.map((key) => [key, RULES[key].parse(values[key]) ?? RULES[key].default]),

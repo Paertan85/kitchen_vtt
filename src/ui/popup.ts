@@ -1,5 +1,6 @@
 // Shared by the dropdown menu and the popover: places a popup below the
-// button that opened it (above, when there is no room below), keeps it on
+// button that opened it (above, when there is no room below), or beside it for
+// a button in the tool rail, keeps it on
 // screen, focuses its first button, and closes it on an outside click,
 // Escape, or when the window loses focus. Listeners exist only while open.
 
@@ -10,7 +11,8 @@ export function useAnchoredPopup(
   close: () => void,
   anchorRef: RefObject<HTMLElement | null>,
   popupRef: RefObject<HTMLElement | null>,
-  align: 'left' | 'right' = 'left',
+  /** Below the anchor from its left or right edge, or beside it (to its right, from its top up) */
+  align: 'left' | 'right' | 'beside' = 'left',
 ): { top: number; left: number } | null {
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
@@ -18,9 +20,13 @@ export function useAnchoredPopup(
     if (!open || !anchorRef.current || !popupRef.current) return;
     const anchor = anchorRef.current.getBoundingClientRect();
     const popup = popupRef.current.getBoundingClientRect();
-    const left = align === 'right' ? anchor.right - popup.width : anchor.left;
+    let left = align === 'right' ? anchor.right - popup.width : anchor.left;
     const below = anchor.bottom + 4;
-    const top = below + popup.height > window.innerHeight - 8 ? anchor.top - popup.height - 4 : below;
+    let top = below + popup.height > window.innerHeight - 8 ? anchor.top - popup.height - 4 : below;
+    if (align === 'beside') {
+      left = anchor.right + 4;
+      top = Math.min(anchor.top, window.innerHeight - popup.height - 8);
+    }
     setPosition({
       top: Math.max(8, top),
       left: Math.min(Math.max(8, left), window.innerWidth - popup.width - 8),

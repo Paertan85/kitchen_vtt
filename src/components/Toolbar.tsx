@@ -1,7 +1,8 @@
 // The DM window's toolbar, above the map. The tools themselves are in the rail
 // beside the map (ToolRail), as in image editors and other VTTs. One bar, so
 // the map gets the rest of the window. Three parts:
-//   left    always the same: the library panel button, undo and redo
+//   left    always the same: undo and redo (the library panel button and the
+//           tool's help are in the rail)
 //   middle  the current tool's options (Photoshop's options bar): brush size,
 //           the fog's ways of drawing and the whole-map menu, the effect
 //           colours and Clear, the spell areas to add, how the Measure tool
@@ -21,14 +22,14 @@
 // accent outline (tone "on"). Tooltips read "Name (key): what it does."
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Redo2, Undo2 } from 'lucide-react';
+import { ChevronDown, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react';
 import { Button, ButtonGroup, Divider, inputClass } from '../ui/controls';
 import { Menu } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { PlayerControls } from './PlayerControls';
 import type { FogShape, WallMode } from './MapStage';
 import { DARKNESS_LEVELS, darknessLabel, LIGHT_PRESETS, type LightStyle } from '../lib/sceneLights';
-import type { AreaShape, EffectKind } from '../types/map';
+import type { AreaShape, AreaSquaresMode, EffectKind } from '../types/map';
 import { MOVEMENT_TITLES } from '../lib/grid';
 import { AREA_LABELS, AREA_SHAPES, DEFAULT_AREA_FT, MAX_AREAS } from '../lib/areas';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
@@ -100,12 +101,6 @@ const FOG_SHAPES: { shape: FogShape; label: string; title: string }[] = [
       'Rectangle (R): drag a rectangle. Left button reveals it, right button covers it; Ctrl snaps it to the grid.',
   },
   {
-    shape: 'circle',
-    label: 'Circle',
-    title:
-      'Circle (C): click to reveal a circle sized in feet, such as a torch’s light; right-click covers. The mouse wheel sizes it in 5 ft steps, or drag out from its centre. Ctrl centres it on a square.',
-  },
-  {
     shape: 'rooms',
     label: 'Rooms',
     title:
@@ -152,6 +147,18 @@ const WALL_MODES: { mode: WallMode; label: string; title: string }[] = [
   },
 ];
 
+/** Affected squares' modes, as the button names them and shows them */
+const AREA_SQUARES_NAMES: Record<AreaSquaresMode, string> = {
+  off: 'off',
+  over: 'over the spell areas',
+  only: 'squares only',
+};
+const AREA_SQUARES_TONES: Record<AreaSquaresMode, 'plain' | 'on' | 'active'> = {
+  off: 'plain',
+  over: 'on',
+  only: 'active',
+};
+
 /** Reaches the Light controls offer, in feet */
 const LIGHT_REACHES = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
 
@@ -189,29 +196,11 @@ export const Toolbar = memo(function Toolbar({
   }, [shapesNeed]);
 
   return (
-    // The library button, undo, redo and the menu keep their place whatever
+    // Undo, redo and the menu keep their place whatever
     // happens; the tool's options and the player controls share the middle
     <div className="flex min-h-12 shrink-0 items-start gap-2 border-b border-line bg-panel px-3 py-2">
       {/* Always here, whatever the tool */}
       <div className="flex h-8 shrink-0 items-center gap-2">
-        <Button
-          square
-          tone="quiet"
-          aria-controls="library-panel"
-          aria-expanded={settings.showLibrary}
-          aria-label={settings.showLibrary ? 'Hide maps and handouts' : 'Show maps and handouts'}
-          title={keyLabel(
-            settings.showLibrary ? 'Hide maps and handouts (Ctrl+B)' : 'Show maps and handouts (Ctrl+B)',
-          )}
-          onClick={settings.toggleLibrary}
-        >
-          {settings.showLibrary ? (
-            <PanelLeftClose className="h-4 w-4" />
-          ) : (
-            <PanelLeftOpen className="h-4 w-4" />
-          )}
-        </Button>
-
         <ButtonGroup track label="History">
           <Button
             tone="plain"
@@ -314,11 +303,13 @@ export const Toolbar = memo(function Toolbar({
                   </Button>
                 ))}
               </ButtonGroup>
+              {/* Steps through its three modes: grey when off, outlined over the
+                areas, filled when only the squares show */}
               <Button
-                tone={settings.showAreaSquares ? 'on' : 'plain'}
-                aria-pressed={settings.showAreaSquares}
-                onClick={settings.toggleAreaSquares}
-                title="Affected squares: outline the grid squares each spell area covers, on the player screen too. A square counts when at least half of it is covered. An emanation counts out from its creature's square as movement is, and leaves that square out."
+                tone={AREA_SQUARES_TONES[settings.areaSquares]}
+                aria-label={`Affected squares: ${AREA_SQUARES_NAMES[settings.areaSquares]}`}
+                onClick={settings.stepAreaSquares}
+                title={`Affected squares: ${AREA_SQUARES_NAMES[settings.areaSquares]}. A click steps through off, the squares over the spell areas, and the squares alone without the areas’ shapes; players see them too. A square counts when at least half of it is covered. An emanation counts out from its creature's square as movement is, and leaves that square out.`}
               >
                 Affected squares
               </Button>
@@ -528,12 +519,6 @@ export const Toolbar = memo(function Toolbar({
                   ))}
                 </ButtonGroup>
               )}
-              {tool === 'fog' && tools.fogShape === 'circle' && tools.measureNeedsGrid && (
-                <span className="flex items-center gap-2 text-[13px] text-muted">
-                  A circle in feet needs this map’s grid.
-                  <Button onClick={tools.measureGrid}>Measure grid</Button>
-                </span>
-              )}
               <Menu
                 items={[
                   { label: 'Reveal entire map', onSelect: tools.revealAll },
@@ -544,9 +529,9 @@ export const Toolbar = memo(function Toolbar({
                     {...trigger}
                     tone="plain"
                     disabled={!hasMap}
-                    title="Whole map: reveal or cover all of it"
+                    title="Map: reveal or cover all of the map’s fog at once"
                   >
-                    Whole map
+                    Map
                     <ChevronDown className="h-3.5 w-3.5 text-muted" />
                   </Button>
                 )}
@@ -568,7 +553,7 @@ export const Toolbar = memo(function Toolbar({
         {/* What the players see: at the right, whatever the tool, in the room
           the options leave. A size container, so PlayerControls can tell how
           much room it has; never narrower than its icons-only form */}
-        <div className="@container flex h-8 min-w-[22rem] flex-[1_0_22rem] items-center justify-end">
+        <div className="@container flex h-8 min-w-[24rem] flex-[1_0_24rem] items-center justify-end">
           <PlayerControls
             playerView={playerView}
             playerScreen={playerScreen}

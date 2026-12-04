@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AreaGrid,
   AreaShape,
+  AreaSquaresMode,
   EffectKind,
   HandoutMeta,
   ImportResult,
@@ -69,11 +70,8 @@ import {
   nearestFit,
   type GridFit,
 } from '../lib/grid';
-import { MAX_AREAS, toDrawnAreas } from '../lib/areas';
+import { AREA_SQUARES_MODES, MAX_AREAS, toDrawnAreas } from '../lib/areas';
 import { confirmAction, notify, pressedControl, type Anchor } from '../ui/notify';
-
-/** The Fog tool's circle starts at 20 ft, the bright light of a torch. */
-const DEFAULT_FOG_CIRCLE_FT = 20;
 
 export const MIN_BRUSH = 10;
 export const MAX_BRUSH = 600;
@@ -264,9 +262,10 @@ export interface DmSettings {
   toggleEffectTools: () => void;
   showGridToPlayers: boolean;
   toggleGridToPlayers: () => void;
-  /** Whether the squares each spell area covers are outlined, for players too (Spells tool: Affected squares) */
-  showAreaSquares: boolean;
-  toggleAreaSquares: () => void;
+  /** Whether the squares each spell area covers are shown, over the areas or alone, for players too (Spells tool: Affected squares) */
+  areaSquares: AreaSquaresMode;
+  /** Off, then the squares over the areas, then the squares alone, then off again */
+  stepAreaSquares: () => void;
   /** Whether the line at the bottom of the map says how the current tool works */
   showToolHints: boolean;
   toggleToolHints: () => void;
@@ -284,10 +283,11 @@ export interface DmSettings {
   setMovementRule: (rule: MovementRule) => void;
   showRulerToPlayers: boolean;
   setShowRulerToPlayers: (show: boolean) => void;
-  /** How strongly markers, painted effects and spell areas show, 0.1 to 1 */
+  /** How strongly markers, painted effects, spell areas and their squares show, 0.1 to 1 */
   markerOpacity: number;
   effectOpacity: number;
   areaOpacity: number;
+  squareOpacity: number;
   /** Shows a new opacity at once; `save` once the slider is let go */
   setOpacity: (layer: OpacityLayer, value: number, save: boolean) => void;
   /** How long the slideshow shows each picture */
@@ -317,7 +317,7 @@ export interface DmSettings {
 }
 
 /** The layers with an opacity setting. */
-export type OpacityLayer = 'markerOpacity' | 'effectOpacity' | 'areaOpacity';
+export type OpacityLayer = 'markerOpacity' | 'effectOpacity' | 'areaOpacity' | 'squareOpacity';
 
 /** Commands for the app as a whole: dialogs, project files and the window. */
 export interface DmApp {
@@ -491,14 +491,12 @@ export function useDmController(): DmController {
   const { whenIdle: fogIdle, setBlockers: setFogBlockers } = fog;
   const { whenIdle: effectsIdle } = effects;
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
-  // Fog tool: brush, freehand lasso, rectangle, circle, or marking out rooms
+  // Fog tool: brush, freehand lasso, rectangle, or marking out rooms
   const [fogShape, setFogShape] = useState<FogShape>('brush');
   const [wallMode, setWallMode] = useState<WallMode>('select');
   const [lightStyle, setLightStyle] = useState<LightStyle>(DEFAULT_LIGHT);
   // A tool change, V included, leaves it for the plain View tool
   const [pingTool, setPingTool] = useState<PingTool | null>(null);
-  // The Fog tool's circle: the radius a click reveals, in feet (torchlight to darkvision)
-  const [fogCircleFt, setFogCircleFt] = useState(DEFAULT_FOG_CIRCLE_FT);
   // Measure tool: whether the toolbar picked the straight line instead of
   // movement (counted by the movementRule setting)
   const [measureStraight, setMeasureStraight] = useState(false);
@@ -521,8 +519,8 @@ export function useDmController(): DmController {
     showGridToPlayers,
     showToolHints,
     wheelZoomsView,
-    // The squares each spell area covers are outlined, in both windows
-    showAreaSquares,
+    // The squares each spell area covers, over the areas or alone, in both windows
+    areaSquares,
     // Locks the player view zoom: the wheel, the keys and the toolbar leave it alone
     lockZoom: zoomLocked,
     // Players see a drag or wheel zoom of the frame once it ends
@@ -539,6 +537,7 @@ export function useDmController(): DmController {
     markerOpacity,
     effectOpacity,
     areaOpacity,
+    squareOpacity,
     slideshowSeconds,
     showRuleHints,
     // Lights and darkness of Universal VTT maps on the player screen
@@ -1263,11 +1262,13 @@ export function useDmController(): DmController {
   // Both windows outline the areas' squares on this; the same object until it changes
   const areaGrid = useMemo<AreaGrid | null>(
     () =>
-      showAreaSquares && grid
+      areaSquares !== 'off' && grid
         ? { cell: grid.cell, offsetX: grid.offsetX, offsetY: grid.offsetY, rule: movementRule }
         : null,
-    [showAreaSquares, grid, movementRule],
+    [areaSquares, grid, movementRule],
   );
+  // The squares alone: the areas' shapes are left out where their squares show
+  const areaSquaresOnly = areaSquares === 'only' && areaGrid !== null;
 
   useEffect(() => {
     api?.sendMapState({
@@ -1283,8 +1284,10 @@ export function useDmController(): DmController {
       areas: playerAreas,
       grid: playerGrid,
       areaGrid,
+      areaSquaresOnly,
       effectOpacity,
       areaOpacity,
+      squareOpacity,
       timeOfDay,
       brightness,
     });
@@ -1301,8 +1304,10 @@ export function useDmController(): DmController {
     playerAreas,
     playerGrid,
     areaGrid,
+    areaSquaresOnly,
     effectOpacity,
     areaOpacity,
+    squareOpacity,
     timeOfDay,
     brightness,
   ]);
@@ -1576,7 +1581,11 @@ export function useDmController(): DmController {
   const handleToggleToolHints = () => updateSettings({ showToolHints: !showToolHints });
   const handleToggleWheelZoomsView = () => updateSettings({ wheelZoomsView: !wheelZoomsView });
   const handleToggleMoveViewOnRelease = () => updateSettings({ moveViewOnRelease: !moveViewOnRelease });
-  const handleToggleAreaSquares = () => updateSettings({ showAreaSquares: !showAreaSquares });
+  const handleStepAreaSquares = () =>
+    updateSettings({
+      areaSquares:
+        AREA_SQUARES_MODES[(AREA_SQUARES_MODES.indexOf(areaSquares) + 1) % AREA_SQUARES_MODES.length],
+    });
   const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
   const handleToggleLighting = () => updateSettings({ showLighting: !showLighting });
@@ -1698,7 +1707,6 @@ export function useDmController(): DmController {
     fogTool: () => hasMap && changeTool('fog'),
     lasso: () => toggleFogShape('lasso'),
     rectangle: () => toggleFogShape('rect'),
-    fogCircle: () => toggleFogShape('circle'),
     wallsTool: () => hasMap && changeTool('walls'),
     effectsTool: () => hasMap && showEffectTools && changeTool('effect'),
     shapesTool: () => hasMap && showEffectTools && changeTool('shapes'),
@@ -1963,7 +1971,7 @@ export function useDmController(): DmController {
     toggleToolHints: handleToggleToolHints,
     toggleWheelZoomsView: handleToggleWheelZoomsView,
     toggleMoveViewOnRelease: handleToggleMoveViewOnRelease,
-    toggleAreaSquares: handleToggleAreaSquares,
+    stepAreaSquares: handleStepAreaSquares,
     setMovementRule: handleMovementRuleChange,
     setShowRulerToPlayers: handleShowRulerToPlayers,
     setOpacity: handleOpacityChange,
@@ -1985,13 +1993,14 @@ export function useDmController(): DmController {
       showToolHints,
       wheelZoomsView,
       moveViewOnRelease,
-      showAreaSquares,
+      areaSquares,
       fogNewMaps,
       movementRule,
       showRulerToPlayers,
       markerOpacity,
       effectOpacity,
       areaOpacity,
+      squareOpacity,
       slideshowSeconds,
       showRuleHints,
       showLighting,
@@ -2010,13 +2019,14 @@ export function useDmController(): DmController {
       showToolHints,
       wheelZoomsView,
       moveViewOnRelease,
-      showAreaSquares,
+      areaSquares,
       fogNewMaps,
       movementRule,
       showRulerToPlayers,
       markerOpacity,
       effectOpacity,
       areaOpacity,
+      squareOpacity,
       slideshowSeconds,
       showRuleHints,
       showLighting,
@@ -2104,8 +2114,6 @@ export function useDmController(): DmController {
     altHeld,
     brushSize,
     onBrushResize: resizeBrush,
-    fogCircleFt,
-    onFogCircleResize: setFogCircleFt,
     pan,
     viewportSize,
     zoom,
@@ -2129,7 +2137,9 @@ export function useDmController(): DmController {
     gridPreview: calibrationPreview,
     areas,
     areaGrid,
+    areaSquaresOnly,
     areaOpacity,
+    squareOpacity,
     effectOpacity,
     markerOpacity,
     selectedAreaId,

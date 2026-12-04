@@ -11,7 +11,7 @@
 // the one the DM drags (AreaHandles), without the size beside it.
 //
 // With an area grid, the squares each area covers are outlined too
-// (coveredSquares). They are worked out per area, only when that area
+// (coveredSquares), over the areas or, with Squares only, in their place. They are worked out per area, only when that area
 // changes: dragging one area doesn't count the others' squares again.
 
 import { memo } from 'react';
@@ -22,8 +22,6 @@ import { areaOutline, coveredSquares, squaresPaths } from '../lib/areas';
 
 /** The edge of an origin dot: the app's accent, as on the DM's handle */
 const ORIGIN_EDGE = '#5fd0e0';
-/** Fill strength of the squares an area covers, over its body */
-const SQUARE_OPACITY = 0.2;
 /** Where a circle's rim starts fading, as a share of the radius: a thin soft
  * edge, so the disc stays solid over every square it covers. */
 const RIM_START = 0.94;
@@ -35,6 +33,8 @@ export const DrawnAreas = memo(function DrawnAreas({
   media,
   squares,
   opacity,
+  squareOpacity,
+  squaresOnly = false,
   originRadius,
 }: {
   discs: DrawnArea[];
@@ -43,10 +43,16 @@ export const DrawnAreas = memo(function DrawnAreas({
   squares: AreaGrid | null;
   /** Fill strength of a template's body (the Spell areas opacity setting) */
   opacity: number;
+  /** Fill strength of the squares it covers, over its body (the Affected squares opacity setting) */
+  squareOpacity: number;
+  /** Only the squares, without the areas' shapes (Affected squares: Squares only); with `squares` only */
+  squaresOnly?: boolean;
   /** Radius in map pixels of a dot on each area's point of origin; none when left out */
   originRadius?: number;
 }) {
   if (!media || discs.length === 0) return null;
+  // Without squares to show, the shapes always are
+  const shapesShown = !squaresOnly || !squares;
   return (
     <svg
       aria-hidden="true"
@@ -80,47 +86,51 @@ export const DrawnAreas = memo(function DrawnAreas({
         const hatchFill = `url(#aura-hatch-${index})`;
         return (
           <g key={index}>
-            {style.hatch && (
-              <pattern
-                id={`aura-hatch-${index}`}
-                width={stripe * 2}
-                height={stripe * 2}
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <rect width={stripe * 0.6} height={stripe * 2} fill={style.hatch} />
-              </pattern>
-            )}
-            {points ? (
+            {shapesShown && (
               <>
-                <polygon
-                  points={points}
-                  fill={style.color}
-                  fillOpacity={opacity}
-                  stroke={style.color}
-                  strokeOpacity={0.8}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-                {style.hatch && <polygon points={points} fill={hatchFill} opacity={opacity} />}
-              </>
-            ) : (
-              <>
-                <circle cx={disc.x} cy={disc.y} r={disc.radius} fill={`url(#aura-${disc.kind})`} />
                 {style.hatch && (
-                  <circle
-                    cx={disc.x}
-                    cy={disc.y}
-                    r={disc.radius}
-                    fill={hatchFill}
-                    mask="url(#aura-fade-mask)"
-                    opacity={opacity}
-                  />
+                  <pattern
+                    id={`aura-hatch-${index}`}
+                    width={stripe * 2}
+                    height={stripe * 2}
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <rect width={stripe * 0.6} height={stripe * 2} fill={style.hatch} />
+                  </pattern>
+                )}
+                {points ? (
+                  <>
+                    <polygon
+                      points={points}
+                      fill={style.color}
+                      fillOpacity={opacity}
+                      stroke={style.color}
+                      strokeOpacity={0.8}
+                      strokeWidth={2}
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {style.hatch && <polygon points={points} fill={hatchFill} opacity={opacity} />}
+                  </>
+                ) : (
+                  <>
+                    <circle cx={disc.x} cy={disc.y} r={disc.radius} fill={`url(#aura-${disc.kind})`} />
+                    {style.hatch && (
+                      <circle
+                        cx={disc.x}
+                        cy={disc.y}
+                        r={disc.radius}
+                        fill={hatchFill}
+                        mask="url(#aura-fade-mask)"
+                        opacity={opacity}
+                      />
+                    )}
+                  </>
                 )}
               </>
             )}
-            {squares && <AreaSquares disc={disc} grid={squares} />}
+            {squares && <AreaSquares disc={disc} grid={squares} opacity={squareOpacity} />}
           </g>
         );
       })}
@@ -157,14 +167,14 @@ const sameDisc = (a: DrawnArea, b: DrawnArea) =>
 
 /** The squares one area covers: a light fill, and a crisp outline round them in the area's colour. */
 const AreaSquares = memo(
-  function AreaSquares({ disc, grid }: { disc: DrawnArea; grid: AreaGrid }) {
+  function AreaSquares({ disc, grid, opacity }: { disc: DrawnArea; grid: AreaGrid; opacity: number }) {
     const squares = coveredSquares(disc, grid);
     if (!squares || squares.length === 0) return null;
     const { fill, edge } = squaresPaths(squares, grid);
     const color = EFFECT_STYLES[disc.kind].color;
     return (
       <>
-        <path d={fill} fill={color} fillOpacity={SQUARE_OPACITY} shapeRendering="crispEdges" />
+        <path d={fill} fill={color} fillOpacity={opacity} shapeRendering="crispEdges" />
         <path
           data-area-squares
           d={edge}
@@ -179,5 +189,8 @@ const AreaSquares = memo(
   },
   // Compared by value: the player screen gets a new copy of both with every
   // state message (a zoom step, say), and must not count the squares again
-  (previous, next) => sameGrid(previous.grid, next.grid) && sameDisc(previous.disc, next.disc),
+  (previous, next) =>
+    previous.opacity === next.opacity &&
+    sameGrid(previous.grid, next.grid) &&
+    sameDisc(previous.disc, next.disc),
 );

@@ -40,6 +40,11 @@ const OPACITY_SLIDERS: { layer: OpacityLayer; label: string; note: string }[] = 
   { layer: 'markerOpacity', label: 'Markers', note: 'Only you see markers.' },
   { layer: 'effectOpacity', label: 'Painted effects', note: 'On the player screen too.' },
   { layer: 'areaOpacity', label: 'Spell areas', note: 'On the player screen too.' },
+  {
+    layer: 'squareOpacity',
+    label: 'Affected squares',
+    note: 'The squares a spell area covers, with Affected squares on in the Spells tool. On the player screen too.',
+  },
 ];
 
 /** How long the slideshow shows a picture: “20 seconds”, “1 minute”. */
@@ -136,8 +141,8 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
               ))}
             </div>
             <p className={note}>
-              How strongly each is filled. Markers only you see; effects and spell areas show on the player
-              screen too.
+              How strongly each is filled. Markers only you see; effects, spell areas and their affected
+              squares show on the player screen too.
             </p>
           </section>
 

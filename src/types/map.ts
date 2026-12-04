@@ -48,10 +48,14 @@ export interface MapState {
   grid: PlayerGrid | null;
   /** The grid the squares each spell area covers are shown on; null: not shown */
   areaGrid: AreaGrid | null;
+  /** The squares alone, without the areas' shapes (with an area grid only) */
+  areaSquaresOnly: boolean;
   /** How strongly the painted effects show (the Effects opacity setting) */
   effectOpacity: number;
   /** How strongly spell areas are filled (the Spell areas opacity setting) */
   areaOpacity: number;
+  /** How strongly the squares a spell area covers are filled (the Affected squares opacity setting) */
+  squareOpacity: number;
   /** The map's time of day: dawn, dusk and night tint and darken it */
   timeOfDay: TimeOfDay;
   /** How bright the map is shown, MIN_BRIGHTNESS to 1 */
@@ -112,6 +116,12 @@ export type PlayerGrid = Pick<MapGrid, 'cell' | 'offsetX' | 'offsetY'>;
 export interface AreaGrid extends PlayerGrid {
   rule: MovementRule;
 }
+
+/**
+ * The Spells tool's Affected squares: off, the squares each area covers
+ * outlined over the areas, or the squares alone, without the areas' shapes.
+ */
+export type AreaSquaresMode = 'off' | 'over' | 'only';
 
 /** An area template as the player screen draws it: map pixels, already converted from feet. */
 export interface DrawnArea {
@@ -357,14 +367,16 @@ export interface LibrarySettings {
    * revealed: the main process saves them a fog mask that hides nothing.
    */
   fogNewMaps: boolean;
-  /** Whether the grid squares each spell area covers are outlined, in both windows (the Spells tool's Squares) */
-  showAreaSquares: boolean;
+  /** Whether the grid squares each spell area covers are shown, over the areas or alone, in both windows (the Spells tool's Affected squares) */
+  areaSquares: AreaSquaresMode;
   /** How strongly markers are filled, 0.1 to 1 (DM window only) */
   markerOpacity: number;
   /** How strongly painted effects show, 0.1 to 1, in both windows */
   effectOpacity: number;
   /** How strongly spell areas are filled, 0.1 to 1, in both windows */
   areaOpacity: number;
+  /** How strongly the squares a spell area covers are filled, 0.1 to 1, in both windows (Affected squares) */
+  squareOpacity: number;
   /** How long the slideshow shows each picture, in seconds */
   slideshowSeconds: number;
   /** Whether the blackout and slideshow show a rule hint along the bottom of the player screen */

@@ -20,7 +20,7 @@
 // is sent. Only the part of the mask the stroke reaches is copied beforehand
 // (growing as the stroke does) and worked on, so a short stroke costs little
 // however large the map or the room. A brush stroke counts from where it starts, a lasso from its first
-// point, a rectangle and the Circle from their middle; fog rooms, Reveal all
+// point, a rectangle from its middle; fog rooms, Reveal all
 // and Cover all are never cut off. Without walls none of this runs or is kept.
 
 import { useCallback, useRef } from 'react';

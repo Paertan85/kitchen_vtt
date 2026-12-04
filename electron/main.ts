@@ -334,8 +334,10 @@ function normalizeMapState(value: unknown): MapState | null {
     areas: normalizeDrawnAreas(state.areas),
     grid: normalizePlayerGrid(state.grid),
     areaGrid: normalizeAreaGrid(state.areaGrid),
+    areaSquaresOnly: state.areaSquaresOnly === true,
     effectOpacity: parseOpacity(state.effectOpacity) ?? DEFAULT_SETTINGS.effectOpacity,
     areaOpacity: parseOpacity(state.areaOpacity) ?? DEFAULT_SETTINGS.areaOpacity,
+    squareOpacity: parseOpacity(state.squareOpacity) ?? DEFAULT_SETTINGS.squareOpacity,
     timeOfDay: isTimeOfDay(state.timeOfDay) ? state.timeOfDay : DEFAULT_TIME_OF_DAY,
     brightness: parseBrightness(state.brightness) ?? DEFAULT_BRIGHTNESS,
   };
@@ -471,6 +473,7 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   areas: 'held',
   grid: 'held',
   areaGrid: 'held',
+  areaSquaresOnly: 'held',
   timeOfDay: 'held',
   brightness: 'held',
   handoutUrl: 'live',
@@ -481,6 +484,7 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   hint: 'live',
   effectOpacity: 'live',
   areaOpacity: 'live',
+  squareOpacity: 'live',
 };
 /** What the held map shows, kept from when it was held. */
 const HELD_FIELDS = (Object.keys(WHILE_HELD) as (keyof MapState)[]).filter(

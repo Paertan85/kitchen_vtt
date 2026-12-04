@@ -14,6 +14,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MapGrid, Point } from '../types/map';
 import type { GridFit } from '../lib/grid';
 import { Button, inputClass } from '../ui/controls';
+import { HelpButton } from './HelpButton';
 
 export interface Calibration {
   /** Corners clicked so far (map natural pixels) */
@@ -163,6 +164,7 @@ export function GridCalibrationBar({
           </span>
         </>
       )}
+      <HelpButton topic="grid" />
       {hasGrid && (
         <Button tone="quiet" className="h-7" onClick={onRemove}>
           Remove grid

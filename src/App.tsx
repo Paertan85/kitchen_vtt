@@ -63,6 +63,8 @@ export function App() {
               setTool={dm.tools.setTool}
               hasMap={dm.tools.hasMap}
               showEffectTools={dm.settings.showEffectTools}
+              showLibrary={dm.settings.showLibrary}
+              toggleLibrary={dm.settings.toggleLibrary}
             />
           )}
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">

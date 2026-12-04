@@ -11,14 +11,36 @@ All notable changes to this project are documented here. The format is based on
 - **Menu → New project…** removes every map and handout from the library,
   after asking, to start afresh. The settings stay; export the project first
   to keep what was there.
+- **Help.** **Help** at the bottom of the tool rail explains the current
+  tool: what it is for, each of its options, and the mouse and keys that go
+  with them. It follows the tool, so pressing a tool's key while it is open
+  shows that tool's help. A **?** at the end of the player controls, of the
+  library's tabs and of the grid bar explains those the same way.
+- **Settings → Opacity → Affected squares**: how strongly the squares a spell
+  area covers are filled, as the other opacity sliders do for their layers.
+  It starts at 20 %, as they were.
+- **Affected squares** in the Spells tool has a third mode: a click steps
+  through off, the squares over the spell areas (as before), and the squares
+  alone, without the areas' shapes. The button is grey, outlined or filled to
+  show which.
 
 ### Changed
 
+- **The library panel button is now at the top of the tool rail**, as
+  **Library**, so the toolbar has more room for the tool's options.
+- **Whole map** in the Fog and View tools' options is now **Map**, to take
+  less room. Its **Reveal entire map** and **Cover entire map** are as before.
 - **Mini VTT is now Kitchen VTT.** The first start after updating moves the
   library over from the old `mini-vtt` folder by itself; if it can't, it uses
   the library where it is and tries again next time.
 - Project files are now saved as `.kitchenvtt`. It is the same format, and
   `.minivtt` files still import.
+
+### Removed
+
+- **Circle** in the Fog tool. It did what a click with the brush does, sized
+  in feet instead; the brush, lasso and rectangle cover it. C no longer does
+  anything.
 
 ## 1.8.0 - 2026-12-03
 

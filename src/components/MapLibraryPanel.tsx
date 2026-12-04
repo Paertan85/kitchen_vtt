@@ -7,6 +7,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { Button } from '../ui/controls';
 import { Menu, type MenuItem } from '../ui/Menu';
+import { HelpButton } from './HelpButton';
 import { gridSquares } from '../lib/grid';
 import { UVTT_EXTENSIONS } from '../lib/scene';
 import { keyLabel, shortcutsPaused } from '../lib/platform';
@@ -75,26 +76,32 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
       id="library-panel"
       className={`${hidden ? 'hidden' : 'flex'} min-h-0 w-max min-w-[244px] max-w-72 shrink-0 flex-col border-r border-line bg-panel`}
     >
-      {/* No title row: the window's title names the app, and the tabs line up with the toolbar */}
-      <div role="tablist" aria-label="Library" className="flex h-12 shrink-0 border-b border-line px-2">
-        {(['maps', 'handouts'] as const).map((name) => {
-          const count = name === 'maps' ? library.maps.length : library.handouts.length;
-          const selected = tab === name;
-          return (
-            <button
-              key={name}
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setTab(name)}
-              className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 text-[13px] font-medium transition-colors ${
-                selected ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'
-              }`}
-            >
-              {name === 'maps' ? 'Maps' : 'Handouts'}
-              <span className="tabular-nums text-muted">{count}</span>
-            </button>
-          );
-        })}
+      {/* No title row: the window's title names the app, and the tabs line up
+        with the toolbar. The help button sits beside the tabs, not among them */}
+      <div className="flex h-12 shrink-0 items-center border-b border-line px-2">
+        <div role="tablist" aria-label="Library" className="flex h-full">
+          {(['maps', 'handouts'] as const).map((name) => {
+            const count = name === 'maps' ? library.maps.length : library.handouts.length;
+            const selected = tab === name;
+            return (
+              <button
+                key={name}
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setTab(name)}
+                className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 text-[13px] font-medium transition-colors ${
+                  selected ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'
+                }`}
+              >
+                {name === 'maps' ? 'Maps' : 'Handouts'}
+                <span className="tabular-nums text-muted">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <span className="ml-auto">
+          <HelpButton topic={tab} />
+        </span>
       </div>
 
       <div

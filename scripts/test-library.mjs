@@ -1036,10 +1036,11 @@ app.whenReady().then(async () => {
         (await lib.loadSnapshot()).settings.frameColor === 'sky',
     );
     {
-      const { markerOpacity, effectOpacity, areaOpacity } = (await lib.loadSnapshot()).settings;
+      const { markerOpacity, effectOpacity, areaOpacity, squareOpacity } = (await lib.loadSnapshot())
+        .settings;
       check(
-        'markers, effects and spell areas start at 55, 35 and 35 % opacity',
-        markerOpacity === 0.55 && effectOpacity === 0.35 && areaOpacity === 0.35,
+        'markers, effects, spell areas and their squares start at 55, 35, 35 and 20 % opacity',
+        markerOpacity === 0.55 && effectOpacity === 0.35 && areaOpacity === 0.35 && squareOpacity === 0.2,
       );
     }
     check(
@@ -1047,10 +1048,13 @@ app.whenReady().then(async () => {
       (await lib.saveSettings({ effectOpacity: 0 })) === false &&
         (await lib.saveSettings({ areaOpacity: 1.5 })) === false &&
         (await lib.saveSettings({ markerOpacity: '0.5' })) === false &&
+        (await lib.saveSettings({ squareOpacity: 0.05 })) === false &&
         (await lib.saveSettings({ effectOpacity: 0.6, areaOpacity: 1, markerOpacity: 0.1 })) === true &&
         (await lib.loadSnapshot()).settings.effectOpacity === 0.6 &&
         (await lib.loadSnapshot()).settings.areaOpacity === 1 &&
-        (await lib.loadSnapshot()).settings.markerOpacity === 0.1,
+        (await lib.loadSnapshot()).settings.markerOpacity === 0.1 &&
+        (await lib.saveSettings({ squareOpacity: 0.5 })) === true &&
+        (await lib.loadSnapshot()).settings.squareOpacity === 0.5,
     );
 
     // Area templates: old circles load unchanged, shapes have the D&D outlines
@@ -3238,6 +3242,21 @@ app.whenReady().then(async () => {
       'old string settings are migrated to numbers',
       migrated.playerScreenDiagonal === 27 && migrated.gridSize === 1.5 && migrated.portraitRotation === 270,
       JSON.stringify(migrated),
+    );
+    check('Affected squares off by default', migrated.areaSquares === 'off', migrated.areaSquares);
+    // Before 1.9 Affected squares was on or off; on is the squares over the areas
+    stored.settings = { currentMapId: null, showAreaSquares: true };
+    await fs.writeFile(indexPath, JSON.stringify(stored));
+    check(
+      'Affected squares turned on in an older library comes back over the spell areas',
+      (await lib.loadSnapshot()).settings.areaSquares === 'over',
+    );
+    check(
+      'Affected squares takes only its three modes',
+      (await lib.saveSettings({ areaSquares: 'all' })) === false &&
+        (await lib.saveSettings({ areaSquares: true })) === false &&
+        (await lib.saveSettings({ areaSquares: 'only' })) === true &&
+        (await lib.loadSnapshot()).settings.areaSquares === 'only',
     );
 
     // ── Map and handout entries from older or hand-edited libraries ──────────

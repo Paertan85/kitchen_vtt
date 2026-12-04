@@ -7,12 +7,26 @@
 // natural pixels, unrotated; angles are degrees in map space (0 points along
 // +x).
 
-import type { AreaGrid, AreaShape, SpellArea, DrawnArea, EffectKind, MapGrid, Point } from '../types/map';
+import type {
+  AreaGrid,
+  AreaShape,
+  AreaSquaresMode,
+  SpellArea,
+  DrawnArea,
+  EffectKind,
+  MapGrid,
+  Point,
+} from '../types/map';
 import { EFFECT_KINDS, nearestEffectKind } from './effects';
 import { clamp, screenToMapDirection, type Orientation, type Size } from './geometry';
 import { feetToPixels, pixelsToFeet, snapToCell, snapToCorner } from './grid';
 
 export const MAX_AREAS = 50;
+
+/** Affected squares' modes, in the order the button steps through them */
+export const AREA_SQUARES_MODES: readonly AreaSquaresMode[] = ['off', 'over', 'only'];
+export const isAreaSquaresMode = (value: unknown): value is AreaSquaresMode =>
+  AREA_SQUARES_MODES.includes(value as AreaSquaresMode);
 export const MIN_RADIUS_FT = 1;
 export const MAX_RADIUS_FT = 500;
 export const AREA_SHAPES: readonly AreaShape[] = ['circle', 'square', 'cone', 'line', 'emanation'];

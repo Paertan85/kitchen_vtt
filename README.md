@@ -46,9 +46,9 @@ I will write more of the text myself when it is more feature complete but from h
 
 ## Features
 
-- **Fog of war.** Paint it away, draw around an area, drag a rectangle, or
-  reveal a torch-sized circle. Mark out a dungeon's rooms beforehand and reveal
-  each with a click as the party walks in.
+- **Fog of war.** Paint it away, draw around an area, or drag a rectangle. Mark
+  out a dungeon's rooms beforehand and reveal each with a click as the party
+  walks in.
 - **True-scale grid.** The map's squares come out the size of your minis on the
   screen on the table.
 - **Spell areas.** Spheres, cubes, cones, lines and emanations, with the
@@ -84,7 +84,7 @@ To build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md#development-setup).
 ## Quick start
 
 1. Click **Add maps…** in the library, or drop image or WebM files onto it.
-   New maps start without fog: cover one with **Whole map → Cover entire
+   New maps start without fog: cover one with **Map → Cover entire
    map** in the Fog tool, or tick **Settings → Cover new maps in fog**.
 2. Click **Player screen**, at the right of the toolbar. With a second screen
    connected, such as the table TV, it opens full screen there.

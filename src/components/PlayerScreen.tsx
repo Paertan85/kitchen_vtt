@@ -72,8 +72,10 @@ const INITIAL_STATE: MapState = {
   areas: [],
   grid: null,
   areaGrid: null,
+  areaSquaresOnly: false,
   effectOpacity: DEFAULT_SETTINGS.effectOpacity,
   areaOpacity: DEFAULT_SETTINGS.areaOpacity,
+  squareOpacity: DEFAULT_SETTINGS.squareOpacity,
   timeOfDay: DEFAULT_TIME_OF_DAY,
   brightness: DEFAULT_BRIGHTNESS,
 };
@@ -624,6 +626,8 @@ export function PlayerScreen() {
               media={mediaSize}
               squares={state.areaGrid}
               opacity={state.areaOpacity}
+              squareOpacity={state.squareOpacity}
+              squaresOnly={state.areaSquaresOnly}
               // The same size at any zoom as the DM's dot
               originRadius={ORIGIN_DOT_PX / 2 / state.zoom}
             />

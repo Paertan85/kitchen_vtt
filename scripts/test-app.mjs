@@ -833,7 +833,7 @@ app.whenReady().then(async () => {
       const shown = time?.textContent;
       if (time) time.textContent = 'Night';
       const misfits = [];
-      for (const rem of [41, 53]) {
+      for (const rem of [43, 55]) {
         box.style.flex = '0 0 ' + rem + 'rem';
         box.style.width = rem + 'rem';
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -906,8 +906,11 @@ app.whenReady().then(async () => {
     );
 
     // Ctrl+Shift+B hides the toolbar too, for small screens, without saving it
+    // The toolbar is hidden (Undo is in it); the tool rail, with the panel button, is taken out
     const toolbarShown = () =>
-      js(`document.querySelector('[aria-controls="library-panel"]').offsetParent !== null`);
+      js(
+        `document.querySelector('[aria-label="Undo"]').offsetParent !== null && !!document.querySelector('[aria-controls="library-panel"]')`,
+      );
     const mapHeight = () => js(`document.querySelector('main').getBoundingClientRect().height`);
     const heightWithToolbar = await mapHeight();
     await press('B', { ctrlKey: true, shiftKey: true });
@@ -1067,6 +1070,40 @@ app.whenReady().then(async () => {
     await press('z', { ctrlKey: true, shiftKey: true });
     check('redo re-applies the stroke', (await waitFor(() => fogHash() === fogAfter)) === true);
 
+    // The ? at the end of the tool's options explains the tool, and follows it
+    const helpTitle = () =>
+      js(`document.querySelector('[role="dialog"][aria-label^="Help:"] h3')?.textContent ?? null`);
+    const currentTool = () =>
+      js(`document.querySelector('[aria-label="Tool"] button[aria-pressed="true"]')?.textContent.trim()`);
+    // In the tool rail, beside the tools it explains
+    await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Help').click()`);
+    check(
+      'Help in the tool rail opens the tool’s help',
+      (await waitFor(async () => (await helpTitle()) === 'Fog tool (F)', 2000)) === true,
+      `${await helpTitle()}`,
+    );
+    await press('m');
+    check(
+      'changing tool while it is open shows the new tool’s help',
+      (await waitFor(async () => (await helpTitle()) === 'Measure tool (M)', 2000)) === true,
+      `${await helpTitle()}`,
+    );
+    await press('f');
+    await waitFor(async () => (await helpTitle()) === 'Fog tool (F)', 2000);
+    await press('Escape');
+    await sleep(100);
+    check(
+      'Esc closes the help, and leaves the tool as it was',
+      (await helpTitle()) === null && (await currentTool()) === 'Fog',
+      `${await helpTitle()}, ${await currentTool()}`,
+    );
+    check(
+      'the player controls and the library have their own help',
+      (await js(
+        `['[aria-label="Player screen"] [aria-label="Help: Player controls"]', '#library-panel [aria-label="Help: Maps"]'].every((s) => document.querySelector(s))`,
+      )) === true,
+    );
+
     // An undo still decoding when a stroke is painted is dropped whole: the
     // history keeps matching the canvas, so the next undo takes that stroke
     // back. The stroke runs a few microtasks after the key, once the undo has
@@ -1221,17 +1258,6 @@ app.whenReady().then(async () => {
     await press('r');
     await sleep(100);
     check('R again goes back to the brush', (await pressed('Brush')) === 'true');
-    // Circle (C) is sized in feet, so on a map without a grid it asks for one
-    await press('c');
-    await sleep(200);
-    check(
-      'C on a map without a grid: the circle asks for the grid',
-      (await pressed('Circle')) === 'true' &&
-        (await js(`document.body.textContent.includes('A circle in feet needs this map’s grid.')`)) === true,
-    );
-    await press('c');
-    await sleep(100);
-
     // Rooms: marked out ahead of time, then revealed or covered with a click,
     // moved, resized and named
     await clickText('Rooms');
@@ -1416,7 +1442,7 @@ app.whenReady().then(async () => {
     // Snapshots are encoded in the background: an undo pressed while the last
     // change is still encoding must undo that change, not the one before
     const fogBeforeCover = fogHash();
-    await clickText('Whole map');
+    await clickText('Map');
     await sleep(200);
     await js(`(() => {
       [...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.trim() === 'Cover entire map').click();
@@ -1835,101 +1861,95 @@ app.whenReady().then(async () => {
       await sleep(200);
       check(
         'spell areas show no squares to start with',
-        (await outlines()) === 0 && (await outlines(player)) === 0 && !readIndex().settings.showAreaSquares,
+        (await outlines()) === 0 &&
+          (await outlines(player)) === 0 &&
+          readIndex().settings.areaSquares === 'off',
       );
       await clickText('Affected squares');
       check(
         'Affected squares in the Spells tool outlines the squares an area covers, for players too',
         (await waitFor(async () => (await outlines()) === 1 && (await outlines(player)) === 1)) === true,
       );
-      check('that is saved', (await waitFor(() => readIndex().settings.showAreaSquares === true)) === true);
+      check('that is saved', (await waitFor(() => readIndex().settings.areaSquares === 'over')) === true);
+      // The areas' own shapes, in the drawing the squares are in
+      const shapes = (target = main) =>
+        js(
+          `document.querySelector('path[data-area-squares]')?.closest('svg').querySelectorAll('g [fill^="url(#aura-"], g polygon').length ?? null`,
+          target,
+        );
+      check(
+        'the squares are over the spell area: its shape still shows',
+        (await shapes()) > 0 && (await shapes(player)) > 0,
+        `${await shapes()}, ${await shapes(player)}`,
+      );
+      const squaresTone = () =>
+        js(
+          `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Affected squares').className`,
+        );
+      check(
+        'the button has an outline, not a fill',
+        /border-accent/.test(await squaresTone()) && !/bg-accent /.test(await squaresTone()),
+      );
       await openSettings();
       check(
-        'Settings doesn’t have it',
-        (await js(`document.querySelector('[role="dialog"]')?.textContent.includes('Affected squares')`)) ===
-          false,
+        'Settings doesn’t turn them on or off',
+        (await js(
+          `!!document.querySelector('[role="dialog"] input[type="checkbox"][aria-label="Affected squares"]')`,
+        )) === false,
       );
+      // But it sets how strongly they are filled, in both windows
+      const squareFill = (target = main) =>
+        js(
+          `document.querySelector('path[data-area-squares]')?.previousElementSibling.getAttribute('fill-opacity') ?? null`,
+          target,
+        );
+      check(
+        'the squares start filled at 20 %',
+        (await squareFill()) === '0.2' && (await squareFill(player)) === '0.2',
+        `${await squareFill()}, ${await squareFill(player)}`,
+      );
+      const setSquareOpacity = (value) =>
+        js(`(() => {
+          const input = document.querySelector('[role="dialog"] input[aria-label="Affected squares"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+      await setSquareOpacity(50);
+      check(
+        'the Affected squares slider fills them more strongly on both screens, and is saved',
+        (await waitFor(
+          async () =>
+            (await squareFill()) === '0.5' &&
+            (await squareFill(player)) === '0.5' &&
+            readIndex().settings.squareOpacity === 0.5,
+        )) === true,
+        `${await squareFill()}, ${await squareFill(player)}`,
+      );
+      await setSquareOpacity(20);
+      await waitFor(() => readIndex().settings.squareOpacity === 0.2);
       await closeSettings();
       await clickText('Affected squares');
       check(
-        'a second click hides them in both windows',
+        'a second click shows the squares alone, without the area’s shape, for players too',
+        (await waitFor(
+          async () =>
+            (await shapes()) === 0 &&
+            (await shapes(player)) === 0 &&
+            (await outlines()) === 1 &&
+            (await outlines(player)) === 1,
+        )) === true,
+        `${await shapes()}, ${await shapes(player)}`,
+      );
+      check('that is saved too', (await waitFor(() => readIndex().settings.areaSquares === 'only')) === true);
+      check('and the button is filled', /bg-accent /.test(await squaresTone()));
+      await clickText('Affected squares');
+      check(
+        'a third click hides them in both windows',
         (await waitFor(async () => (await outlines()) === 0 && (await outlines(player)) === 0)) === true,
       );
     }
 
-    // Circle (C) in the Fog tool: a click reveals a circle sized in feet, a
-    // right-click covers one, the wheel sizes it and a drag sets its size
-    {
-      await press('f');
-      await sleep(200);
-      await press('c');
-      await sleep(300);
-      const circleSize = () => js(`document.querySelector('[data-circle-size]')?.textContent ?? null`);
-      check(
-        'C switches the Fog tool to a 20 ft circle',
-        (await pressed('Circle')) === 'true' && (await circleSize()) === '20 ft',
-        String(await circleSize()),
-      );
-      const fogRect =
-        await js(`(() => { const r = document.querySelector('canvas[aria-label="Fog of war"]').getBoundingClientRect();
-        return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
-      const mapWidth = await js(`document.querySelector('main img').naturalWidth`);
-      const grid = alpha().grid;
-      // 20 ft as a share of the map's width
-      const reach = ((20 / grid.feetPerCell) * grid.cell) / mapWidth;
-      const spot = { x: fogRect.x + fogRect.w * 0.3, y: fogRect.y + fogRect.h * 0.3 };
-      mouse('mouseDown', spot.x, spot.y, 'right');
-      mouse('mouseUp', spot.x, spot.y, 'right');
-      // A pause, not a wait: the player screen's fog then is the "before" of a later check
-      await sleep(900);
-      check('a right-click covers a circle', (await fogAlphaAt(0.3, 0.3)) > 0);
-      const playerBeforeCircle = await playerFog();
-      mouse('mouseDown', spot.x, spot.y);
-      mouse('mouseUp', spot.x, spot.y);
-      check(
-        'a click reveals a circle',
-        (await waitFor(async () => (await fogAlphaAt(0.3, 0.3)) === 0)) === true,
-      );
-      check(
-        'as far as its radius, no further',
-        (await fogAlphaAt(0.3 + reach * 0.8, 0.3)) === 0 && (await fogAlphaAt(0.3 + reach * 1.3, 0.3)) > 0,
-        `radius ${(reach * 100).toFixed(1)}% of the map's width`,
-      );
-      check(
-        'players see the revealed circle',
-        (await waitFor(async () => (await playerFog()) !== playerBeforeCircle)) === true,
-      );
-      await js(`document.querySelector('canvas[aria-label="Fog of war"]').dispatchEvent(new WheelEvent('wheel',
-        { deltaY: -100, clientX: ${spot.x}, clientY: ${spot.y}, bubbles: true, cancelable: true }))`);
-      await sleep(300);
-      check('one wheel notch grows it by 5 ft', (await circleSize()) === '25 ft', String(await circleSize()));
-      // Dragged out 10 ft from its centre
-      const tenFeet = ((10 / grid.feetPerCell) * grid.cell * fogRect.w) / mapWidth;
-      mouse('mouseDown', spot.x, spot.y);
-      for (let i = 1; i <= 4; i++) {
-        mouse('mouseMove', spot.x + (tenFeet * i) / 4, spot.y);
-        await sleep(20);
-      }
-      // A slow machine may still be handling the moves
-      await waitFor(async () => (await circleSize()) === '10 ft', 3000);
-      check('a drag shows the size it sets', (await circleSize()) === '10 ft', String(await circleSize()));
-      mouse('mouseUp', spot.x + tenFeet, spot.y);
-      // A pause, not a wait: the check is that the size stays
-      await sleep(900);
-      check('and keeps it for the next click', (await circleSize()) === '10 ft', String(await circleSize()));
-      await press('z', { ctrlKey: true });
-      await sleep(900);
-      await press('z', { ctrlKey: true });
-      check(
-        'undo takes circles back, one at a time',
-        (await waitFor(async () => (await fogAlphaAt(0.3, 0.3)) > 0)) === true,
-      );
-      await press('z', { ctrlKey: true });
-      await sleep(900);
-      await press('c');
-      await sleep(200);
-      check('C again goes back to the brush', (await pressed('Brush')) === 'true');
-    }
     await press('e');
     await sleep(200);
     check(
