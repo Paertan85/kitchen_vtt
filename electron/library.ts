@@ -681,6 +681,22 @@ export async function removeMap(id: unknown): Promise<boolean> {
 }
 
 /**
+ * Remove every map and handout, to start a new project; the settings stay.
+ * Each goes as a single removal does, so one whose file is still in use stays
+ * listed with its files: `left` counts those.
+ */
+export async function clearLibrary(): Promise<{ left: number }> {
+  const ids = await withIndex((index) => ({
+    maps: index.maps.map((entry) => entry.id),
+    handouts: index.handouts.map((entry) => entry.id),
+  }));
+  let left = 0;
+  for (const id of ids.maps) if (!(await removeMap(id))) left += 1;
+  for (const id of ids.handouts) if (!(await removeHandout(id))) left += 1;
+  return { left };
+}
+
+/**
  * Apply a settings change from the renderer. Only known settings with valid
  * values are taken (see src/lib/settings.ts); map order goes through
  * reorderMaps instead.

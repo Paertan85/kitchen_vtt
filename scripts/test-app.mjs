@@ -3742,6 +3742,71 @@ app.whenReady().then(async () => {
       }
     }
 
+    // Menu → New project…: after asking, every map and handout goes, with the
+    // loaded map; the settings stay. (The player window is closed by now:
+    // removing a map already checks that both windows let go of it.)
+    {
+      const before = readIndex();
+      const newProject = async (answer) => {
+        await click('[aria-label="Menu"]');
+        await sleep(100);
+        await clickText('New project…');
+        await sleep(300);
+        await js(
+          `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === '${answer}').click()`,
+        );
+      };
+      await newProject('Cancel');
+      await sleep(300);
+      check(
+        'New project… asks first, and Cancel keeps the library as it was',
+        readIndex().maps.length === before.maps.length &&
+          readIndex().handouts.length === before.handouts.length &&
+          readIndex().settings.currentMapId === before.settings.currentMapId,
+      );
+      await newProject('Remove all');
+      const folders = [
+        ...before.maps.map((m) => path.join(libraryDir, m.id)),
+        ...before.handouts.map((h) => path.join(libraryDir, 'handouts', h.id)),
+      ];
+      check(
+        'New project… removes every map and handout, with their folders',
+        before.maps.length > 0 &&
+          before.handouts.length > 0 &&
+          (await waitFor(() => {
+            const index = readIndex();
+            return index.maps.length === 0 && index.handouts.length === 0 && !folders.some(fs.existsSync);
+          })) === true,
+      );
+      check(
+        'and no map is loaded, while the settings stay',
+        (await waitFor(async () => !(await js(`!!document.querySelector('main img')`)))) === true &&
+          readIndex().settings.currentMapId === null &&
+          readIndex().settings.gridSize === before.settings.gridSize &&
+          readIndex().settings.playerScreenDiagonal === before.settings.playerScreenDiagonal,
+      );
+
+      // A map again, for the last check
+      await tab('Maps');
+      await sleep(300);
+      const freshMap = path.join(userData, 'fresh.png');
+      fs.writeFileSync(freshMap, makePng(400, 300));
+      const showOpenDialog = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [freshMap] });
+      try {
+        await clickText('Add maps…');
+        check(
+          'a map added to the new project loads',
+          (await waitFor(
+            () => readIndex().settings.currentMapId !== null && readIndex().maps.length === 1,
+          )) === true,
+        );
+      } finally {
+        dialog.showOpenDialog = showOpenDialog;
+      }
+      await sleep(600);
+    }
+
     // Last, as it ends the app: a change made just before the DM window closes
     // reaches the disk before the app exits. The index is read the moment the
     // process would exit (will-quit), and the exit is held off for the summary.

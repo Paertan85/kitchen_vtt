@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Added
+
+- **Menu → New project…** removes every map and handout from the library,
+  after asking, to start afresh. The settings stay; export the project first
+  to keep what was there.
+
 ### Changed
 
 - **Mini VTT is now Kitchen VTT.** The first start after updating moves the

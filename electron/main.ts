@@ -893,6 +893,13 @@ ipcMain.handle('library:importProject', async (): Promise<ProjectResult<ProjectI
   }
 });
 
+ipcMain.handle('library:clear', async (): Promise<{ left: number }> => {
+  // Write waiting fog and effects saves first, so no late save recreates a
+  // removed map's folder
+  await flushAllSaves();
+  return library.clearLibrary();
+});
+
 ipcMain.handle('library:importHandoutsFromDialog', async () => importFromDialog('handout'));
 ipcMain.handle('library:importHandouts', async (_e, paths: unknown) => importFiles(paths, 'handout'));
 ipcMain.handle('library:loadHandoutMedia', async (_e, id: unknown) =>

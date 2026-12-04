@@ -82,6 +82,8 @@ const api = {
   /** Adds everything in a .kitchenvtt (or older .minivtt) file chosen in a dialog; null if cancelled. */
   importProject: (): Promise<ProjectResult<ProjectImportSummary> | null> =>
     ipcRenderer.invoke('library:importProject'),
+  /** Removes every map and handout (the settings stay); `left` counts those still in use. */
+  clearLibrary: (): Promise<{ left: number }> => ipcRenderer.invoke('library:clear'),
 
   // ─── Library: handouts ──────────────────────────────────────────────────────
 

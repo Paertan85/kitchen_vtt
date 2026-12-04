@@ -3309,6 +3309,44 @@ app.whenReady().then(async () => {
     );
     await dropBackups();
 
+    // ── New project: every map and handout goes, the settings stay ───────────
+    {
+      const before = await lib.loadSnapshot();
+      const [inUse] = before.maps;
+      const blocked = path.join(libraryDir, `.removed-${inUse.id}`);
+      await fs.mkdir(path.join(blocked, 'in-the-way'), { recursive: true });
+      const partly = await lib.clearLibrary();
+      const meanwhile = await lib.loadSnapshot();
+      check(
+        'a new project keeps a map it can’t remove listed, with its files, and counts it',
+        before.maps.length > 1 &&
+          before.handouts.length > 0 &&
+          partly.left === 1 &&
+          meanwhile.maps.length === 1 &&
+          meanwhile.maps[0].id === inUse.id &&
+          meanwhile.handouts.length === 0 &&
+          (await exists(path.join(libraryDir, inUse.id))),
+        `${JSON.stringify(partly)}, ${meanwhile.maps.length} maps, ${meanwhile.handouts.length} handouts`,
+      );
+      await fs.rm(blocked, { recursive: true });
+      const cleared = await lib.clearLibrary();
+      const empty = await lib.loadSnapshot();
+      const folders = [...before.maps.map((m) => path.join(libraryDir, m.id))];
+      folders.push(...before.handouts.map((h) => path.join(libraryDir, 'handouts', h.id)));
+      const gone = (await Promise.all(folders.map(exists))).every((there) => !there);
+      check(
+        'a new project removes every map and handout, with their folders',
+        cleared.left === 0 && empty.maps.length === 0 && empty.handouts.length === 0 && gone,
+      );
+      check(
+        'and keeps the settings, with no map current and no order left',
+        empty.settings.gridSize === 9 &&
+          empty.settings.currentMapId === null &&
+          (empty.settings.mapOrder ?? []).length === 0,
+        JSON.stringify(empty.settings),
+      );
+    }
+
     // ── Corrupt index recovery, with no copy to fall back on ────────────────
     await fs.rm(previousPath);
     await fs.writeFile(path.join(tmp, 'library', 'index.json'), '{ this is not json');

@@ -326,6 +326,8 @@ export interface DmApp {
   openWelcome: () => void;
   exportProject: () => void;
   importProject: () => void;
+  /** Removes every map and handout, after asking */
+  newProject: () => void;
   revealLibraryFolder: () => void;
   chooseSlideshowFolder: () => void;
   revealSlideshowFolder: () => void;
@@ -1123,6 +1125,48 @@ export function useDmController(): DmController {
     const snapshot = await reloadLibrary();
     if (snapshot && result.settingsApplied) restoreSettings(snapshot.settings);
     if (!currentMapId && result.firstMap) await loadMap(result.firstMap);
+  };
+
+  const handleNewProject = async () => {
+    const anchor = pressedControl();
+    if (maps.length === 0 && handouts.length === 0) {
+      notify('The library is already empty: add maps and handouts to start your project.', 'info', {
+        anchor,
+      });
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: 'New project',
+      message: `Remove all ${plural(maps.length, 'map')} and ${plural(handouts.length, 'handout')} from the library, to start afresh? Their fog, effects and framing are deleted too. To keep them, export the project first. The original files aren’t affected, and your settings stay.`,
+      confirmLabel: 'Remove all',
+      danger: true,
+    });
+    if (!confirmed) return;
+    const before = [...maps, ...handouts].map((entry) => entry.id);
+    if (held) releaseHold();
+    setActiveHandout(null);
+    if (currentMapId) {
+      flushViewSave();
+      // Both windows let go of the map's file first: Windows can't delete an
+      // open file (a playing video)
+      unloadMap();
+      await afterPaint();
+    }
+    const result = await api?.clearLibrary().catch(() => null);
+    const snapshot = await reloadLibrary();
+    const kept = new Set([...(snapshot?.maps ?? []), ...(snapshot?.handouts ?? [])].map((entry) => entry.id));
+    for (const id of before) if (!kept.has(id)) forgetThumb(id);
+    setSelectedMapId(null);
+    setSelectedHandoutId(null);
+    if (!result || result.left > 0) {
+      notify(
+        `Couldn’t remove ${result ? plural(result.left, 'item') : 'everything'}: a file is in use. If another program has it open, close it and choose New project again.`,
+        'error',
+        { anchor },
+      );
+      return;
+    }
+    notify('New project: the library is empty.', 'info', { anchor });
   };
 
   // ─── Handouts ───────────────────────────────────────────────────────────────
@@ -1992,6 +2036,7 @@ export function useDmController(): DmController {
     openWelcome: () => setDialog('welcome'),
     exportProject: () => void handleExportProject(),
     importProject: () => void handleImportProject(),
+    newProject: () => void handleNewProject(),
     revealLibraryFolder: () => void api?.revealLibraryFolder(),
     chooseSlideshowFolder: () => void overlays.chooseSlideshowFolder(),
     revealSlideshowFolder: () => void overlays.revealSlideshowFolder(),

@@ -593,7 +593,8 @@ export const Toolbar = memo(function Toolbar({
             },
             { label: 'Keyboard shortcuts…', onSelect: app.openShortcuts, hint: '?', separated: true },
             { label: 'Welcome…', onSelect: app.openWelcome },
-            { label: 'Export project…', onSelect: app.exportProject, separated: true },
+            { label: 'New project…', onSelect: app.newProject, separated: true },
+            { label: 'Export project…', onSelect: app.exportProject },
             { label: 'Import project…', onSelect: app.importProject },
             { label: 'Open library folder', onSelect: app.revealLibraryFolder },
             {

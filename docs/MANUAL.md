@@ -134,6 +134,8 @@ Maps, fog masks and settings live in a `library` folder inside the app's user-da
 
 **Menu (☰) → Export project…** saves the whole library (every map and handout with its fog, effects, zoom, framing, rotation, mirroring and order, plus the player screen setup) as a single `.kitchenvtt` file. Copy that file to the other computer and choose **Menu (☰) → Import project…** there. Importing adds the project's maps and handouts to whatever is already in the library and never replaces anything; the player screen setup is taken over only when the library is still empty.
 
+To start afresh, choose **Menu (☰) → New project…**. After asking, it removes every map and handout from the library, with their fog, effects and framing. Export the project first if you want to keep them. Your settings stay, and the original files you added from aren't touched.
+
 A `.kitchenvtt` file is an ordinary ZIP archive, so any unzip tool can open it (rename it to `.zip` first). [project-format.md](project-format.md) explains how to make one yourself, by hand or from another program, and the rules that keep files readable across versions and forks. Project files from before the app was renamed end in `.minivtt`; they import the same way. Versions 1.1 and 1.2 can't open ZIP project files, but files from those versions still import.
 
 ## Known limitations
