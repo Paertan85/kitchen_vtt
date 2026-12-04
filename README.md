@@ -30,7 +30,7 @@ You run Kitchen VTT on your laptop. The **DM window** stays on your screen, wher
 ## About
 
 Welcome to my hobby project Kitchen VTT that I created because I wanted a basic, low resource VTT that me and my friends use when we play.
-We only play locally with mini figures so we do not need tokens, online capabilities, initiative tracker etc.
+We only play locally with mini figures on my kitchen table at home, hence the name. We do not need tokens, online capabilities, initiative tracker etc., so I wanted to create something that fit how we play.
 First of all I have used AI to generated code for this project. But no AI art, music or other artistic assets are AI generated nor will there be any. Yes I drew the icon myself. In Paint.
 
 I am an senior engineer but I program VHDL mostly. Or System Verilog. Even though a FPGA based VTT sound interesting it would be far from practical.
