@@ -22,7 +22,8 @@ All notable changes to this project are documented here. The format is based on
 - **Affected squares** in the Spells tool has a third mode: a click steps
   through off, the squares over the spell areas (as before), and the squares
   alone, without the areas' shapes. The button is grey, outlined or filled to
-  show which.
+  show which. An area too large for its squares to be shown (a circle over
+  about 250 ft with 5 ft squares) still shows its shape.
 - **Cones catch the square at their tip**, a house rule for Affected squares,
   on unless turned off in Settings. Near its tip a cone is narrow, and by the
   rules could skip the square right in front of the caster but catch the one

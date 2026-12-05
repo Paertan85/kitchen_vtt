@@ -12,13 +12,15 @@
 //
 // With an area grid, the squares each area covers are outlined too
 // (coveredSquares), over the areas or, with Squares only, in their place. They are worked out per area, only when that area
-// changes: dragging one area doesn't count the others' squares again.
+// changes: dragging one area doesn't count the others' squares again. An
+// area too large for its squares to be worked out keeps its shape, even with
+// Squares only, so it never disappears.
 
 import { memo } from 'react';
 import type { AreaGrid, DrawnArea } from '../types/map';
 import type { Size } from '../lib/geometry';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
-import { areaOutline, coveredSquares, squaresPaths } from '../lib/areas';
+import { areaOutline, coveredSquares, squaresPaths, tooLargeForSquares } from '../lib/areas';
 
 /** The edge of an origin dot: the app's accent, as on the DM's handle */
 const ORIGIN_EDGE = '#5fd0e0';
@@ -51,8 +53,6 @@ export const DrawnAreas = memo(function DrawnAreas({
   originRadius?: number;
 }) {
   if (!media || discs.length === 0) return null;
-  // Without squares to show, the shapes always are
-  const shapesShown = !squaresOnly || !squares;
   return (
     <svg
       aria-hidden="true"
@@ -84,6 +84,8 @@ export const DrawnAreas = memo(function DrawnAreas({
         const outline = areaOutline(disc);
         const points = outline?.map((point) => `${point.x},${point.y}`).join(' ');
         const hatchFill = `url(#aura-hatch-${index})`;
+        // Without squares to show, the shape always is
+        const shapesShown = !squaresOnly || !squares || tooLargeForSquares(disc, squares);
         return (
           <g key={index}>
             {shapesShown && (

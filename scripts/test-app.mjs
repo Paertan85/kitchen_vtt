@@ -1943,6 +1943,45 @@ app.whenReady().then(async () => {
       );
       check('that is saved too', (await waitFor(() => readIndex().settings.areaSquares === 'only')) === true);
       check('and the button is filled', /bg-accent /.test(await squaresTone()));
+      // An area too large for its squares to be worked out keeps its shape
+      {
+        const wheelCircle = (notches) =>
+          js(`(() => {
+            const handle = document.querySelector('button[aria-label^="Circle,"]');
+            const r = handle.getBoundingClientRect();
+            for (let i = 0; i < ${Math.abs(notches)}; i++) {
+              handle.dispatchEvent(new WheelEvent('wheel', { deltaY: ${notches > 0 ? -100 : 100}, clientX: r.x + 8, clientY: r.y + 8, bubbles: true, cancelable: true }));
+            }
+          })()`);
+        const circleBodies = (target = main) =>
+          js(`document.querySelectorAll('svg g circle[fill^="url(#aura-"]').length`, target);
+        await wheelCircle(60);
+        check(
+          'with Squares only, a 315 ft circle, too large for its squares, still shows its shape in both windows',
+          (await waitFor(
+            async () =>
+              alpha().circles[0]?.radiusFt === 315 &&
+              (await circleBodies()) === 1 &&
+              (await circleBodies(player)) === 1 &&
+              (await outlines()) === 0 &&
+              (await outlines(player)) === 0,
+          )) === true,
+          `${alpha().circles[0]?.radiusFt} ft, ${await circleBodies()}, ${await circleBodies(player)}`,
+        );
+        await wheelCircle(-60);
+        check(
+          'back at 15 ft its squares show alone again',
+          (await waitFor(
+            async () =>
+              alpha().circles[0]?.radiusFt === 15 &&
+              (await circleBodies()) === 0 &&
+              (await circleBodies(player)) === 0 &&
+              (await outlines()) === 1 &&
+              (await outlines(player)) === 1,
+          )) === true,
+          `${alpha().circles[0]?.radiusFt} ft`,
+        );
+      }
       await clickText('Affected squares');
       check(
         'a third click hides them in both windows',

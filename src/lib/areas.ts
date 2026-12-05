@@ -15,6 +15,7 @@ import type {
   DrawnArea,
   EffectKind,
   MapGrid,
+  PlayerGrid,
   Point,
 } from '../types/map';
 import { EFFECT_KINDS, nearestEffectKind } from './effects';
@@ -282,8 +283,9 @@ export interface GridSquare {
 
 /**
  * The most squares an area's bounding box may span for its squares to be
- * worked out: about a 250 ft circle. A larger area shows none, so a
- * 500 ft one can't hold up the window.
+ * worked out: about a 250 ft circle with 5 ft squares. A larger area shows
+ * none (with Squares only, its shape instead), so a 500 ft one can't hold up
+ * the window.
  */
 export const MAX_AREA_SQUARES = 10_000;
 /**
@@ -318,15 +320,17 @@ const SQUARE_SAMPLES = 8;
 export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | null {
   const { cell, offsetX, offsetY } = grid;
   if (!(cell > 0) || !(disc.radius > 0)) return [];
+  const outline = areaOutline(disc);
+  const box = squareBox(disc, grid, outline);
+  if (spansTooMany(box)) return null;
+  const { firstCol, lastCol, firstRow, lastRow } = box;
   const squares: GridSquare[] = [];
   if (disc.shape === 'emanation') {
     const reach = disc.radius / cell;
     const col0 = Math.floor((disc.x - offsetX) / cell);
     const row0 = Math.floor((disc.y - offsetY) / cell);
-    const span = Math.ceil(reach);
-    if ((span * 2 + 1) ** 2 > MAX_AREA_SQUARES) return null;
-    for (let row = row0 - span; row <= row0 + span; row++) {
-      for (let col = col0 - span; col <= col0 + span; col++) {
+    for (let row = firstRow; row <= lastRow; row++) {
+      for (let col = firstCol; col <= lastCol; col++) {
         const a = Math.abs(col - col0);
         const b = Math.abs(row - row0);
         const longer = Math.max(a, b);
@@ -336,21 +340,9 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
     }
     return squares;
   }
-  const outline = areaOutline(disc);
   const inside: (point: Point) => boolean = outline
     ? (point) => insideOutline(outline, point)
     : (point) => Math.hypot(point.x - disc.x, point.y - disc.y) <= disc.radius;
-  const corners = outline ?? [
-    { x: disc.x - disc.radius, y: disc.y - disc.radius },
-    { x: disc.x + disc.radius, y: disc.y + disc.radius },
-  ];
-  const xs = corners.map((point) => point.x);
-  const ys = corners.map((point) => point.y);
-  const firstCol = Math.floor((Math.min(...xs) - offsetX) / cell);
-  const lastCol = Math.floor((Math.max(...xs) - offsetX) / cell);
-  const firstRow = Math.floor((Math.min(...ys) - offsetY) / cell);
-  const lastRow = Math.floor((Math.max(...ys) - offsetY) / cell);
-  if ((lastCol - firstCol + 1) * (lastRow - firstRow + 1) > MAX_AREA_SQUARES) return null;
   const half = (SQUARE_SAMPLES * SQUARE_SAMPLES) / 2;
   const sample = (index: number) => (index + 0.5) / SQUARE_SAMPLES;
   // House rule: the squares the cone reaches into, how far each is from its
@@ -390,6 +382,55 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
     }
   }
   return squares;
+}
+
+interface SquareBox {
+  firstCol: number;
+  lastCol: number;
+  firstRow: number;
+  lastRow: number;
+}
+
+const spansTooMany = ({ firstCol, lastCol, firstRow, lastRow }: SquareBox) =>
+  (lastCol - firstCol + 1) * (lastRow - firstRow + 1) > MAX_AREA_SQUARES;
+
+/**
+ * The squares coveredSquares looks at: round an emanation's square as far as
+ * it reaches, else the box round the area's shape.
+ */
+function squareBox(
+  disc: DrawnArea,
+  { cell, offsetX, offsetY }: PlayerGrid,
+  outline: Point[] | null,
+): SquareBox {
+  if (disc.shape === 'emanation') {
+    const col0 = Math.floor((disc.x - offsetX) / cell);
+    const row0 = Math.floor((disc.y - offsetY) / cell);
+    const span = Math.ceil(disc.radius / cell);
+    return { firstCol: col0 - span, lastCol: col0 + span, firstRow: row0 - span, lastRow: row0 + span };
+  }
+  const corners = outline ?? [
+    { x: disc.x - disc.radius, y: disc.y - disc.radius },
+    { x: disc.x + disc.radius, y: disc.y + disc.radius },
+  ];
+  const xs = corners.map((point) => point.x);
+  const ys = corners.map((point) => point.y);
+  return {
+    firstCol: Math.floor((Math.min(...xs) - offsetX) / cell),
+    lastCol: Math.floor((Math.max(...xs) - offsetX) / cell),
+    firstRow: Math.floor((Math.min(...ys) - offsetY) / cell),
+    lastRow: Math.floor((Math.max(...ys) - offsetY) / cell),
+  };
+}
+
+/**
+ * Whether an area is too large for its squares to be worked out, so
+ * coveredSquares gives null: Squares only then still draws its shape. Only
+ * measures its box, without counting squares.
+ */
+export function tooLargeForSquares(disc: DrawnArea, grid: PlayerGrid): boolean {
+  if (!(grid.cell > 0) || !(disc.radius > 0)) return false;
+  return spansTooMany(squareBox(disc, grid, areaOutline(disc)));
 }
 
 /** The square a point is inside, given in squares; null when it is on a grid line, between two. */

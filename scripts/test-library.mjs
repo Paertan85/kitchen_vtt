@@ -1558,6 +1558,30 @@ app.whenReady().then(async () => {
         );
       }
       check('a huge area shows no squares', coveredSquares(disc('circle', 0, 0, 500), grid) === null);
+      // Squares only draws the shape of an area whose squares aren't worked out
+      const sizes = [
+        ['circle', 245],
+        ['circle', 255],
+        ['emanation', 240],
+        ['emanation', 255],
+        ['square', 490],
+        ['square', 510],
+        ['cone', 500],
+        ['line', 500, { angle: 45 }],
+        ['circle', 20],
+      ];
+      const disagree = sizes.filter(
+        ([shape, feet, extra]) =>
+          areasLib.tooLargeForSquares(disc(shape, 1000, 1000, feet, extra), grid) !==
+          (coveredSquares(disc(shape, 1000, 1000, feet, extra), grid) === null),
+      );
+      check(
+        'an area is too large for its squares exactly when none are worked out, of each shape',
+        disagree.length === 0 &&
+          areasLib.tooLargeForSquares(disc('circle', 0, 0, 255), grid) &&
+          !areasLib.tooLargeForSquares(disc('circle', 0, 0, 245), grid),
+        disagree.map(([shape, feet]) => `${shape} ${feet} ft`).join(', '),
+      );
       check(
         'the limit leaves room for a 120 ft radius',
         coveredSquares(disc('circle', 0, 0, 120), grid) !== null && MAX_AREA_SQUARES >= 2500,
