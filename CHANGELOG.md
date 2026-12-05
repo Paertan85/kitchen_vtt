@@ -33,6 +33,18 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **Settings → Tools → Show in the tool rail** hides any of the Effects,
+  Spells, Measure, Markers and Walls tools, each on its own, with its key.
+  It replaces **Show the Effects and Spells tools**, which hid two together;
+  a library with that turned off keeps both hidden. What a hidden tool put on
+  a map stays, as it did before (the old setting's note said otherwise).
+- **Settings is sorted into clearer sections**: Player screen, New maps and
+  Slideshow on the left; Tools, Rules and Opacity on the right. **Cover new
+  maps in fog** and the turning of tall images are under New maps, the frame
+  colour under Tools, and Movement ruler, the cone house rule and fog through
+  windows under Rules.
+- **The help is plainer**: the **?** popovers, the hint line under the map
+  and the keyboard shortcuts list were reworded to be easier to follow.
 - **The library panel button is now at the top of the tool rail**, as
   **Library**, so the toolbar has more room for the tool's options.
 - **Whole map** in the Fog and View tools' options is now **Map**, to take

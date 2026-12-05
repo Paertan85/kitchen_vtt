@@ -1,6 +1,8 @@
 // The Settings dialog: every setting in one place, in sections, as the GNOME,
 // Apple and Microsoft guidelines put preferences in a window of their own
-// rather than in a menu. Changes apply at once, so there is no Save button;
+// rather than in a menu. On the left what the players see and what comes into
+// the library (player screen, new maps, slideshow); on the right this window
+// and the rules (tools, rules, opacity). Changes apply at once, so there is no Save button;
 // the two number fields save on Enter, when left, or when the dialog closes.
 // The backdrop is only lightly dimmed, so an opacity change shows on the map.
 
@@ -10,7 +12,8 @@ import { Button, ButtonGroup, Slider, inputClass } from '../ui/controls';
 import type { Size } from '../lib/geometry';
 import { FRAME_COLORS, FRAME_COLOR_STYLES } from '../lib/frameColors';
 import { MOVEMENT_LABELS, MOVEMENT_RULES, MOVEMENT_TITLES } from '../lib/grid';
-import { OPACITY_MAX, OPACITY_MIN } from '../lib/settings';
+import { OPACITY_MAX, OPACITY_MIN, OPTIONAL_TOOLS } from '../lib/settings';
+import type { OptionalTool } from '../types/map';
 import { SLIDESHOW_SECONDS } from '../lib/slideshow';
 import type { DmApp, DmSettings, OpacityLayer } from '../hooks/useDmController';
 
@@ -47,6 +50,15 @@ const OPACITY_SLIDERS: { layer: OpacityLayer; label: string; note: string }[] = 
   },
 ];
 
+/** The tools' names, as the rail shows them */
+const TOOL_NAMES: Record<OptionalTool, string> = {
+  effect: 'Effects',
+  shapes: 'Spells',
+  measure: 'Measure',
+  markers: 'Markers',
+  walls: 'Walls',
+};
+
 /** How long the slideshow shows a picture: “20 seconds”, “1 minute”. */
 const slideshowTime = (seconds: number) => (seconds === 60 ? '1 minute' : `${seconds} seconds`);
 
@@ -62,142 +74,261 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
         data-autofocus
         className="grid gap-x-8 gap-y-6 outline-hidden min-[1000px]:grid-cols-2"
       >
-        <PlayerScreenSection settings={settings} viewportSize={viewportSize} />
+        {/* Left: what the players see and what comes into the library; right: this window and the rules */}
         <div className="flex flex-col gap-6">
-          <section aria-label="Tools">
-            <h3 className={heading}>Tools</h3>
-            <div className="mt-3 flex flex-col gap-3">
-              <Check
-                label="Show tool hints"
-                note="A line at the bottom of the map says how the current tool works."
-                checked={settings.showToolHints}
-                onChange={settings.toggleToolHints}
-              />
-              <Check
-                label="Mouse wheel zooms your view"
-                note="Ctrl + wheel over the frame then zooms the player view, the other way round from the usual. The wheel still sizes brushes, circles, markers and spell areas."
-                checked={settings.wheelZoomsView}
-                onChange={settings.toggleWheelZoomsView}
-              />
-              <Check
-                label="Show the Effects and Spells tools"
-                note="Turned off, painted effects and spell areas are hidden too."
-                checked={settings.showEffectTools}
-                onChange={settings.toggleEffectTools}
-              />
-              <Check
-                label="Cover new maps in fog"
-                note="Maps you add start fully fogged."
-                checked={settings.fogNewMaps}
-                onChange={settings.toggleFogNewMaps}
-              />
-              <Check
-                label="Fog passes through windows"
-                note="On maps with walls, the fog tools stop at walls, closed doors and windows. Turned on, they reveal and cover through windows too. Light passes through windows either way."
-                checked={settings.fogThroughWindows}
-                onChange={settings.toggleFogThroughWindows}
-              />
-              <div>
-                <p className="text-[13px] text-ink">Movement ruler</p>
-                <div className="mt-1.5">
-                  <ButtonGroup label="Movement ruler">
-                    {MOVEMENT_RULES.map((rule) => (
-                      <Button
-                        key={rule}
-                        tone={settings.movementRule === rule ? 'on' : 'default'}
-                        aria-pressed={settings.movementRule === rule}
-                        onClick={() => settings.setMovementRule(rule)}
-                        title={`${MOVEMENT_LABELS[rule]}: ${MOVEMENT_TITLES[rule]}`}
-                      >
-                        {MOVEMENT_LABELS[rule]}
-                      </Button>
-                    ))}
-                  </ButtonGroup>
-                </div>
-                <p className={note}>How the Measure tool’s Movement counts diagonal squares.</p>
-              </div>
-              <Check
-                label="Cones catch the square at their tip"
-                note="A house rule for Affected squares: the square nearest a cone’s point of origin always counts, even under half, so a creature right in front of the caster is never skipped. The square the point is in, the caster’s, doesn’t count. Off: only squares at least half covered, as the rules say."
-                checked={settings.coneTipSquare}
-                onChange={settings.toggleConeTipSquare}
-              />
-            </div>
-          </section>
-
-          <section aria-label="Opacity">
-            <h3 className={heading}>Opacity</h3>
-            <div className="mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 text-[13px]">
-              {OPACITY_SLIDERS.map(({ layer, label, note: sliderNote }) => (
-                <label key={layer} className="contents" title={sliderNote}>
-                  <span className="text-ink">{label}</span>
-                  <Slider
-                    label={label}
-                    value={Math.round(settings[layer] * 100)}
-                    min={OPACITY_MIN * 100}
-                    max={OPACITY_MAX * 100}
-                    step={5}
-                    onChange={(value, done) => settings.setOpacity(layer, value / 100, done)}
-                    className="w-full"
-                  />
-                  <span className="w-10 text-right text-xs tabular-nums text-muted">
-                    {Math.round(settings[layer] * 100)} %
-                  </span>
-                </label>
-              ))}
-            </div>
-            <p className={note}>
-              How strongly each is filled. Markers only you see; effects, spell areas and their affected
-              squares show on the player screen too.
-            </p>
-          </section>
-
-          <section aria-label="Slideshow">
-            <h3 className={heading}>Slideshow</h3>
-            <div className="mt-3 flex flex-col gap-3">
-              <Check
-                label="Show rule hints"
-                note="A short rules reminder along the bottom of the slideshow and the blackout, a new one with each picture."
-                checked={settings.showRuleHints}
-                onChange={settings.toggleRuleHints}
-              />
-              <div>
-                <p className="text-[13px] text-ink">Each picture shows for</p>
-                <div className="mt-1.5">
-                  <ButtonGroup label="Each picture shows for">
-                    {SLIDESHOW_SECONDS.map((seconds) => (
-                      <Button
-                        key={seconds}
-                        tone={settings.slideshowSeconds === seconds ? 'on' : 'default'}
-                        aria-pressed={settings.slideshowSeconds === seconds}
-                        onClick={() => settings.setSlideshowSeconds(seconds)}
-                      >
-                        {slideshowTime(seconds)}
-                      </Button>
-                    ))}
-                  </ButtonGroup>
-                </div>
-              </div>
-              <div>
-                <p className="text-[13px] text-ink">Pictures</p>
-                <div className="mt-1.5 flex gap-2">
-                  <Button onClick={app.chooseSlideshowFolder}>Choose folder…</Button>
-                  <Button onClick={app.revealSlideshowFolder}>Open folder</Button>
-                </div>
-                <p className={note}>
-                  PNG, JPEG, GIF, WebP or BMP files in the slideshow folder, shown in name order. The folder
-                  is read each time the slideshow starts, so pictures added since are in it.
-                </p>
-              </div>
-            </div>
-          </section>
+          <PlayerScreenSection settings={settings} viewportSize={viewportSize} />
+          <NewMapsSection settings={settings} />
+          <SlideshowSection settings={settings} app={app} />
+        </div>
+        <div className="flex flex-col gap-6">
+          <ToolsSection settings={settings} />
+          <RulesSection settings={settings} />
+          <OpacitySection settings={settings} />
         </div>
       </div>
     </Dialog>
   );
 }
 
-/** The player screen's size and grid, how new tall images are turned, and the frame's colour. */
+/** Which tools the rail offers, the hint line, the mouse wheel and the frame's colour: how this window works. */
+function ToolsSection({ settings }: { settings: DmSettings }) {
+  return (
+    <section aria-label="Tools">
+      <h3 className={heading}>Tools</h3>
+      <div className="mt-3">
+        <p className="text-[13px] text-ink">Show in the tool rail</p>
+        <div
+          role="group"
+          aria-label="Show in the tool rail"
+          className="mt-1.5 grid grid-cols-3 gap-x-3 gap-y-1.5"
+        >
+          {OPTIONAL_TOOLS.map((tool) => (
+            <label key={tool} className="flex items-center gap-2 text-[13px] text-ink">
+              <input
+                type="checkbox"
+                aria-label={TOOL_NAMES[tool]}
+                checked={!settings.hiddenTools.includes(tool)}
+                onChange={() => settings.toggleToolShown(tool)}
+                className="h-4 w-4 shrink-0 accent-accent"
+              />
+              {TOOL_NAMES[tool]}
+            </label>
+          ))}
+        </div>
+        <p className={note}>
+          Untick the tools you don’t use; their keys turn off too. What they already put on your maps stays.
+          View and Fog are always there.
+        </p>
+      </div>
+      <div className="mt-4 flex flex-col gap-3">
+        <Check
+          label="Show tool hints"
+          note="A line at the bottom of the map says how the current tool works."
+          checked={settings.showToolHints}
+          onChange={settings.toggleToolHints}
+        />
+        <Check
+          label="Mouse wheel zooms your view"
+          note="Ctrl + wheel over the frame then zooms the player view instead. The wheel still sizes brushes, markers and spell areas."
+          checked={settings.wheelZoomsView}
+          onChange={settings.toggleWheelZoomsView}
+        />
+      </div>
+      <FrameColorSetting settings={settings} />
+    </section>
+  );
+}
+
+/** Choices about the game itself: how movement is counted, and what spell areas and the fog catch. */
+function RulesSection({ settings }: { settings: DmSettings }) {
+  return (
+    <section aria-label="Rules">
+      <h3 className={heading}>Rules</h3>
+      <div className="mt-3 flex flex-col gap-3">
+        <div>
+          <p className="text-[13px] text-ink">Movement ruler</p>
+          <div className="mt-1.5">
+            <ButtonGroup label="Movement ruler">
+              {MOVEMENT_RULES.map((rule) => (
+                <Button
+                  key={rule}
+                  tone={settings.movementRule === rule ? 'on' : 'default'}
+                  aria-pressed={settings.movementRule === rule}
+                  onClick={() => settings.setMovementRule(rule)}
+                  title={`${MOVEMENT_LABELS[rule]}: ${MOVEMENT_TITLES[rule]}`}
+                >
+                  {MOVEMENT_LABELS[rule]}
+                </Button>
+              ))}
+            </ButtonGroup>
+          </div>
+          <p className={note}>
+            How diagonal squares count, in the Measure tool’s Movement and for emanations.
+          </p>
+        </div>
+        <Check
+          label="Cones catch the square at their tip"
+          note="A house rule for Affected squares: a cone always catches the square right in front of the caster, even when less than half of it is covered. Off: only squares at least half covered count, as the rules say."
+          checked={settings.coneTipSquare}
+          onChange={settings.toggleConeTipSquare}
+        />
+        <Check
+          label="Fog passes through windows"
+          note="On maps with walls, the fog tools stop at walls, closed doors and windows. Turned on, they reveal and cover through windows too. Light passes through windows either way."
+          checked={settings.fogThroughWindows}
+          onChange={settings.toggleFogThroughWindows}
+        />
+      </div>
+    </section>
+  );
+}
+
+function OpacitySection({ settings }: { settings: DmSettings }) {
+  return (
+    <section aria-label="Opacity">
+      <h3 className={heading}>Opacity</h3>
+      <div className="mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 text-[13px]">
+        {OPACITY_SLIDERS.map(({ layer, label, note: sliderNote }) => (
+          <label key={layer} className="contents" title={sliderNote}>
+            <span className="text-ink">{label}</span>
+            <Slider
+              label={label}
+              value={Math.round(settings[layer] * 100)}
+              min={OPACITY_MIN * 100}
+              max={OPACITY_MAX * 100}
+              step={5}
+              onChange={(value, done) => settings.setOpacity(layer, value / 100, done)}
+              className="w-full"
+            />
+            <span className="w-10 text-right text-xs tabular-nums text-muted">
+              {Math.round(settings[layer] * 100)} %
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className={note}>
+        How strongly each is filled. Only you see markers; effects, spell areas and their affected squares
+        show on the player screen too.
+      </p>
+    </section>
+  );
+}
+
+/** What happens to maps and handouts as they are added. */
+function NewMapsSection({ settings }: { settings: DmSettings }) {
+  return (
+    <section aria-label="New maps">
+      <h3 className={heading}>New maps</h3>
+      <div className="mt-3 flex flex-col gap-4">
+        <Check
+          label="Cover new maps in fog"
+          note="Maps you add start fully fogged."
+          checked={settings.fogNewMaps}
+          onChange={settings.toggleFogNewMaps}
+        />
+        <div>
+          <p className="text-[13px] text-ink">New maps and handouts taller than wide</p>
+          <div className="mt-1.5">
+            <ButtonGroup label="New maps and handouts taller than wide">
+              {PORTRAIT_CHOICES.map((choice) => (
+                <Button
+                  key={choice.rotation}
+                  tone={settings.portraitRotation === choice.rotation ? 'on' : 'default'}
+                  aria-pressed={settings.portraitRotation === choice.rotation}
+                  onClick={() => settings.setPortraitRotation(choice.rotation)}
+                >
+                  {choice.label}
+                </Button>
+              ))}
+            </ButtonGroup>
+          </div>
+          <p className={note}>
+            Turned as they are added, so they lie along a landscape player screen: Rotate left points their
+            top at the screen’s left edge, Rotate right at its right edge. Square and wide images are never
+            turned.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SlideshowSection({ settings, app }: { settings: DmSettings; app: DmApp }) {
+  return (
+    <section aria-label="Slideshow">
+      <h3 className={heading}>Slideshow</h3>
+      <div className="mt-3 flex flex-col gap-3">
+        <Check
+          label="Show rule hints"
+          note="A short rules reminder along the bottom of the slideshow and the blackout, a new one with each picture."
+          checked={settings.showRuleHints}
+          onChange={settings.toggleRuleHints}
+        />
+        <div>
+          <p className="text-[13px] text-ink">Each picture shows for</p>
+          <div className="mt-1.5">
+            <ButtonGroup label="Each picture shows for">
+              {SLIDESHOW_SECONDS.map((seconds) => (
+                <Button
+                  key={seconds}
+                  tone={settings.slideshowSeconds === seconds ? 'on' : 'default'}
+                  aria-pressed={settings.slideshowSeconds === seconds}
+                  onClick={() => settings.setSlideshowSeconds(seconds)}
+                >
+                  {slideshowTime(seconds)}
+                </Button>
+              ))}
+            </ButtonGroup>
+          </div>
+        </div>
+        <div>
+          <p className="text-[13px] text-ink">Pictures</p>
+          <div className="mt-1.5 flex gap-2">
+            <Button onClick={app.chooseSlideshowFolder}>Choose folder…</Button>
+            <Button onClick={app.revealSlideshowFolder}>Open folder</Button>
+          </div>
+          <p className={note}>
+            PNG, JPEG, GIF, WebP or BMP files in the slideshow folder, shown in name order. The folder is read
+            each time the slideshow starts, so pictures added since are in it.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The colour of the frame in this window that shows what the players see. */
+function FrameColorSetting({ settings }: { settings: DmSettings }) {
+  return (
+    <div className="mt-4">
+      <p className="text-[13px] text-ink">Player view frame colour</p>
+      {/* Equal swatches in one row; the chosen one is ringed (not in the accent, which is a choice itself) */}
+      <div role="group" aria-label="Player view frame colour" className="mt-1.5 flex gap-2">
+        {FRAME_COLORS.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            aria-label={FRAME_COLOR_STYLES[choice].label}
+            title={FRAME_COLOR_STYLES[choice].label}
+            aria-pressed={settings.frameColor === choice}
+            onClick={() => settings.setFrameColor(choice)}
+            className={`h-8 w-8 shrink-0 rounded border border-black/40 ${
+              settings.frameColor === choice
+                ? 'ring-2 ring-ink ring-offset-2 ring-offset-panel'
+                : 'hover:brightness-110'
+            }`}
+            style={{ backgroundColor: `rgb(${FRAME_COLOR_STYLES[choice].rgb})` }}
+          />
+        ))}
+      </div>
+      <p className={note}>
+        The frame in this window that shows what the players see. Pick one that stands out on your maps.
+      </p>
+    </div>
+  );
+}
+
+/** The player screen's size for True scale, and what else it shows: the map's grid and its lighting. */
 function PlayerScreenSection({
   settings,
   viewportSize,
@@ -310,58 +441,10 @@ function PlayerScreenSection({
       <div className="mt-4">
         <Check
           label="Show lighting on the player screen"
-          note="The lights, shadows and darkness saved in Universal VTT maps (.dd2vtt, .uvtt). Turn off on a slower computer: nothing is drawn then."
+          note="The lights, shadows and darkness from the Walls tool or a Universal VTT map. Turn off on a slower computer: nothing is drawn then."
           checked={settings.showLighting}
           onChange={settings.toggleLighting}
         />
-      </div>
-
-      <div className="mt-4">
-        <p className="text-[13px] text-ink">New maps and handouts taller than wide</p>
-        <div className="mt-1.5">
-          <ButtonGroup label="New maps and handouts taller than wide">
-            {PORTRAIT_CHOICES.map((choice) => (
-              <Button
-                key={choice.rotation}
-                tone={settings.portraitRotation === choice.rotation ? 'on' : 'default'}
-                aria-pressed={settings.portraitRotation === choice.rotation}
-                onClick={() => settings.setPortraitRotation(choice.rotation)}
-              >
-                {choice.label}
-              </Button>
-            ))}
-          </ButtonGroup>
-        </div>
-        <p className={note}>
-          Turned as they are added, they lie along a landscape player screen: Rotate left points their top at
-          the screen’s left edge, Rotate right at its right edge. Square and wide images are never turned.
-        </p>
-      </div>
-
-      <div className="mt-4">
-        <p className="text-[13px] text-ink">Player view frame colour</p>
-        {/* Equal swatches in one row; the chosen one is ringed (not in the accent, which is a choice itself) */}
-        <div role="group" aria-label="Player view frame colour" className="mt-1.5 flex gap-2">
-          {FRAME_COLORS.map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              aria-label={FRAME_COLOR_STYLES[choice].label}
-              title={FRAME_COLOR_STYLES[choice].label}
-              aria-pressed={settings.frameColor === choice}
-              onClick={() => settings.setFrameColor(choice)}
-              className={`h-8 w-8 shrink-0 rounded border border-black/40 ${
-                settings.frameColor === choice
-                  ? 'ring-2 ring-ink ring-offset-2 ring-offset-panel'
-                  : 'hover:brightness-110'
-              }`}
-              style={{ backgroundColor: `rgb(${FRAME_COLOR_STYLES[choice].rgb})` }}
-            />
-          ))}
-        </div>
-        <p className={note}>
-          The frame on this window that shows what the players see. Pick one that stands out on your maps.
-        </p>
       </div>
     </section>
   );

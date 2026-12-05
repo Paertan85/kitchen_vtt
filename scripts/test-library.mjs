@@ -2285,12 +2285,21 @@ app.whenReady().then(async () => {
       JSON.stringify(calibrated.circles),
     );
     check(
-      'effect tools are shown by default and can be hidden',
-      (await lib.loadSnapshot()).settings.showEffectTools === true &&
-        (await lib.saveSettings({ showEffectTools: false })) === true &&
-        (await lib.loadSnapshot()).settings.showEffectTools === false,
+      'every tool is shown by default, and any but View and Fog can be hidden, in the rail’s order',
+      (await lib.loadSnapshot()).settings.hiddenTools.length === 0 &&
+        (await lib.saveSettings({ hiddenTools: ['walls', 'effect', 'walls'] })) === true &&
+        JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","walls"]',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools),
     );
-    await lib.saveSettings({ showEffectTools: true });
+    check(
+      'a list of tools to hide with View, Fog or anything else in it is refused',
+      (await lib.saveSettings({ hiddenTools: ['measure', 'fog'] })) === false &&
+        (await lib.saveSettings({ hiddenTools: ['view'] })) === false &&
+        (await lib.saveSettings({ hiddenTools: 'walls' })) === false &&
+        (await lib.saveSettings({ hiddenTools: [{}] })) === false &&
+        JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","walls"]',
+    );
+    await lib.saveSettings({ hiddenTools: [] });
     check(
       'the library panel is shown by default and can be hidden',
       (await lib.loadSnapshot()).settings.showLibrary === true &&
@@ -3312,6 +3321,14 @@ app.whenReady().then(async () => {
     );
     check('Affected squares off by default', migrated.areaSquares === 'off', migrated.areaSquares);
     check('the cone tip house rule is on by default', migrated.coneTipSquare === true);
+    check('every tool is shown in an older library', migrated.hiddenTools.length === 0);
+    // Before 1.9 the Effects and Spells tools were hidden together
+    stored.settings = { currentMapId: null, showEffectTools: false };
+    await fs.writeFile(indexPath, JSON.stringify(stored));
+    check(
+      'the Effects and Spells tools hidden in an older library stay hidden',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","shapes"]',
+    );
     // Before 1.9 Affected squares was on or off; on is the squares over the areas
     stored.settings = { currentMapId: null, showAreaSquares: true };
     await fs.writeFile(indexPath, JSON.stringify(stored));

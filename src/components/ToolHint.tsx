@@ -26,7 +26,7 @@ const WALL_HINTS: Record<WallMode, string> = {
   window:
     'Drag along a wall to put a window in it. Light passes; the fog tools stop at it unless Settings lets the fog through. Right-click a window to remove it.',
   light:
-    'Click to put down a light, or drag out its reach; drag a light to move it. Lights show on the player screen where the map is dark: set Darkness above.',
+    'Click to put down a light, or drag to set its reach; drag a light to move it. Lights only show on the player screen where the map is dark: set Darkness above.',
 };
 
 const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {
@@ -45,8 +45,8 @@ const VIEW_HINT_WHEEL_ZOOMS_VIEW =
   'Drag the frame to move the player view, and Ctrl+scroll over it to zoom. Ctrl+drag keeps it on the grid.';
 
 const PING_HINTS: Record<PingTool, string> = {
-  circle: 'Click on the map to ping that spot with a circle, for the players too. Esc drags the frame again.',
-  dot: 'Hold the left button and move: players see a dot with a short trail. Esc drags the frame again.',
+  circle: 'Click the map to ping that spot with a ring the players see too. Esc stops pinging.',
+  dot: 'Hold the left button and move: players see a dot with a short trail. Esc stops pinging.',
 };
 
 export const ToolHint = memo(function ToolHint({

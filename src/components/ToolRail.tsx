@@ -27,6 +27,7 @@ import {
 import type { Tool } from './MapStage';
 import { HelpButton } from './HelpButton';
 import type { DmSettings, DmTools } from '../hooks/useDmController';
+import type { OptionalTool } from '../types/map';
 import { keyLabel } from '../lib/platform';
 
 interface ToolDef {
@@ -34,8 +35,6 @@ interface ToolDef {
   label: string;
   icon: LucideIcon;
   title: string;
-  /** Hidden with the Settings → Show the Effects and Spells tools box */
-  effect?: boolean;
 }
 
 const TOOLS: ToolDef[] = [
@@ -56,14 +55,12 @@ const TOOLS: ToolDef[] = [
     tool: 'effect',
     label: 'Effects',
     icon: Flame,
-    effect: true,
     title: 'Effects (E): paint fire, poison or magic. Left button paints, right button erases.',
   },
   {
     tool: 'shapes',
     label: 'Spells',
     icon: WandSparkles,
-    effect: true,
     title: 'Spells (S): place spell areas sized in feet: circles, cubes, cones, lines and emanations.',
   },
   {
@@ -93,8 +90,8 @@ interface ToolRailProps {
   tool: Tool;
   setTool: DmTools['setTool'];
   hasMap: boolean;
-  /** Settings → Show the Effects and Spells tools */
-  showEffectTools: boolean;
+  /** Tools unticked in Settings → Tools */
+  hiddenTools: OptionalTool[];
   showLibrary: boolean;
   toggleLibrary: DmSettings['toggleLibrary'];
 }
@@ -113,7 +110,7 @@ export const ToolRail = memo(function ToolRail({
   tool: currentTool,
   setTool,
   hasMap,
-  showEffectTools,
+  hiddenTools,
   showLibrary,
   toggleLibrary,
 }: ToolRailProps) {
@@ -134,24 +131,26 @@ export const ToolRail = memo(function ToolRail({
       </button>
       <div aria-hidden="true" className="my-1 h-px w-10 shrink-0 bg-line" />
       <div role="group" aria-label="Tool" className="flex flex-col items-center gap-1">
-        {TOOLS.filter((def) => showEffectTools || !def.effect).map(({ tool, label, icon: Icon, title }) => {
-          const current = currentTool === tool;
-          return (
-            <button
-              key={tool}
-              type="button"
-              aria-pressed={current}
-              onClick={() => setTool(tool)}
-              // The View tool works without a map: it is where the app starts
-              disabled={tool !== 'view' && !hasMap}
-              title={title}
-              className={railButton(current)}
-            >
-              <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
-              {label}
-            </button>
-          );
-        })}
+        {TOOLS.filter((def) => !hiddenTools.includes(def.tool as OptionalTool)).map(
+          ({ tool, label, icon: Icon, title }) => {
+            const current = currentTool === tool;
+            return (
+              <button
+                key={tool}
+                type="button"
+                aria-pressed={current}
+                onClick={() => setTool(tool)}
+                // The View tool works without a map: it is where the app starts
+                disabled={tool !== 'view' && !hasMap}
+                title={title}
+                className={railButton(current)}
+              >
+                <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
+                {label}
+              </button>
+            );
+          },
+        )}
       </div>
       {/* At the bottom, out of the way of the tools; the popover opens beside it */}
       <div className="mt-auto pt-1">

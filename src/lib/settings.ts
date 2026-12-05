@@ -6,7 +6,7 @@
 //
 // Pure functions with no DOM or Node access, like grid.ts.
 
-import type { LibrarySettings } from '../types/map';
+import type { LibrarySettings, OptionalTool } from '../types/map';
 import { DEFAULT_MOVEMENT_RULE, isMovementRule } from './grid';
 import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
 import { DEFAULT_PING_COLOR, isPingColor } from './ping';
@@ -56,6 +56,18 @@ const positive = (value: unknown): number | undefined => {
 };
 const boolean = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
 
+/** The tools Settings can hide, in the tool rail's order. */
+export const OPTIONAL_TOOLS: readonly OptionalTool[] = ['effect', 'shapes', 'measure', 'markers', 'walls'];
+
+const isOptionalTool = (value: unknown): value is OptionalTool =>
+  OPTIONAL_TOOLS.includes(value as OptionalTool);
+
+/** A list of tools to hide, in the rail's order and each once; a list with anything else in it is refused. */
+const parseHiddenTools = (value: unknown): OptionalTool[] | undefined =>
+  Array.isArray(value) && value.every(isOptionalTool)
+    ? OPTIONAL_TOOLS.filter((tool) => value.includes(tool))
+    : undefined;
+
 /** The opacity sliders' range: faint but never invisible, up to solid. */
 export const OPACITY_MIN = 0.1;
 export const OPACITY_MAX = 1;
@@ -76,7 +88,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   // null: no screen size, so no grid in the frame
   playerScreenDiagonal: { default: null, parse: (value) => (value === null ? null : positive(value)) },
   gridSize: { default: 1, parse: positive },
-  showEffectTools: { default: true, parse: boolean },
+  hiddenTools: { default: [], parse: parseHiddenTools },
   showToolHints: { default: true, parse: boolean },
   wheelZoomsView: { default: false, parse: boolean },
   showLibrary: { default: true, parse: boolean },
@@ -125,7 +137,8 @@ export const DEFAULT_SETTINGS: LibrarySettings = Object.fromEntries(
  * Stored settings, each missing or invalid one replaced by its default.
  * Libraries written before 1.1 named the screen size `playerViewDiagonal`;
  * before 1.9 Affected squares was on or off (`showAreaSquares`), and on is
- * now the squares over the areas.
+ * now the squares over the areas, and the Effects and Spells tools were hidden
+ * together (`showEffectTools`).
  */
 export function normalizeSettings(stored: unknown): LibrarySettings {
   const raw = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
@@ -133,6 +146,7 @@ export function normalizeSettings(stored: unknown): LibrarySettings {
     ...raw,
     playerScreenDiagonal: raw.playerScreenDiagonal ?? raw.playerViewDiagonal ?? null,
     areaSquares: raw.areaSquares ?? (raw.showAreaSquares === true ? 'over' : undefined),
+    hiddenTools: raw.hiddenTools ?? (raw.showEffectTools === false ? ['effect', 'shapes'] : undefined),
   };
   const settings = Object.fromEntries(
     KEYS.map((key) => [key, RULES[key].parse(values[key]) ?? RULES[key].default]),

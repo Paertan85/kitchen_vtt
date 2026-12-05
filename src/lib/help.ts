@@ -32,244 +32,264 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
   view: {
     title: 'View tool (V)',
     intro:
-      'Choose what the players see. The frame on the map is the player screen: what is inside it is what they see.',
+      'Choose what the players see. The frame on the map is the player screen: whatever is inside the frame is what they see.',
     items: [
       [
         'Frame',
-        'Drag it to move the player view, and scroll over it to zoom. Ctrl+drag moves it a whole square at a time, lined up with the grid. In any other tool, Alt+drag moves it.',
+        'Drag the frame to move the player view. Scroll over it to zoom. Hold Ctrl while dragging to move it one square at a time, lined up with the grid. From any other tool, Alt+drag moves it.',
       ],
       [
         'Ping',
-        'Circle (P): click the map to pulse a ring there. Dot (D): hold the left button and move, and players see a dot with a short trail. Pick its colour beside. The same key again, or Esc, turns it off.',
+        'Point something out to the players. Circle (P): click the map to show a pulsing ring there. Dot (D): hold the left button and move the mouse; players see a dot with a short trail. The colour buttons next to them set the ping’s colour. Press the same key again, or Esc, to stop pinging.',
       ],
-      ['Map', 'Reveal or cover all of the map’s fog at once.'],
-      ['Show grid', 'Draw the map’s measured grid on the player screen too.'],
+      ['Map', 'Reveal the whole map at once, or cover it all in fog again.'],
+      ['Show grid', 'Show the map’s grid on the player screen too.'],
       [
         'Doors and spell areas',
         'Click a door’s round handle to open or close it. Drag a spell area’s dot to move it.',
       ],
       [
         'Your own view',
-        'Ctrl+scroll or pinch zooms your view only, never the players’. Drag with the middle mouse button to pan it.',
+        'Ctrl+scroll, or pinch, zooms only your view; the players’ view stays the same. Drag with the middle mouse button to move around.',
       ],
     ],
   },
   fog: {
     title: 'Fog tool (F)',
     intro:
-      'Reveal the map as the party explores. The left mouse button reveals, the right one covers. You see fog as a tint; players see black.',
+      'Reveal the map as the party explores. The left mouse button reveals, the right button covers. You see the fog as a tint; players see solid black.',
     items: [
-      ['Brush', 'Drag to paint. The slider, the mouse wheel, or [ and ] size it.'],
-      ['Lasso (L)', 'Draw around an area: when you let go, all of it is revealed or covered at once.'],
-      ['Rectangle (R)', 'Drag a rectangle. Ctrl snaps it to the grid.'],
+      ['Brush', 'Drag to paint. Set the brush size with the slider, the mouse wheel, or the [ and ] keys.'],
+      ['Lasso (L)', 'Draw a line around an area. When you let go, the whole area is revealed or covered.'],
+      ['Rectangle (R)', 'Drag out a rectangle to reveal or cover. Hold Ctrl to snap it to the grid.'],
       [
         'Rooms',
-        'Mark out rooms before the session by dragging round them, then click inside one to reveal it, right-click to cover it. Drag a room to move it or an edge to resize it, and name it in its bar. Ctrl+C and Ctrl+V copy one. Only you see them.',
+        'Mark out rooms before the session, then reveal each one with a single click during play. Drag on the map to mark a room. Click inside it to reveal it, right-click to cover it again. Drag a room to move it, or drag an edge to resize it. Type a name in the bar at its corner. Ctrl+C copies the room under the mouse; Ctrl+V pastes it at the mouse. Only you see rooms.',
       ],
-      ['Map', 'Reveal or cover all of the map at once.'],
+      ['Map', 'Reveal the whole map at once, or cover it all in fog again.'],
       [
         'Walls',
-        'On a map with walls, the fog stops at walls, closed doors and windows, so revealing one room doesn’t spill into the next.',
+        'If the map has walls, the fog stops at walls, closed doors and windows, so revealing one room doesn’t spill into the next.',
       ],
       [
         'From any tool',
-        'Hold Shift to paint fog with the brush (except in the Walls tool). Ctrl+Z and Ctrl+Y undo and redo.',
+        'Hold Shift and drag to paint fog with the brush (not in the Walls tool). Ctrl+Z undoes, Ctrl+Y redoes.',
       ],
     ],
   },
   effect: {
     title: 'Effects tool (E)',
     intro:
-      'Paint fire, poison or magic onto the map, for burning ground or a poison cloud. Players see it too, under the fog.',
+      'Paint fire, poison or magic onto the map, such as burning ground or a poison cloud. Players see it too, but only where the fog is revealed.',
     items: [
       [
         'Brush',
-        'The left button paints, the right one erases. The slider, the mouse wheel, or [ and ] size the brush.',
+        'Left button paints, right button erases. Set the brush size with the slider, the mouse wheel, or the [ and ] keys.',
       ],
-      ['Colour', 'Fire, poison or magic. Poison is hatched, so it can be told from fire without colour.'],
+      [
+        'Colour',
+        'Fire, poison or magic. Poison is striped, so players can tell it from fire even without seeing colour.',
+      ],
       ['Clear', 'Remove all effects from this map. Ctrl+Z brings them back.'],
       [
         'Settings',
-        'Opacity sets how strongly effects show. Show the Effects and Spells tools hides this tool when you don’t use it.',
+        'Opacity → Painted effects sets how strongly effects show. If you never use this tool, untick it under Tools → Show in the tool rail.',
       ],
     ],
   },
   shapes: {
     title: 'Spells tool (S)',
     intro:
-      'Place spell areas sized in feet, such as Fireball’s sphere or a cone of cold. They need the map’s grid; the first one asks you to measure it.',
+      'Place spell areas measured in feet, such as Fireball’s sphere or Cone of Cold. They need the map’s grid; the first time, you are asked to measure it.',
     items: [
-      ['Colour', 'The colour of new areas, and of the selected one.'],
+      ['Colour', 'The colour for new areas, and for the selected one.'],
       [
         'Circle, Cube, Cone, Line, Emanation',
-        'Add one in the middle of the player view; another one lands beside it.',
+        'Add that shape in the middle of the player view. If you add another, it goes next to the first one, not on top.',
       ],
       [
         'Move',
-        'Drag its dot, here or in the View tool; Ctrl snaps it to the grid. The arrow keys move it a square, Shift+arrow 1 ft.',
+        'Drag the area’s dot, here or in the View tool. Hold Ctrl to snap it to the grid. The arrow keys move the selected area one square; Shift+arrow moves it 1 ft.',
       ],
-      ['Size', 'The mouse wheel over it, in 5 ft steps, or type the size in its own bar.'],
+      [
+        'Size',
+        'Scroll over the area to resize it in 5 ft steps, or type the size in the small bar below the selected area.',
+      ],
       [
         'Aim',
-        'Drag the handle at a cone’s or line’s tip to aim it and set its length (Ctrl: 45° steps). A cube’s handle turns and sizes it.',
+        'Cones and lines: drag the handle at the far end to aim and set the length (hold Ctrl for 45° steps). Cubes: drag the handle on one edge around to turn the cube, or towards or away from its centre to resize it.',
       ],
       [
         'Affected squares',
-        'The squares each area covers at least half of, on the player screen too, so it is plain which minis are caught. A click steps through off (grey), the squares over the areas (outlined), and the squares alone without the areas’ shapes (filled). A cone always catches the square at its tip, a house rule Settings can turn off. Settings → Opacity sets how strongly they are filled.',
+        'Highlight the squares each area covers (at least half of a square), so it’s clear which minis are hit. Players see them too. Each click switches mode: off (grey button), squares shown on top of the areas (outlined button), or only the squares, without the areas (filled button). By a house rule, a cone always hits the square right in front of the caster, even when less than half of it is covered; untick Settings → Cones catch the square at their tip to turn this off. Settings → Opacity sets how strongly the squares are filled.',
       ],
-      ['Copy and delete', 'Ctrl+D copies the selected area, Delete removes it, Esc lets go of it.'],
+      ['Copy and delete', 'Ctrl+D copies the selected area, Delete removes it, and Esc deselects it.'],
     ],
   },
   measure: {
     title: 'Measure tool (M)',
-    intro: 'Measure distances in feet. Only you see the ruler unless you show it. Needs the map’s grid.',
+    intro:
+      'Measure distances in feet. Only you see the ruler, unless you turn on Show players. Needs the map’s grid.',
     items: [
       [
         'Ruler',
-        'Drag across the map, or click point by point for a path round corners. Double-click or Enter finishes it, right-click takes back a point, Esc or Backspace clears it.',
+        'Drag across the map for a straight distance, or click point by point to measure a path around corners. Double-click or press Enter to finish. Right-click removes the last point. Esc or Backspace clears the ruler.',
       ],
       [
         'Movement',
-        'Counts squares, from the middle of one to the middle of another. Settings → Movement ruler sets how diagonals count.',
+        'Counts squares, as a creature moves, from the middle of one square to the middle of another. Settings → Movement ruler sets how diagonals count.',
       ],
-      ['Straight line', 'As the crow flies, not counted in squares. Ctrl snaps the ends to square centres.'],
-      ['Show players', 'The ruler appears on the player screen too, as you drag it.'],
+      [
+        'Straight line',
+        'The exact distance as the crow flies, not counted in squares. Hold Ctrl to snap the ends to square centres.',
+      ],
+      ['Show players', 'Show the ruler on the player screen too, while you drag it.'],
     ],
   },
   markers: {
     title: 'Markers tool (K)',
     intro:
-      'Round markers only you see, over the fog too, to plan with: where enemies will appear, or where something invisible stands.',
+      'Round markers that only you see, even on top of the fog. Use them to plan: where enemies will appear, or where something invisible stands.',
     items: [
       ['Colour', 'Red, blue, green or yellow, for new markers and the selected one.'],
       [
         'Size',
-        'On a map with a grid, in squares: 1 Medium, 2 Large, 3 Huge, 4 Gargantuan. Without a grid, in pixels of the map.',
+        'On a map with a grid, in squares: 1 Medium, 2 Large, 3 Huge, 4 Gargantuan. On a map without one, in map pixels.',
       ],
       [
         'Letter',
-        'Each marker shows a letter, so you know what it stands for. A new one gets the next free letter; type A to Z here to change the selected one’s.',
+        'Each marker shows a letter, so you remember what it stands for. A new marker gets the next unused letter. To change it, select the marker and type a letter from A to Z here.',
       ],
       ['Clear', 'Remove all markers from this map. Ctrl+Z brings them back.'],
       [
         'Mouse',
-        'Click to put one down, drag to move it, right-click to remove it (or Delete for the selected one). The mouse wheel sizes it.',
+        'Click to place a marker, drag to move it, right-click to remove it. Delete removes the selected marker. Scroll over a marker to resize it.',
       ],
     ],
   },
   walls: {
     title: 'Walls tool (W)',
     intro:
-      'Walls, doors, windows and lights, drawn by hand or brought by a Universal VTT file. Only you see walls and doors: the fog tools stop at them. Lights show on the player screen where the map is dark.',
+      'Draw walls, doors, windows and lights, or get them from a Universal VTT file. Only you see walls and doors; they stop the fog tools from revealing past them. Lights show on the player screen wherever the map is dark.',
     items: [
       [
         'Select',
-        'Click a wall, door, window or light to select it. Drag it to move it, or drag a square handle to move that end.',
+        'Click a wall, door, window or light to select it. Drag it to move it, or drag one of its square handles to move just that end.',
       ],
       [
         'Wall',
-        'Click point by point. Right-click, Enter or a double-click finishes; a click on the first point closes the walls round. Ctrl snaps to the grid, Shift to 45°.',
+        'Click point by point to draw. Right-click, press Enter or double-click to finish. Click the first point again to close the shape. Hold Ctrl to snap to the grid, Shift for 45° angles.',
       ],
-      ['Room', 'Drag a rectangle to wall in a room. Its corners snap to walls nearby.'],
-      ['Door', 'Drag along a wall to put a door in it. Click its round handle to open or close it.'],
+      ['Room', 'Drag a rectangle to build four walls at once. Its corners snap to nearby walls.'],
+      ['Door', 'Drag along a wall to put a door in it. Click the door’s round handle to open or close it.'],
       [
         'Window',
-        'Drag along a wall to put a window in it. Light passes; the fog tools stop at it unless Settings → Fog passes through windows is on.',
+        'Drag along a wall to put a window in it. Light shines through, but the fog tools stop at it, unless Settings → Fog passes through windows is on.',
       ],
       [
         'Light',
-        'Click to put down a light, or drag out its reach. Candle, Torch, Lamp, Lantern and Magic have their reach from the rules; Reach and the colours set your own. With a light selected, they change that light.',
+        'Click to place a light, or drag to set how far it reaches. Candle, Torch, Lamp, Lantern and Magic use the reach from the rules; Reach and the colour buttons set your own. When a light is selected, they change that light.',
       ],
       [
         'Remove',
-        'Remove what is selected (Delete). Right-click removes what is under the mouse. Ctrl+Z brings it back.',
+        'Remove the selected item (Delete). Right-click removes whatever is under the mouse. Ctrl+Z brings it back.',
       ],
       [
         'Darkness',
-        'How dark the map is on the player screen where no light reaches, from Daylight (the map as it is) to Pitch black.',
+        'How dark the map looks on the player screen where no light reaches, from Daylight (the map as it is) to Pitch black.',
       ],
     ],
   },
   player: {
     title: 'Player controls',
     intro:
-      'What the players see, whatever the tool. When this bar turns red, players see something other than the map, and it says how to go back.',
+      'Control what the players see, whichever tool you are using. When this bar turns red, the players are not seeing the map, and the bar tells you how to bring it back.',
     items: [
       [
         'Player screen',
-        'Open or close the player window; a red dot means it is open. The arrow beside it chooses which screen it goes on.',
+        'Open or close the player window; a red dot means it is open. Use the arrow next to it to choose which screen it opens on.',
       ],
-      ['Blackout (B)', 'Hide everything on the player screen while you set up the next scene.'],
+      ['Blackout (B)', 'Turn the player screen black while you set up the next scene.'],
       [
         'Slideshow (Shift+B)',
-        'Show pictures from the slideshow folder in place of the map, while you get the next one ready. Choose the folder in Settings.',
+        'Show pictures from your slideshow folder instead of the map, while you prepare the next one. Choose the folder in Settings.',
       ],
       [
         'Hold (H)',
-        'Players keep seeing this map as it is now, while you load another one and get it ready. H again shows them yours.',
+        'Freeze the player screen on this map while you load and prepare another one. Press H again to show players what you see.',
       ],
-      ['Time of day', 'Dawn, dusk or night, and the brightness, for this map on the player screen.'],
+      [
+        'Time of day',
+        'Make this map look like dawn, dusk or night on the player screen, and set how bright it is.',
+      ],
       [
         'True scale',
-        'Zoom so the map’s squares match your miniatures. Needs the screen’s size and your square size in Settings.',
+        'Zoom so the map’s squares are the same size as your miniatures’ squares. Needs the screen size and your square size in Settings.',
       ],
-      ['Fill screen', 'Zoom so the map fills the player screen with no black edges.'],
+      ['Fill screen', 'Zoom so the map fills the whole player screen, with no black edges.'],
       [
         'Lock and zoom',
-        'The padlock (Space) keeps the zoom from changing by accident. Type a percentage, or use the + and − keys.',
+        'The padlock (Space) stops the zoom from changing by accident. To zoom, type a percentage, or press + and −.',
       ],
-      ['Kill screen (Ctrl+K)', 'Red words on black, for the moment an enemy falls.'],
+      ['Kill screen (Ctrl+K)', 'Show red words on black, for the moment an enemy falls.'],
     ],
   },
   maps: {
     title: 'Maps',
     intro:
-      'Your maps. Each keeps its fog, rooms, markers, effects, walls and framing, saved as you go and back when you load it again.',
+      'Your maps. Each map remembers its own fog, rooms, markers, effects, walls and player view. Everything is saved as you go and comes back when you load the map again.',
     items: [
       [
         'Add maps…',
-        'Images, WebM videos and Universal VTT files (.dd2vtt, .uvtt, .df2vtt). Or drop files here, press Ctrl+O, or paste a picture with Ctrl+V.',
+        'Images, WebM videos and Universal VTT files (.dd2vtt, .uvtt, .df2vtt). You can also drop files here, press Ctrl+O, or paste a picture with Ctrl+V.',
       ],
-      ['Load', 'Double-click a map, or select it and press Enter. Live marks the one the players see.'],
+      [
+        'Load',
+        'Double-click a map, or select it and press Enter. While the player screen is open, Live marks the map the players see.',
+      ],
       ['⋯ menu', 'Rename, measure the grid, rotate, mirror or remove a map.'],
-      ['Order', 'Drag a map up or down the list to move it.'],
+      ['Order', 'Drag a map up or down the list.'],
       [
         'Grid',
-        'A card says whether its map has a grid. Maps named with their size, such as forest_32x32.jpg, get one as they are added.',
+        'Each map shows whether its grid is set. Maps with their size in the file name, such as forest_32x32.jpg, get their grid automatically.',
       ],
-      ['Panel', 'Ctrl+B hides or shows this panel, for more room for the map.'],
+      ['Panel', 'Ctrl+B hides or shows this panel, to give the map more room.'],
     ],
   },
   handouts: {
     title: 'Handouts',
-    intro: 'Letters, portraits or clues to show to the players, full screen in place of the map.',
+    intro: 'Letters, portraits or clues to show the players full screen, instead of the map.',
     items: [
-      ['Add handouts…', 'Pictures from your computer. Or drop them here, or paste one with Ctrl+V.'],
-      ['Show', 'Double-click a handout to show it on the player screen, and again to hide it.'],
+      [
+        'Add handouts…',
+        'Pictures from your computer. You can also drop them here, or paste one with Ctrl+V.',
+      ],
+      ['Show', 'Double-click a handout to show it on the player screen. Double-click it again to hide it.'],
       [
         'On the player screen',
-        'Drag it or use the arrow keys to move it; the mouse wheel or a pinch zooms it. Esc closes it.',
+        'Drag the handout or use the arrow keys to move it. Scroll or pinch to zoom. Esc closes it.',
       ],
       ['⋯ menu', 'Show or hide, rotate or remove a handout.'],
     ],
   },
   grid: {
     title: 'Measuring the grid',
-    intro: 'Spell areas, the Measure tool and True scale need to know how big the map’s squares are.',
+    intro:
+      'Tell Kitchen VTT how big the map’s squares are. Spell areas, the Measure tool and True scale need it.',
     items: [
       [
         'By hand',
-        'Click one corner of a square, then the opposite corner of the same square, or of a block of squares for more accuracy, and type how many squares are between the clicks.',
+        'Click one corner of a square on the map, then the opposite corner. For better accuracy, click opposite corners of a block of several squares instead. Then type how many squares lie between the clicks.',
       ],
       [
         'Fit to image size',
-        'Steps through the grids of whole squares that fit the map (← and →) until the light blue grid lines up.',
+        'Click it, then press ← and → to try each grid of whole squares that fits the map, until the light blue grid lines up with the map’s squares.',
       ],
       ['Feet per square', 'Usually 5.'],
-      ['Save grid', 'Keep the grid shown. Cancel (Esc) leaves the map as it was.'],
+      ['Save grid', 'Keep the grid. Cancel (Esc) leaves the map as it was.'],
       [
         'Without measuring',
-        'Maps named with their size, such as forest_32x32.jpg, and Universal VTT files bring their grid with them.',
+        'Maps with their size in the file name, such as forest_32x32.jpg, and Universal VTT files set their grid themselves.',
       ],
     ],
   },

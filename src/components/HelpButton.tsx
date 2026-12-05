@@ -70,7 +70,7 @@ export const HelpButton = memo(function HelpButton({
           ))}
         </dl>
         <p className="mt-3 border-t border-line pt-2 text-xs text-muted">
-          ? lists all keyboard shortcuts. Menu (☰) → Welcome… sums up how to start.
+          Press ? for all keyboard shortcuts. Menu (☰) → Welcome… shows how to get started.
         </p>
       </Popover>
     </>

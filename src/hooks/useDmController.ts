@@ -25,6 +25,7 @@ import type {
   MarkerColor,
   MediaType,
   MovementRule,
+  OptionalTool,
   PlayerScreenOption,
   Point,
   RulerState,
@@ -257,9 +258,10 @@ export interface DmSettings {
   /** Toolbar and panel hidden so the map fills the window; not saved, so the app always starts with them */
   interfaceHidden: boolean;
   toggleInterface: () => void;
-  showEffectTools: boolean;
-  /** Hiding them also leaves the Effects and Spells tools */
-  toggleEffectTools: () => void;
+  /** Tools taken out of the tool rail, with their keys; what they put on maps stays */
+  hiddenTools: OptionalTool[];
+  /** Hiding the current tool goes back to the View tool */
+  toggleToolShown: (tool: OptionalTool) => void;
   showGridToPlayers: boolean;
   toggleGridToPlayers: () => void;
   /** Whether the squares each spell area covers are shown, over the areas or alone, for players too (Spells tool: Affected squares) */
@@ -512,7 +514,7 @@ export function useDmController(): DmController {
     restore: restoreSettings,
   } = useSettings();
   const {
-    showEffectTools,
+    hiddenTools,
     showLibrary,
     showWelcome,
     diagonalRule: movementRule,
@@ -1619,13 +1621,16 @@ export function useDmController(): DmController {
     }
   };
 
-  const handleToggleEffectTools = () => {
-    const next = !showEffectTools;
-    updateSettings({ showEffectTools: next });
-    if (!next) {
-      setSelectedAreaId(null);
-      setTool((current) => (current === 'effect' || current === 'shapes' ? 'view' : current));
-    }
+  const toolShown = (optional: OptionalTool) => !hiddenTools.includes(optional);
+  const handleToggleToolShown = (optional: OptionalTool) => {
+    const hide = toolShown(optional);
+    updateSettings({
+      hiddenTools: hide ? [...hiddenTools, optional] : hiddenTools.filter((hidden) => hidden !== optional),
+    });
+    if (!hide) return;
+    // Spell areas can't be moved without the Spells tool, so none stays selected
+    if (optional === 'shapes') setSelectedAreaId(null);
+    if (tool === optional) changeTool('view');
   };
 
   // ─── Keyboard ───────────────────────────────────────────────────────────────
@@ -1719,11 +1724,11 @@ export function useDmController(): DmController {
     fogTool: () => hasMap && changeTool('fog'),
     lasso: () => toggleFogShape('lasso'),
     rectangle: () => toggleFogShape('rect'),
-    wallsTool: () => hasMap && changeTool('walls'),
-    effectsTool: () => hasMap && showEffectTools && changeTool('effect'),
-    shapesTool: () => hasMap && showEffectTools && changeTool('shapes'),
-    measureTool: () => hasMap && changeTool('measure'),
-    markersTool: () => hasMap && changeTool('markers'),
+    wallsTool: () => hasMap && toolShown('walls') && changeTool('walls'),
+    effectsTool: () => hasMap && toolShown('effect') && changeTool('effect'),
+    shapesTool: () => hasMap && toolShown('shapes') && changeTool('shapes'),
+    measureTool: () => hasMap && toolShown('measure') && changeTool('measure'),
+    markersTool: () => hasMap && toolShown('markers') && changeTool('markers'),
     blackout: () => overlays.toggleBlackout(),
     // A held H toggles once
     hold: (event) => {
@@ -1977,7 +1982,7 @@ export function useDmController(): DmController {
   const settingsActions = useHandlers({
     toggleLibrary: handleToggleLibrary,
     toggleInterface: handleToggleInterface,
-    toggleEffectTools: handleToggleEffectTools,
+    toggleToolShown: handleToggleToolShown,
     toggleGridToPlayers: handleToggleGridToPlayers,
     toggleFogNewMaps: handleToggleFogNewMaps,
     toggleToolHints: handleToggleToolHints,
@@ -2001,7 +2006,7 @@ export function useDmController(): DmController {
     () => ({
       showLibrary,
       interfaceHidden,
-      showEffectTools,
+      hiddenTools,
       showGridToPlayers,
       showToolHints,
       wheelZoomsView,
@@ -2028,7 +2033,7 @@ export function useDmController(): DmController {
     [
       showLibrary,
       interfaceHidden,
-      showEffectTools,
+      hiddenTools,
       showGridToPlayers,
       showToolHints,
       wheelZoomsView,
@@ -2159,7 +2164,7 @@ export function useDmController(): DmController {
     markerOpacity,
     selectedAreaId,
     areasInteractive:
-      showEffectTools && !calibration && !shiftHeld && (altHeld || tool === 'view' || tool === 'shapes'),
+      toolShown('shapes') && !calibration && !shiftHeld && (altHeld || tool === 'view' || tool === 'shapes'),
     onSelectArea: setSelectedAreaId,
     onAreaDrag: spellAreas.drag,
     onMoveArea: spellAreas.move,

@@ -62,7 +62,7 @@ export function App() {
               tool={dm.tools.tool}
               setTool={dm.tools.setTool}
               hasMap={dm.tools.hasMap}
-              showEffectTools={dm.settings.showEffectTools}
+              hiddenTools={dm.settings.hiddenTools}
               showLibrary={dm.settings.showLibrary}
               toggleLibrary={dm.settings.toggleLibrary}
             />

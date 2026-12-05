@@ -319,6 +319,9 @@ export interface HandoutMeta {
   addedAt: number;
 }
 
+/** The tools Settings can hide: all but View and Fog. */
+export type OptionalTool = 'effect' | 'shapes' | 'measure' | 'markers' | 'walls';
+
 /** App-level settings that are not per map. */
 export interface LibrarySettings {
   /** Map loaded in the DM window, or null when none */
@@ -329,8 +332,11 @@ export interface LibrarySettings {
   gridSize: number;
   /** Custom map order; maps not listed are shown newest first above it */
   mapOrder?: string[];
-  /** Whether the Effects and Spells tools and the spell areas are offered */
-  showEffectTools: boolean;
+  /**
+   * Tools taken out of the tool rail in Settings, with their keys. What they
+   * already put on maps stays; the View and Fog tools are always there
+   */
+  hiddenTools: OptionalTool[];
   /** Whether a line at the bottom of the map says how the current tool works */
   showToolHints: boolean;
   /**

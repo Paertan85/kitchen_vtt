@@ -1556,6 +1556,36 @@ app.whenReady().then(async () => {
     await waitFor(() => readIndex().settings.wheelZoomsView === false);
     await closeSettings();
     check('turned off again, the player view zoom is back', (await zoomText()) === playerZoomBefore);
+
+    // Settings → Tools: a tool unticked leaves the rail, and its key does nothing
+    const railTools = () =>
+      js(
+        `[...document.querySelectorAll('[aria-label="Tool"] button')].map((b) => b.textContent.trim()).join(',')`,
+      );
+    await press('w');
+    await sleep(200);
+    await openSettings();
+    await settingsCheck('Walls');
+    check(
+      'unticking Walls in Settings saves it',
+      (await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["walls"]')) === true,
+    );
+    await closeSettings();
+    check(
+      'the Walls tool leaves the rail, and being in it goes back to the View tool',
+      (await railTools()) === 'View,Fog,Effects,Spells,Measure,Markers' && (await currentTool()) === 'View',
+      `${await railTools()}, ${await currentTool()}`,
+    );
+    await press('w');
+    await sleep(200);
+    check('W does nothing while the Walls tool is hidden', (await currentTool()) === 'View');
+    await openSettings();
+    await settingsCheck('Walls');
+    await waitFor(() => readIndex().settings.hiddenTools.length === 0);
+    await closeSettings();
+    await press('w');
+    await sleep(200);
+    check('ticked again, it is back, with its key', (await currentTool()) === 'Walls', await currentTool());
     await press('f');
     await sleep(200);
 
