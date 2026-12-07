@@ -3449,6 +3449,30 @@ app.whenReady().then(async () => {
       // A pause, not a wait: the check is that nothing more is added
       await sleep(800);
       check('a paste into a text field adds nothing', readIndex().handouts.length === handoutsBefore + 1);
+      // A handout is renamed from its menu, as a map is
+      if (pasted) {
+        await click(`[aria-label="Options for ${pasted.name}"]`);
+        await sleep(100);
+        await js(
+          `[...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.trim() === 'Rename').click()`,
+        );
+        await sleep(100);
+        await js(`(() => {
+          const input = document.querySelector('input[aria-label="Handout name"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '  Shop sign  ');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        })()`);
+        check(
+          'a handout is renamed from its ⋯ menu',
+          (await waitFor(
+            async () =>
+              readIndex().handouts.find((entry) => entry.id === pasted.id)?.name === 'Shop sign' &&
+              (await js(`!!document.querySelector('button[aria-label="Shop sign"]')`)),
+          )) === true,
+          readIndex().handouts.find((entry) => entry.id === pasted.id)?.name,
+        );
+      }
       await tab('Maps');
       const mapsBefore = readIndex().maps.length;
       const loadedBefore = readIndex().settings.currentMapId;

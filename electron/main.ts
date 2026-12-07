@@ -913,6 +913,9 @@ ipcMain.handle('library:loadHandoutThumb', async (_e, id: unknown) => library.lo
 ipcMain.handle('library:rotateHandout', async (_e, id: unknown, rotation: unknown) =>
   library.rotateHandout(id, rotation),
 );
+ipcMain.handle('library:renameHandout', async (_e, id: unknown, name: unknown) =>
+  library.renameHandout(id, name),
+);
 ipcMain.handle('library:removeHandout', async (_e, id: unknown) => library.removeHandout(id));
 
 /** The file a map-media:// id names, and its content type: a map, a handout or a slideshow picture. */

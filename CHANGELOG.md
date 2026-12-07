@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format is based on
 - **Menu → New project…** removes every map and handout from the library,
   after asking, to start afresh. The settings stay; export the project first
   to keep what was there.
+- **Rename a handout** from its **⋯** menu, as a map is renamed. A pasted
+  picture, named “Pasted” with the date and time, can now be given a proper
+  name in **Handouts** too.
 - **Help.** **Help** at the bottom of the tool rail explains the current
   tool: what it is for, each of its options, and the mouse and keys that go
   with them. It follows the tool, so pressing a tool's key while it is open

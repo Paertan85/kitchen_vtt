@@ -276,6 +276,7 @@ function MapList({ library, playerScreen }: ListProps) {
 function HandoutList({ library, playerScreen }: ListProps) {
   const { handouts, selectedHandoutId } = library;
   const { activeHandoutId } = playerScreen;
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   if (handouts.length === 0) {
     return (
       <EmptyState
@@ -299,6 +300,12 @@ function HandoutList({ library, playerScreen }: ListProps) {
               covered={playerScreen.blackout || !!playerScreen.slideshow}
               details={handout.rotation ? [`Rotated ${handout.rotation}°`] : []}
               thumb={<Thumb id={handout.id} kind="handout" image width={handout.width} />}
+              renaming={renamingId === handout.id}
+              renameLabel="Handout name"
+              onRename={(name) => {
+                setRenamingId(null);
+                if (name && name !== handout.name) library.renameHandout(handout.id, name);
+              }}
               onClick={() => library.selectHandout(handout.id)}
               onDoubleClick={() => library.toggleHandout(handout)}
               hint={`Double-click to ${isActive ? 'hide' : 'show'}`}
@@ -307,6 +314,7 @@ function HandoutList({ library, playerScreen }: ListProps) {
                   label: isActive ? 'Hide from player screen' : 'Show on player screen',
                   onSelect: () => library.toggleHandout(handout),
                 },
+                { label: 'Rename', onSelect: () => setRenamingId(handout.id) },
                 { label: 'Rotate right', onSelect: () => library.rotateHandout(handout.id) },
                 {
                   label: 'Remove…',
@@ -341,6 +349,8 @@ interface CardProps {
   /** What a double-click does, after the details in the tooltip; null when nothing */
   hint: string | null;
   renaming?: boolean;
+  /** The rename field's accessible name; Map name unless given */
+  renameLabel?: string;
   onRename?: (name: string) => void;
   onClick: () => void;
   onDoubleClick: () => void;
@@ -366,7 +376,11 @@ function Card(props: CardProps) {
         <span className="flex min-w-0 flex-1 flex-col">
           {props.renaming ? (
             <>
-              <RenameField initial={props.name} onDone={(name) => props.onRename?.(name)} />
+              <RenameField
+                initial={props.name}
+                label={props.renameLabel ?? 'Map name'}
+                onDone={(name) => props.onRename?.(name)}
+              />
               {/* Keeps the panel as wide as the name made it while it is renamed */}
               <span
                 aria-hidden="true"
@@ -427,7 +441,15 @@ function Card(props: CardProps) {
   );
 }
 
-function RenameField({ initial, onDone }: { initial: string; onDone: (name: string) => void }) {
+function RenameField({
+  initial,
+  label,
+  onDone,
+}: {
+  initial: string;
+  label: string;
+  onDone: (name: string) => void;
+}) {
   const [value, setValue] = useState(initial);
   const doneRef = useRef(false);
   const finish = (name: string) => {
@@ -439,7 +461,7 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
     <input
       autoFocus
       value={value}
-      aria-label="Map name"
+      aria-label={label}
       onChange={(event) => setValue(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}
       onBlur={() => finish(value)}

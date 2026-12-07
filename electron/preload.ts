@@ -97,6 +97,8 @@ const api = {
     ipcRenderer.invoke('library:loadHandoutThumb', id),
   rotateHandout: (id: string, rotation: number): Promise<boolean> =>
     ipcRenderer.invoke('library:rotateHandout', id, rotation),
+  renameHandout: (id: string, name: string): Promise<boolean> =>
+    ipcRenderer.invoke('library:renameHandout', id, name),
   removeHandout: (id: string): Promise<boolean> => ipcRenderer.invoke('library:removeHandout', id),
 
   // ─── Slideshow ──────────────────────────────────────────────────────────────

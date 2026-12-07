@@ -453,6 +453,7 @@ app.whenReady().then(async () => {
       lib.removeMap(id),
       lib.removeHandout(id),
       lib.rotateHandout(id, 90),
+      lib.renameHandout(id, 'Renamed'),
       lib.renameMap(id, 'Renamed'),
       lib.saveMapView(id, { zoom: 1, pan: null, rotation: 0 }),
       lib.saveMapGrid(id, null),
@@ -816,6 +817,17 @@ app.whenReady().then(async () => {
     check('handout thumbnail is generated', !!(await lib.loadHandoutThumb(handout.id)));
     await lib.rotateHandout(handout.id, -90);
     check('handout rotation is normalised', (await lib.loadSnapshot()).handouts[0].rotation === 270);
+    check(
+      'a handout is renamed, its name trimmed',
+      (await lib.renameHandout(handout.id, '  The letter  ')) === true &&
+        (await lib.loadSnapshot()).handouts[0].name === 'The letter',
+    );
+    check(
+      'a handout rename rejects a blank name, and a map’s id',
+      (await lib.renameHandout(handout.id, '   ')) === false &&
+        (await lib.renameHandout(a.id, 'Not a handout')) === false &&
+        (await lib.loadSnapshot()).handouts[0].name === 'The letter',
+    );
     check('removeHandout succeeds', (await lib.removeHandout(handout.id)) === true);
     check('handout is gone', (await lib.resolveHandoutPath(handout.id)) === null);
 

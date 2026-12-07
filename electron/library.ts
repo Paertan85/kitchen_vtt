@@ -144,6 +144,18 @@ export async function rotateHandout(id: unknown, rotation: unknown): Promise<boo
   });
 }
 
+export async function renameHandout(id: unknown, name: unknown): Promise<boolean> {
+  if (!isLibraryId(id) || !isHandoutId(id) || typeof name !== 'string') return false;
+  const trimmed = name.trim().slice(0, MAX_NAME_LENGTH);
+  if (!trimmed) return false;
+  return mutateIndex((index) => {
+    const handout = index.handouts.find((entry) => entry.id === id);
+    if (!handout) return false;
+    handout.name = trimmed;
+    return true;
+  });
+}
+
 export async function removeHandout(id: unknown): Promise<boolean> {
   if (!isLibraryId(id) || !isHandoutId(id)) return false;
   return removeEntry(

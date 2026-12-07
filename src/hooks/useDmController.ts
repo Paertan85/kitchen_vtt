@@ -118,6 +118,7 @@ export interface DmLibrary {
   /** Shows the handout on the player screen, or hides it if it is shown */
   toggleHandout: (handout: HandoutMeta) => void;
   rotateHandout: (id: string) => void;
+  renameHandout: (id: string, name: string) => void;
   /** Asks first */
   removeHandout: (id: string) => void;
   addHandouts: () => void;
@@ -1199,6 +1200,11 @@ export function useDmController(): DmController {
     setActiveHandout({ id: handout.id, url, rotation: handout.rotation });
   };
 
+  const handleRenameHandout = async (id: string, name: string) => {
+    if (await api?.renameHandout(id, name)) await reloadLibrary();
+    else notify('Couldn’t rename the handout.', 'error');
+  };
+
   const handleRotateHandout = async (id: string) => {
     const handout = handouts.find((entry) => entry.id === id);
     if (!handout) return;
@@ -1793,6 +1799,7 @@ export function useDmController(): DmController {
     selectHandout: setSelectedHandoutId,
     toggleHandout: handleToggleHandout,
     rotateHandout: handleRotateHandout,
+    renameHandout: handleRenameHandout,
     removeHandout: handleRemoveHandout,
     addHandouts: handleAddHandouts,
     dropHandouts: (files: File[]) => handleAddFiles(files, 'handout'),

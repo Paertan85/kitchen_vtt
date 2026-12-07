@@ -269,7 +269,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'On the player screen',
         'Drag the handout or use the arrow keys to move it. Scroll or pinch to zoom. Esc closes it.',
       ],
-      ['⋯ menu', 'Show or hide, rotate or remove a handout.'],
+      ['⋯ menu', 'Show or hide, rename, rotate or remove a handout.'],
     ],
   },
   grid: {
