@@ -27,6 +27,18 @@ You run Kitchen VTT on your laptop. The **DM window** stays on your screen, wher
 | ![The DM window with the View tool: a tavern and the street outside it, its walls outlined in cyan, closed doors in red, open doors in green and windows in violet, with the white player-view frame over the main hall](docs/screenshots/dm-window-uvtt-view.jpg) | ![The player screen at night: the tavern's main hall and side rooms lit by their lamps, with the walls' shadows, and the street and unexplored rooms dark or black](docs/screenshots/player-uvtt.jpg) |
 | ![The DM window with the Walls tool and its Light mode: every light in the tavern drawn as a dot with its dashed reach, one selected, and the bar with light kinds, reach, colours and Darkness: Night](docs/screenshots/dm-window-uvtt-walls.jpg)                 |                                                                                                                                                                                                       |
 
+**Handouts:** a picture for the players, shown over the map with a double-click.
+
+| DM window                                                                                                                                 | Player screen                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The DM window with the Handouts tab open: the handout marked Live, and the map still loaded behind it](docs/screenshots/dm-handout.jpg) | ![The player screen showing the handout: a hand-drawn floor plan of a house with its rooms labelled](docs/screenshots/player-handout.jpg) |
+
+**Help and settings:** Help at the bottom of the tool rail explains the current tool; Settings is sorted into sections.
+
+| Help                                                                                                                                                                            | Settings                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The DM window with the Spells tool's help open beside the tool rail, and Affected squares showing the squares alone, without the areas' shapes](docs/screenshots/dm-help.jpg) | ![The Settings dialog: Player screen, New maps and Slideshow on the left; Tools, Rules and Opacity on the right](docs/screenshots/dm-settings.jpg) |
+
 ## About
 
 Welcome to my hobby project Kitchen VTT that I created because I wanted a basic, low resource VTT that me and my friends use when we play.
