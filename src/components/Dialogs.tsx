@@ -150,6 +150,16 @@ export function WelcomeDialog({
       </ul>
 
       <p className="mt-4 text-xs leading-relaxed text-muted">Menu (☰) → Welcome… brings this back.</p>
+
+      {/* The rule hints summarise the SRD; CC-BY-4.0 asks for this statement,
+          word for word and with no other credit to its publisher. Plain
+          text: the app opens no links. */}
+      <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-muted select-text">
+        This work includes material from the System Reference Document 5.2.1 (&quot;SRD 5.2.1&quot;) by
+        Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under
+        the Creative Commons Attribution 4.0 International License, available at
+        https://creativecommons.org/licenses/by/4.0/legalcode.
+      </p>
     </Dialog>
   );
 }

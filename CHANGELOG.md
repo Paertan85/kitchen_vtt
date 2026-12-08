@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Added
+
+- **Credit for the rules reminders.** The rule hints on the blackout and the
+  slideshow summarise fifth edition rules from the System Reference Document
+  5.2.1, which its Creative Commons licence asks to be credited. The credit
+  is at the end of the Welcome dialog (**Menu → Welcome…**) and in the
+  README, and the README and the manual now call the reminders 5E rather
+  than naming the game.
+
 ## 1.9.0 - 2026-12-08
 
 ### Added
@@ -14,8 +23,8 @@ All notable changes to this project are documented here. The format is based on
   the squares across the map, or the pixels per square, as a map's maker
   often gives them; each field shows what the other one comes to. The grid
   starts at the map's top-left corner, and a click on a corner of a square
-  lines it up there instead. The grid bar now offers its three ways side by
-  side: **Click corners**, **Fit to image size** and **Type size**.
+  lines it up there instead. The grid bar now offers its ways side by side:
+  **Click corners**, **Fit to image size**, **Type size** and **Offset**.
 - **Offset the grid**, while setting a map's grid: **Offset**, beside **Type
   size**, moves the grid shown, or the map's own, until its lines sit on the
   map's. Drag it with the mouse, press the arrow keys (a pixel; with Shift,
@@ -49,6 +58,11 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **Show grid**, in the View tool, has three modes: a click steps through
+  off (grey), the player screen (outlined), and the player screen and your
+  window too (filled). **Settings → Show the map’s grid** offers the same
+  three, in place of its checkbox. A library where the grid was shown to
+  players keeps it on the player screen.
 - **Measure map grid…** is now **Set map grid…**, in the menu and in each
   map's **⋯** menu, and the **Measure grid** buttons in the notes about a
   missing grid are now **Set grid**, as there is more than one way to set it.
@@ -177,11 +191,9 @@ All notable changes to this project are documented here. The format is based on
   with the wheel once the wheel rests, without pressing H first. It also
   saves the player window redrawing on every move of the mouse.
 - **Show grid**, in the View tool's bar beside **Whole map:** draws the
-  map's grid on the player screen, or there and in the DM window too. A click
-  steps through its three modes: off (grey), the player screen (outlined),
-  and the player screen and your window (filled). **Settings → Show the
-  map’s grid** offers the same three. A library where the grid was shown to
-  players keeps it on the player screen.
+  map's measured grid on the player screen, or takes it away again, without
+  opening Settings. It is the same setting as **Settings → Show the map’s
+  grid on the player screen**.
 
 ### Changed
 

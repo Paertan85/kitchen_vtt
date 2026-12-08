@@ -69,7 +69,7 @@ I will write more of the text myself when it is more feature complete but from h
   shown to the players when you choose.
 - **Markers** only you see, to plan with, and **painted effects** (fire,
   poison, magic) the players see.
-- **Blackout, slideshow and kill screen**, with a short D&D rules reminder on
+- **Blackout, slideshow and kill screen**, with a short 5E rules reminder on
   the blackout and the slideshow.
 - **Handouts.** Letters, portraits and clues shown full screen.
 - **Universal VTT maps** from Dungeondraft and other map makers, with their
@@ -124,3 +124,8 @@ It runs on Electron, which brings the same browser engine to every platform. I t
 ## License
 
 [MIT](LICENSE) © Paertan85
+
+The rules reminders shown on the blackout and the slideshow are summaries of
+fifth edition rules:
+
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
