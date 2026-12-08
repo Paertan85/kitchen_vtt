@@ -3422,15 +3422,26 @@ app.whenReady().then(async () => {
         Number(await fieldValue('Squares across')) === shownW / 40,
         String(await fieldValue('Squares across')),
       );
+      check(
+        'the offset fields show where the grid starts: the top-left corner',
+        (await fieldValue('Offset x')) === '0' && (await fieldValue('Offset y')) === '0',
+      );
+      // Right and down as the DM sees the map: on a map turned right, x runs
+      // down the image from its bottom edge, and y along it
+      await typeField('Offset x', '10');
+      await typeField('Offset y', '5');
+      await sleep(100);
       await clickText('Save grid');
       const typed = await waitFor(() => {
         const grid = readIndex().maps.find((m) => m.id === other)?.grid;
         return grid?.cell === 40 && grid;
       });
+      const rotation = readIndex().maps.find((m) => m.id === other).rotation;
+      const [offsetX, offsetY] = rotation === 90 ? [5, (600 - 10) % 40] : [10, 5];
       check(
-        'Save grid keeps the typed size, from the top-left corner',
-        !!typed && typed.offsetX === 0 && typed.offsetY === 0,
-        JSON.stringify(typed),
+        'Save grid keeps the typed size and offset, as the DM sees the map',
+        [0, 90].includes(rotation) && !!typed && typed.offsetX === offsetX && typed.offsetY === offsetY,
+        JSON.stringify({ rotation, typed }),
       );
     }
     await loadMap(loadedName);

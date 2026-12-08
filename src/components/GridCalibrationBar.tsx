@@ -14,6 +14,9 @@
 // Type size: the squares across the map, or the pixels per square, as a map's
 // maker often gives them. The grid starts at the map's top-left corner; a
 // click on the map lines it up on a corner of a square instead.
+//
+// Whichever way it was set, the grid can then be moved with the offset
+// fields, in map pixels right and down as the DM sees the map.
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MapGrid, Point } from '../types/map';
@@ -39,6 +42,8 @@ export interface Calibration {
   fit: number;
   /** The square size, as typed */
   size: TypedSize;
+  /** The offset, as typed (right and down as the DM sees the map), or null for where the grid was set */
+  offset: { x: string; y: string } | null;
 }
 
 interface GridCalibrationBarProps {
@@ -51,6 +56,8 @@ interface GridCalibrationBarProps {
   mapSize: Size;
   /** Whether the map is turned a quarter, so the fits' across and down swap */
   turned: boolean;
+  /** Where a grid line lies (0..cell, right and down as the DM sees the map) before an offset is typed; null until there is a grid */
+  placedOffset: Point | null;
   onChange: (calibration: Calibration) => void;
   /** Change how the grid is set */
   onMethod: (method: GridMethod) => void;
@@ -91,6 +98,7 @@ export function GridCalibrationBar({
   fits,
   mapSize,
   turned,
+  placedOffset,
   onChange,
   onMethod,
   onStepFit,
@@ -143,6 +151,40 @@ export function GridCalibrationBar({
   const typeSize = (field: TypedSize['field']) => (value: string) =>
     onChange({ ...calibration, size: { field, value } });
 
+  // The offset: the fields show where the grid lies until one is typed in;
+  // ↑ and ↓ in a field move it a pixel
+  const offsetText = (axis: 'x' | 'y') =>
+    calibration.offset ? calibration.offset[axis] : placedOffset ? tenths(placedOffset[axis]) : '';
+  const typeOffset = (axis: 'x' | 'y') => (value: string) =>
+    onChange({
+      ...calibration,
+      offset: { x: offsetText('x'), y: offsetText('y'), [axis]: value },
+    });
+  const offsetFields = placedOffset && (
+    <span
+      role="group"
+      aria-label="Offset"
+      className="flex items-center gap-2 text-muted"
+      title="Move the grid right (x) and down (y), in map pixels, to line it up with the map’s squares. ↑ and ↓ in a field move it a pixel."
+    >
+      Offset
+      {(['x', 'y'] as const).map((axis) => (
+        <label key={axis} className="flex items-center gap-1">
+          {axis}
+          <input
+            type="number"
+            step={1}
+            value={offsetText(axis)}
+            onChange={(event) => typeOffset(axis)(event.target.value)}
+            onKeyDown={onKeyDown}
+            className={`${inputClass} w-16`}
+            aria-label={`Offset ${axis}`}
+          />
+        </label>
+      ))}
+    </span>
+  );
+
   let body: React.ReactNode;
   if (method === 'fit' && fit) {
     const [across, down] = turned ? [fit.down, fit.across] : [fit.across, fit.down];
@@ -175,6 +217,7 @@ export function GridCalibrationBar({
             <ChevronRight className="h-4 w-4" />
           </Button>
         </span>
+        {offsetFields}
         {feetField}
         <span className="flex-1 text-muted">
           {preview
@@ -188,6 +231,7 @@ export function GridCalibrationBar({
       <>
         {numberField('Squares across', shown('across'), typeSize('across'))}
         {numberField('Pixels per square', shown('cell'), typeSize('cell'), 'w-20', 2)}
+        {offsetFields}
         {feetField}
         <span className="flex-1 text-muted" aria-live="polite">
           {preview
@@ -216,6 +260,7 @@ export function GridCalibrationBar({
         {numberField('Squares between the clicks', calibration.squares, (squares) =>
           onChange({ ...calibration, squares }),
         )}
+        {offsetFields}
         {feetField}
         <span className="flex-1 text-muted">
           {preview

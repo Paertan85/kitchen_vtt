@@ -289,6 +289,10 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'Type size',
         'Type the squares across the map, or the pixels per square, as the map’s maker often gives them. The grid starts at the map’s top-left corner; click a corner of a square on the map to line it up there instead.',
       ],
+      [
+        'Offset',
+        'Once a grid shows, move it right (x) and down (y), in map pixels, until its lines sit on the map’s. ↑ and ↓ in a field move it a pixel.',
+      ],
       ['Feet per square', 'Usually 5.'],
       ['Save grid', 'Keep the grid. Cancel (Esc) leaves the map as it was.'],
       [

@@ -53,6 +53,7 @@ import {
   clampZoom,
   MAX_ZOOM,
   MIN_ZOOM,
+  mapToOriented,
   orientedSize,
   orientedToMap,
   stepZoom,
@@ -70,6 +71,7 @@ import {
   gridFromFit,
   gridFromSize,
   nearestFit,
+  normalizeGrid,
   typedCell,
   type GridFit,
 } from '../lib/grid';
@@ -370,6 +372,8 @@ export interface DmCalibration {
   mapSize: Size;
   /** Whether the map is turned a quarter */
   turned: boolean;
+  /** Where a grid line lies before an offset is typed, as the DM sees the map; null until there is a grid */
+  placedOffset: Point | null;
   change: (calibration: Calibration) => void;
   /** Change how the grid is set */
   chooseMethod: (method: GridMethod) => void;
@@ -1463,6 +1467,7 @@ export function useDmController(): DmController {
       feet: String(feetPerCell),
       fit: 0,
       size: { field: 'across', value: '' },
+      offset: null,
     });
   };
   const startCalibration = () => {
@@ -1487,37 +1492,67 @@ export function useDmController(): DmController {
   const shownMapSize = mediaSize ? orientedSize(mediaSize, rotation) : { w: 0, h: 0 };
   const shownFit = calibration?.method === 'fit' ? (gridFitList[calibration.fit] ?? null) : null;
 
-  const calibrationPreview = !calibration
+  // Where the clicks, the fit or the typed size put the grid, before an
+  // offset is typed; the feet come last, so the offset fields stay while the
+  // feet are being typed
+  const placedGrid = !calibration
     ? null
     : calibration.method === 'fit'
-      ? shownFit && gridFromFit(shownFit, parseFloat(calibration.feet))
+      ? shownFit && gridFromFit(shownFit, 1)
       : calibration.method === 'size'
-        ? gridFromSize(
-            typedCell(calibration.size, shownMapSize.w),
-            calibration.points[0] ?? null,
-            parseFloat(calibration.feet),
-          )
+        ? gridFromSize(typedCell(calibration.size, shownMapSize.w), calibration.points[0] ?? null, 1)
         : calibration.points.length === 2
-          ? gridFromCorners(
-              calibration.points[0],
-              calibration.points[1],
-              parseFloat(calibration.squares),
-              parseFloat(calibration.feet),
-            )
+          ? gridFromCorners(calibration.points[0], calibration.points[1], parseFloat(calibration.squares), 1)
           : null;
+
+  // The offset fields count right and down as the DM sees the map, turned and
+  // mirrored with it: one corner of a square, taken across, is wrapped into
+  // the first square there
+  const gridOrientation = { rotation, mirrorHorizontal, mirrorVertical };
+  const wrapIn = (value: number, cell: number) => ((value % cell) + cell) % cell;
+  const placedOffset =
+    placedGrid && mediaSize
+      ? (() => {
+          const at = mapToOriented(
+            { x: placedGrid.offsetX, y: placedGrid.offsetY },
+            mediaSize,
+            gridOrientation,
+          );
+          return { x: wrapIn(at.x, placedGrid.cell), y: wrapIn(at.y, placedGrid.cell) };
+        })()
+      : null;
+  const typedOffset =
+    calibration?.offset && mediaSize
+      ? orientedToMap(
+          { x: parseFloat(calibration.offset.x) || 0, y: parseFloat(calibration.offset.y) || 0 },
+          mediaSize,
+          gridOrientation,
+        )
+      : null;
+
+  const calibrationPreview =
+    calibration && placedGrid
+      ? normalizeGrid({
+          ...placedGrid,
+          ...(typedOffset && { offsetX: typedOffset.x, offsetY: typedOffset.y }),
+          feetPerCell: parseFloat(calibration.feet),
+        })
+      : null;
 
   // Clicking corners, a third click starts over; a click while fitting the
   // grid to the image size goes to clicking corners; with a typed size, a
-  // click lines the grid up on that corner
+  // click lines the grid up on that corner. A click places the grid, so a
+  // typed offset goes.
   const handleCalibrationPoint = (point: Point) =>
     setCalibration((current) =>
       !current
         ? current
         : current.method === 'size'
-          ? { ...current, points: [point] }
+          ? { ...current, points: [point], offset: null }
           : {
               ...current,
               method: 'corners',
+              offset: null,
               points:
                 current.method === 'corners' && current.points.length < 2
                   ? [...current.points, point]
@@ -1544,7 +1579,7 @@ export function useDmController(): DmController {
   const chooseGridMethod = (method: GridMethod) => {
     if (!calibration || method === calibration.method) return;
     if (method === 'fit') return void stepGridFit(1);
-    if (method === 'corners') return setCalibration({ ...calibration, method, points: [] });
+    if (method === 'corners') return setCalibration({ ...calibration, method, points: [], offset: null });
     const from = calibrationPreview ?? grid;
     const corner =
       from && (from.offsetX > 0 || from.offsetY > 0) ? [{ x: from.offsetX, y: from.offsetY }] : [];
@@ -1552,6 +1587,7 @@ export function useDmController(): DmController {
       ...calibration,
       method,
       points: corner,
+      offset: null,
       size: from ? { field: 'cell', value: String(Math.round(from.cell * 100) / 100) } : calibration.size,
     });
   };
@@ -2169,6 +2205,7 @@ export function useDmController(): DmController {
         fits: gridFitList,
         mapSize: shownMapSize,
         turned,
+        placedOffset,
         ...calibrationActions,
       }
     : null;

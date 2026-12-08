@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format is based on
   starts at the map's top-left corner, and a click on a corner of a square
   lines it up there instead. The grid bar now offers its three ways side by
   side: **Click corners**, **Fit to image size** and **Type size**.
+- **Offset the grid**, while setting a map's grid: once a grid shows, however
+  it was set, **Offset x** and **y** move it right and down, in map pixels
+  as you see the map, until its lines sit on the map's. They show where it
+  lies until you type; ↑ and ↓ in a field move it a pixel.
 - **Menu → New project…** removes every map and handout from the library,
   after asking, to start afresh. The settings stay; export the project first
   to keep what was there.

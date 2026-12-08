@@ -50,6 +50,7 @@ export function App() {
             fits={calibration.fits}
             mapSize={calibration.mapSize}
             turned={calibration.turned}
+            placedOffset={calibration.placedOffset}
             onChange={calibration.change}
             onMethod={calibration.chooseMethod}
             onStepFit={calibration.stepFit}
