@@ -43,7 +43,10 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'Point something out to the players. Circle (P): click the map to show a pulsing ring there. Dot (D): hold the left button and move the mouse; players see a dot with a short trail. The colour buttons next to them set the ping’s colour. Press the same key again, or Esc, to stop pinging.',
       ],
       ['Map', 'Reveal the whole map at once, or cover it all in fog again.'],
-      ['Show grid', 'Show the map’s grid on the player screen too.'],
+      [
+        'Show grid',
+        'Draw the map’s grid for the players. A click steps through off (grey), on the player screen (outlined), and on the player screen and in your window too (filled).',
+      ],
       [
         'Doors and spell areas',
         'Click a door’s round handle to open or close it. Drag a spell area’s dot to move it.',

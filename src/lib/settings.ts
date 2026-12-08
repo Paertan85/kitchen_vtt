@@ -7,7 +7,7 @@
 // Pure functions with no DOM or Node access, like grid.ts.
 
 import type { LibrarySettings, OptionalTool } from '../types/map';
-import { DEFAULT_MOVEMENT_RULE, isMovementRule } from './grid';
+import { DEFAULT_MOVEMENT_RULE, isGridShown, isMovementRule } from './grid';
 import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
 import { DEFAULT_PING_COLOR, isPingColor } from './ping';
 import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
@@ -103,7 +103,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
     parse: (value) => (isMovementRule(value) ? value : undefined),
   },
   showRulerToPlayers: { default: false, parse: boolean },
-  showGridToPlayers: { default: false, parse: boolean },
+  showGrid: { default: 'off', parse: (value) => (isGridShown(value) ? value : undefined) },
   lockZoom: { default: false, parse: boolean },
   moveViewOnRelease: { default: false, parse: boolean },
   frameColor: { default: DEFAULT_FRAME_COLOR, parse: (value) => (isFrameColor(value) ? value : undefined) },
@@ -137,8 +137,9 @@ export const DEFAULT_SETTINGS: LibrarySettings = Object.fromEntries(
  * Stored settings, each missing or invalid one replaced by its default.
  * Libraries written before 1.1 named the screen size `playerViewDiagonal`;
  * before 1.9 Affected squares was on or off (`showAreaSquares`), and on is
- * now the squares over the areas, and the Effects and Spells tools were hidden
- * together (`showEffectTools`).
+ * now the squares over the areas, the Effects and Spells tools were hidden
+ * together (`showEffectTools`), and the grid was shown to players or not
+ * (`showGridToPlayers`).
  */
 export function normalizeSettings(stored: unknown): LibrarySettings {
   const raw = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
@@ -147,6 +148,7 @@ export function normalizeSettings(stored: unknown): LibrarySettings {
     playerScreenDiagonal: raw.playerScreenDiagonal ?? raw.playerViewDiagonal ?? null,
     areaSquares: raw.areaSquares ?? (raw.showAreaSquares === true ? 'over' : undefined),
     hiddenTools: raw.hiddenTools ?? (raw.showEffectTools === false ? ['effect', 'shapes'] : undefined),
+    showGrid: raw.showGrid ?? (raw.showGridToPlayers === true ? 'players' : undefined),
   };
   const settings = Object.fromEntries(
     KEYS.map((key) => [key, RULES[key].parse(values[key]) ?? RULES[key].default]),

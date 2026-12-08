@@ -11,7 +11,13 @@ import { Dialog } from '../ui/Dialog';
 import { Button, ButtonGroup, Slider, inputClass } from '../ui/controls';
 import type { Size } from '../lib/geometry';
 import { FRAME_COLORS, FRAME_COLOR_STYLES } from '../lib/frameColors';
-import { MOVEMENT_LABELS, MOVEMENT_RULES, MOVEMENT_TITLES } from '../lib/grid';
+import {
+  GRID_SHOWN_LABELS,
+  GRID_SHOWN_MODES,
+  MOVEMENT_LABELS,
+  MOVEMENT_RULES,
+  MOVEMENT_TITLES,
+} from '../lib/grid';
 import { OPACITY_MAX, OPACITY_MIN, OPTIONAL_TOOLS } from '../lib/settings';
 import type { OptionalTool } from '../types/map';
 import { SLIDESHOW_SECONDS } from '../lib/slideshow';
@@ -430,12 +436,25 @@ function PlayerScreenSection({
       </div>
 
       <div className="mt-4">
-        <Check
-          label="Show the map’s grid on the player screen"
-          note="The grid measured for the map, drawn for the players too."
-          checked={settings.showGridToPlayers}
-          onChange={settings.toggleGridToPlayers}
-        />
+        <p className="text-[13px] text-ink">Show the map’s grid</p>
+        <div className="mt-1.5">
+          <ButtonGroup label="Show the map’s grid">
+            {GRID_SHOWN_MODES.map((mode) => (
+              <Button
+                key={mode}
+                tone={settings.showGrid === mode ? 'on' : 'default'}
+                aria-pressed={settings.showGrid === mode}
+                onClick={() => settings.setShowGrid(mode)}
+              >
+                {GRID_SHOWN_LABELS[mode]}
+              </Button>
+            ))}
+          </ButtonGroup>
+        </div>
+        <p className={note}>
+          The grid set for the map, drawn on the player screen, or there and in your window too. Also the View
+          tool’s Show grid.
+        </p>
       </div>
 
       <div className="mt-4">

@@ -3373,6 +3373,23 @@ app.whenReady().then(async () => {
         (await lib.saveSettings({ areaSquares: 'only' })) === true &&
         (await lib.loadSnapshot()).settings.areaSquares === 'only',
     );
+    // Before 1.9 the grid was shown to players or not; shown, it stays on the player screen
+    stored.settings = { currentMapId: null, showGridToPlayers: true };
+    await fs.writeFile(indexPath, JSON.stringify(stored));
+    check(
+      'a grid shown to players in an older library stays on the player screen',
+      (await lib.loadSnapshot()).settings.showGrid === 'players',
+    );
+    stored.settings = { currentMapId: null, showGridToPlayers: false };
+    await fs.writeFile(indexPath, JSON.stringify(stored));
+    check('and one not shown stays off', (await lib.loadSnapshot()).settings.showGrid === 'off');
+    check(
+      'Show grid takes only its three modes',
+      (await lib.saveSettings({ showGrid: 'dm' })) === false &&
+        (await lib.saveSettings({ showGrid: true })) === false &&
+        (await lib.saveSettings({ showGrid: 'both' })) === true &&
+        (await lib.loadSnapshot()).settings.showGrid === 'both',
+    );
 
     // ── Map and handout entries from older or hand-edited libraries ──────────
     {

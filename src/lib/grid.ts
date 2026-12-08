@@ -5,9 +5,20 @@
 // everything that arrives over IPC or from a project file, and both windows
 // use the geometry. All coordinates are map natural pixels, unrotated.
 
-import type { DiagonalRule, MapGrid, MovementRule, Point } from '../types/map';
+import type { DiagonalRule, GridShown, MapGrid, MovementRule, Point } from '../types/map';
 
 export const DEFAULT_FEET_PER_CELL = 5;
+
+/** Show grid's modes, in the order a click steps through them */
+export const GRID_SHOWN_MODES: readonly GridShown[] = ['off', 'players', 'both'];
+export const isGridShown = (value: unknown): value is GridShown =>
+  GRID_SHOWN_MODES.includes(value as GridShown);
+/** What each mode shows, for the button and Settings */
+export const GRID_SHOWN_LABELS: Record<GridShown, string> = {
+  off: 'Off',
+  players: 'Players',
+  both: 'Players and you',
+};
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 

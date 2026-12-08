@@ -29,7 +29,7 @@ import { Popover } from '../ui/Popover';
 import { PlayerControls } from './PlayerControls';
 import type { FogShape, WallMode } from './MapStage';
 import { DARKNESS_LEVELS, darknessLabel, LIGHT_PRESETS, type LightStyle } from '../lib/sceneLights';
-import type { AreaShape, AreaSquaresMode, EffectKind } from '../types/map';
+import type { AreaShape, AreaSquaresMode, EffectKind, GridShown } from '../types/map';
 import { MOVEMENT_TITLES } from '../lib/grid';
 import { AREA_LABELS, AREA_SHAPES, DEFAULT_AREA_FT, MAX_AREAS } from '../lib/areas';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
@@ -157,6 +157,18 @@ const AREA_SQUARES_TONES: Record<AreaSquaresMode, 'plain' | 'on' | 'active'> = {
   off: 'plain',
   over: 'on',
   only: 'active',
+};
+
+/** Show grid's modes, as the button names them and shows them */
+const GRID_SHOWN_NAMES: Record<GridShown, string> = {
+  off: 'off',
+  players: 'on the player screen',
+  both: 'on the player screen and here',
+};
+const GRID_SHOWN_TONES: Record<GridShown, 'plain' | 'on' | 'active'> = {
+  off: 'plain',
+  players: 'on',
+  both: 'active',
 };
 
 /** Reaches the Light controls offer, in feet */
@@ -537,11 +549,13 @@ export const Toolbar = memo(function Toolbar({
                 )}
               />
               {tool === 'view' && (
+                // Steps through its three modes: grey when off, outlined on the
+                // player screen, filled there and here too
                 <Button
-                  tone={settings.showGridToPlayers ? 'on' : 'plain'}
-                  aria-pressed={settings.showGridToPlayers}
-                  onClick={settings.toggleGridToPlayers}
-                  title="Show grid on player screen: the grid measured for the map, drawn for the players too. Also in Settings."
+                  tone={GRID_SHOWN_TONES[settings.showGrid]}
+                  aria-label={`Show grid: ${GRID_SHOWN_NAMES[settings.showGrid]}`}
+                  onClick={settings.stepShowGrid}
+                  title={`Show grid: ${GRID_SHOWN_NAMES[settings.showGrid]}. A click steps through off, the player screen, and the player screen and your window. Also in Settings.`}
                 >
                   Show grid
                 </Button>

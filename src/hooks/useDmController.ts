@@ -14,6 +14,7 @@ import type {
   AreaGrid,
   AreaShape,
   AreaSquaresMode,
+  GridShown,
   EffectKind,
   HandoutMeta,
   ImportResult,
@@ -67,6 +68,7 @@ import type { PingColor, PingTool } from '../lib/ping';
 import { parseBrightness, type TimeOfDay } from '../lib/timeOfDay';
 import {
   DEFAULT_FEET_PER_CELL,
+  GRID_SHOWN_MODES,
   gridFits,
   gridFromCorners,
   gridFromFit,
@@ -268,8 +270,11 @@ export interface DmSettings {
   hiddenTools: OptionalTool[];
   /** Hiding the current tool goes back to the View tool */
   toggleToolShown: (tool: OptionalTool) => void;
-  showGridToPlayers: boolean;
-  toggleGridToPlayers: () => void;
+  /** Where the map's grid is drawn: nowhere, on the player screen, or there and here too (View tool: Show grid) */
+  showGrid: GridShown;
+  /** Off, then the player screen, then both windows, then off again */
+  stepShowGrid: () => void;
+  setShowGrid: (mode: GridShown) => void;
   /** Whether the squares each spell area covers are shown, over the areas or alone, for players too (Spells tool: Affected squares) */
   areaSquares: AreaSquaresMode;
   /** Off, then the squares over the areas, then the squares alone, then off again */
@@ -536,8 +541,8 @@ export function useDmController(): DmController {
     diagonalRule: movementRule,
     // The ruler can be shown on the player screen too; it is sent as it changes
     showRulerToPlayers,
-    // The map's own grid can be drawn on the player screen
-    showGridToPlayers,
+    // The map's own grid can be drawn on the player screen, and in the DM window too
+    showGrid,
     showToolHints,
     wheelZoomsView,
     // The squares each spell area covers, over the areas or alone, in both windows
@@ -1284,8 +1289,8 @@ export function useDmController(): DmController {
   // The same object until the grid or the setting changes, so a pan sends nothing new
   const playerGrid = useMemo(
     () =>
-      showGridToPlayers && grid ? { cell: grid.cell, offsetX: grid.offsetX, offsetY: grid.offsetY } : null,
-    [showGridToPlayers, grid],
+      showGrid !== 'off' && grid ? { cell: grid.cell, offsetX: grid.offsetX, offsetY: grid.offsetY } : null,
+    [showGrid, grid],
   );
   // Both windows outline the areas' squares on this; the same object until it changes
   const areaGrid = useMemo<AreaGrid | null>(
@@ -1748,7 +1753,10 @@ export function useDmController(): DmController {
   };
 
   const handleToggleZoomLock = () => updateSettings({ lockZoom: !zoomLocked });
-  const handleToggleGridToPlayers = () => updateSettings({ showGridToPlayers: !showGridToPlayers });
+  const handleStepShowGrid = () =>
+    updateSettings({
+      showGrid: GRID_SHOWN_MODES[(GRID_SHOWN_MODES.indexOf(showGrid) + 1) % GRID_SHOWN_MODES.length],
+    });
   const handleToggleToolHints = () => updateSettings({ showToolHints: !showToolHints });
   const handleToggleWheelZoomsView = () => updateSettings({ wheelZoomsView: !wheelZoomsView });
   const handleToggleMoveViewOnRelease = () => updateSettings({ moveViewOnRelease: !moveViewOnRelease });
@@ -2144,7 +2152,8 @@ export function useDmController(): DmController {
     toggleLibrary: handleToggleLibrary,
     toggleInterface: handleToggleInterface,
     toggleToolShown: handleToggleToolShown,
-    toggleGridToPlayers: handleToggleGridToPlayers,
+    stepShowGrid: handleStepShowGrid,
+    setShowGrid: (mode: GridShown) => updateSettings({ showGrid: mode }),
     toggleFogNewMaps: handleToggleFogNewMaps,
     toggleToolHints: handleToggleToolHints,
     toggleWheelZoomsView: handleToggleWheelZoomsView,
@@ -2168,7 +2177,7 @@ export function useDmController(): DmController {
       showLibrary,
       interfaceHidden,
       hiddenTools,
-      showGridToPlayers,
+      showGrid,
       showToolHints,
       wheelZoomsView,
       moveViewOnRelease,
@@ -2195,7 +2204,7 @@ export function useDmController(): DmController {
       showLibrary,
       interfaceHidden,
       hiddenTools,
-      showGridToPlayers,
+      showGrid,
       showToolHints,
       wheelZoomsView,
       moveViewOnRelease,
@@ -2327,6 +2336,8 @@ export function useDmController(): DmController {
     diagonalRule: measureStraight ? 'straight' : movementRule,
     onRulerChange: handleRulerChange,
     gridPreview: calibrationPreview,
+    // While the grid is set, its preview is drawn instead
+    shownGrid: showGrid === 'both' && !calibration ? grid : null,
     areas,
     areaGrid,
     areaSquaresOnly,

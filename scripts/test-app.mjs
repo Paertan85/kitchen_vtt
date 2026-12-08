@@ -2598,27 +2598,42 @@ app.whenReady().then(async () => {
       await sleep(200);
     }
 
-    // The View tool's Show grid button draws the map's grid on the player screen
+    // The View tool's Show grid button steps through off, the player screen,
+    // and the player screen and the DM window
     const playerGridCell = () =>
       js(`document.querySelector('[aria-label="Grid"] pattern')?.getAttribute('width') ?? null`, player);
-    const showGridPressed = () =>
+    const dmGrid = () => js(`!!document.querySelector('main [data-layer="grid"]')`);
+    const showGridMode = () =>
       js(
-        `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show grid')?.getAttribute('aria-pressed') ?? null`,
+        `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show grid')?.getAttribute('aria-label') ?? null`,
       );
-    check('the View tool offers Show grid, off at first', (await showGridPressed()) === 'false');
+    check(
+      'the View tool offers Show grid, off at first',
+      (await showGridMode()) === 'Show grid: off' && !(await dmGrid()),
+    );
     await clickText('Show grid');
     check(
       'Show grid draws the map’s grid on the player screen',
       (await waitFor(async () => (await playerGridCell()) !== null)) &&
-        (await waitFor(() => readIndex().settings.showGridToPlayers === true)) &&
-        (await showGridPressed()) === 'true',
+        (await waitFor(() => readIndex().settings.showGrid === 'players')) &&
+        (await showGridMode()) === 'Show grid: on the player screen' &&
+        !(await dmGrid()),
       String(await playerGridCell()),
     );
     await clickText('Show grid');
     check(
-      'and a second click takes it away',
+      'a second click draws it in the DM window too',
+      (await waitFor(() => readIndex().settings.showGrid === 'both')) &&
+        (await waitFor(dmGrid)) &&
+        (await playerGridCell()) !== null &&
+        (await showGridMode()) === 'Show grid: on the player screen and here',
+    );
+    await clickText('Show grid');
+    check(
+      'and a third takes it away from both',
       (await waitFor(async () => (await playerGridCell()) === null)) &&
-        (await waitFor(() => readIndex().settings.showGridToPlayers === false)),
+        (await waitFor(() => readIndex().settings.showGrid === 'off')) &&
+        !(await dmGrid()),
       String(await playerGridCell()),
     );
 
@@ -2669,21 +2684,24 @@ app.whenReady().then(async () => {
     );
     check('that is saved', (await waitFor(() => readIndex().settings.diagonalRule === 'uniform')) === true);
     // The same setting, from the Settings dialog
-    const gridItem = 'Show the map’s grid on the player screen';
+    const pickGridShown = (label) =>
+      js(
+        `[...document.querySelectorAll('[role="dialog"] [aria-label="Show the map’s grid"] button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click()`,
+      );
     check('players see no grid until it is shown to them', (await playerGridCell()) === null);
-    await settingsCheck(gridItem);
+    await pickGridShown('Players');
     check(
       'Settings draws the map’s grid on the player screen',
       (await waitFor(async () => (await playerGridCell()) !== null)) &&
         Math.abs(Number(await playerGridCell()) - measureCell) < 0.01,
       String(await playerGridCell()),
     );
-    check('that is saved too', await waitFor(() => readIndex().settings.showGridToPlayers === true));
-    await settingsCheck(gridItem);
+    check('that is saved too', await waitFor(() => readIndex().settings.showGrid === 'players'));
+    await pickGridShown('Off');
     check(
       'and takes it away again',
       (await waitFor(async () => (await playerGridCell()) === null)) &&
-        (await waitFor(() => readIndex().settings.showGridToPlayers === false)),
+        (await waitFor(() => readIndex().settings.showGrid === 'off')),
       String(await playerGridCell()),
     );
     // Whether new maps start fully fogged; the main process applies it as a map is added

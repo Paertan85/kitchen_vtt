@@ -164,6 +164,8 @@ export interface MapStageProps {
   onRulerChange: (ruler: RulerState | null) => void;
   /** A grid drawn over the map, while calibrating */
   gridPreview: MapGrid | null;
+  /** The map's grid, drawn for the DM too (View tool: Show grid, Players and you) */
+  shownGrid: MapGrid | null;
   areas: SpellArea[];
   /** The grid to outline the squares each area covers on; null: not shown */
   areaGrid: AreaGrid | null;
@@ -976,6 +978,16 @@ export function MapStage(props: MapStageProps) {
               squareOpacity={props.squareOpacity}
               squaresOnly={props.areaSquaresOnly}
             />
+            {props.shownGrid && props.shownGrid.cell * displayScale > 1 && (
+              <GridLines
+                cell={props.shownGrid.cell * displayScale}
+                color="rgb(255 255 255 / 0.35)"
+                offsetX={props.shownGrid.offsetX * displayScale}
+                offsetY={props.shownGrid.offsetY * displayScale}
+                className="z-10"
+                layer="grid"
+              />
+            )}
             {gridPreview && previewCell > 1 && (
               <GridLines
                 cell={previewCell}
@@ -1250,17 +1262,24 @@ function GridLines({
   offsetX = 0,
   offsetY = 0,
   className = '',
+  layer,
 }: {
   cell: number;
   color: string;
   offsetX?: number;
   offsetY?: number;
   className?: string;
+  /** Names the layer (data-layer), for tests */
+  layer?: string;
 }) {
   // useId's colons would need escaping inside url()
   const id = `grid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   return (
-    <svg aria-hidden="true" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`}>
+    <svg
+      aria-hidden="true"
+      data-layer={layer}
+      className={`pointer-events-none absolute inset-0 h-full w-full ${className}`}
+    >
       <defs>
         <pattern id={id} patternUnits="userSpaceOnUse" x={offsetX} y={offsetY} width={cell} height={cell}>
           <path

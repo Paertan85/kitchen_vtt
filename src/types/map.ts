@@ -125,6 +125,9 @@ export interface AreaGrid extends PlayerGrid {
  */
 export type AreaSquaresMode = 'off' | 'over' | 'only';
 
+/** Show grid: the map's grid drawn nowhere, on the player screen, or there and in the DM window too. */
+export type GridShown = 'off' | 'players' | 'both';
+
 /** An area template as the player screen draws it: map pixels, already converted from feet. */
 export interface DrawnArea {
   x: number;
@@ -355,8 +358,8 @@ export interface LibrarySettings {
   portraitRotation: number;
   /** How the Measure tool's Movement ruler counts diagonal squares */
   diagonalRule: MovementRule;
-  /** Whether the map's measured grid is drawn on the player screen */
-  showGridToPlayers: boolean;
+  /** Where the map's grid is drawn: nowhere, on the player screen, or there and in the DM window */
+  showGrid: GridShown;
   /** Whether the Measure tool's ruler is also shown on the player screen */
   showRulerToPlayers: boolean;
   /** Whether the player view zoom is locked, so a stray wheel or key can't change it */
