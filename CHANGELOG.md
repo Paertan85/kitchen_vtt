@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+## 1.9.1 - 2026-12-08
+
 ### Added
 
 - **Credit for the rules reminders.** The rule hints on the blackout and the
