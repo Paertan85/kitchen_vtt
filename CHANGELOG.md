@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+## 1.9.0 - 2026-12-08
+
 ### Added
 
 - **Type the grid's size**, while setting a map's grid: **Type size** takes

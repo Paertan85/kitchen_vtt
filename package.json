@@ -1,6 +1,6 @@
 {
   "name": "kitchen-vtt",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Lightweight two-screen map display for tabletop RPGs: a DM control window with fog of war and a separate player screen.",
   "main": "dist-electron/main.js",
   "type": "module",
