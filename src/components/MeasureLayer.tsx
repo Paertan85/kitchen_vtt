@@ -126,8 +126,12 @@ export function MeasureLayer({
     if (!point) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    // Building a path: the point is added when the button comes up
-    if (ruler?.mode !== 'path') setRuler({ points: [point], cursor: point, mode: 'drag' });
+    // Building a path: the point is added when the button comes up. From the
+    // current ruler, not the one last drawn: a press and a release can come
+    // with no render between them
+    setRuler((current) =>
+      current?.mode === 'path' ? current : { points: [point], cursor: point, mode: 'drag' },
+    );
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -145,21 +149,25 @@ export function MeasureLayer({
       }
       return;
     }
-    if (event.button !== 0 || !ruler) return;
-    const point = pointAt(event) ?? ruler.cursor;
-    if (!point) return;
-    if (ruler.mode === 'drag') {
-      // A click without a drag starts a path; a drag is a finished ruler
-      setRuler(
-        samePoint(point, ruler.points[0])
-          ? { points: ruler.points, cursor: point, mode: 'path' }
-          : finish({ ...ruler, cursor: point }),
-      );
-    } else if (ruler.mode === 'path') {
-      const last = ruler.points[ruler.points.length - 1];
-      const adds = !samePoint(point, last) && ruler.points.length < MAX_RULER_POINTS - 1;
-      setRuler({ ...ruler, points: adds ? [...ruler.points, point] : ruler.points, cursor: point });
-    }
+    if (event.button !== 0) return;
+    const at = pointAt(event);
+    // From the current ruler: the press just before may not be drawn yet
+    setRuler((current) => {
+      const point = at ?? current?.cursor;
+      if (!current || !point) return current;
+      if (current.mode === 'drag') {
+        // A click without a drag starts a path; a drag is a finished ruler
+        return samePoint(point, current.points[0])
+          ? { points: current.points, cursor: point, mode: 'path' }
+          : finish({ ...current, cursor: point });
+      }
+      if (current.mode === 'path') {
+        const last = current.points[current.points.length - 1];
+        const adds = !samePoint(point, last) && current.points.length < MAX_RULER_POINTS - 1;
+        return { ...current, points: adds ? [...current.points, point] : current.points, cursor: point };
+      }
+      return current;
+    });
   };
 
   return (

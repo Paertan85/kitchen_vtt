@@ -78,6 +78,12 @@ All notable changes to this project are documented here. The format is based on
   in feet instead; the brush, lasso and rectangle cover it. C no longer does
   anything.
 
+### Fixed
+
+- **A quick click in the Measure tool** could be lost when the mouse
+  button went down and up before the window had redrawn, so a path round a
+  corner started at its second point.
+
 ## 1.8.0 - 2026-12-03
 
 ### Added
