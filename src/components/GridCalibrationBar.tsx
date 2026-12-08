@@ -1,5 +1,5 @@
 // The bar shown above the map while the DM sets the map's grid, in one of
-// three ways chosen at its left:
+// three ways chosen at its left, and then moves it to line it up:
 //
 // Click corners. Step 1: click one corner of a grid square. Step 2: click the
 // opposite corner of the same square, or of a block of squares for better
@@ -15,8 +15,9 @@
 // maker often gives them. The grid starts at the map's top-left corner; a
 // click on the map lines it up on a corner of a square instead.
 //
-// Whichever way it was set, the grid can then be moved with the offset
-// fields, in map pixels right and down as the DM sees the map.
+// Offset: the grid shown, or the map's own, is moved to line up with the
+// map's squares: dragged on the map, nudged with the arrow keys, or moved by
+// typing in map pixels, right and down as the DM sees the map.
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MapGrid, Point } from '../types/map';
@@ -25,7 +26,7 @@ import type { Size } from '../lib/geometry';
 import { Button, ButtonGroup, inputClass } from '../ui/controls';
 import { HelpButton } from './HelpButton';
 
-export type GridMethod = 'corners' | 'fit' | 'size';
+export type GridMethod = 'corners' | 'fit' | 'size' | 'offset';
 
 export interface Calibration {
   method: GridMethod;
@@ -42,7 +43,9 @@ export interface Calibration {
   fit: number;
   /** The square size, as typed */
   size: TypedSize;
-  /** The offset, as typed (right and down as the DM sees the map), or null for where the grid was set */
+  /** The grid being moved (map natural pixels), in Offset */
+  moved: { cell: number; offsetX: number; offsetY: number } | null;
+  /** The offset, as typed (right and down as the DM sees the map), or null for where the grid was moved */
   offset: { x: string; y: string } | null;
 }
 
@@ -58,6 +61,8 @@ interface GridCalibrationBarProps {
   turned: boolean;
   /** Where a grid line lies (0..cell, right and down as the DM sees the map) before an offset is typed; null until there is a grid */
   placedOffset: Point | null;
+  /** Whether there is a grid to move: one shown, or the map's own */
+  canOffset: boolean;
   onChange: (calibration: Calibration) => void;
   /** Change how the grid is set */
   onMethod: (method: GridMethod) => void;
@@ -89,6 +94,11 @@ const METHODS: { method: GridMethod; label: string; title: string }[] = [
     label: 'Type size',
     title: 'Type the squares across the map, or the pixels per square, as the map’s maker gives them',
   },
+  {
+    method: 'offset',
+    label: 'Offset',
+    title: 'Move the grid to line it up with the map’s squares: drag it on the map, or use the arrow keys',
+  },
 ];
 
 export function GridCalibrationBar({
@@ -99,6 +109,7 @@ export function GridCalibrationBar({
   mapSize,
   turned,
   placedOffset,
+  canOffset,
   onChange,
   onMethod,
   onStepFit,
@@ -151,8 +162,8 @@ export function GridCalibrationBar({
   const typeSize = (field: TypedSize['field']) => (value: string) =>
     onChange({ ...calibration, size: { field, value } });
 
-  // The offset: the fields show where the grid lies until one is typed in;
-  // ↑ and ↓ in a field move it a pixel
+  // Offset: the fields show where the grid lies until one is typed in; ↑ and
+  // ↓ in a field move it a pixel
   const offsetText = (axis: 'x' | 'y') =>
     calibration.offset ? calibration.offset[axis] : placedOffset ? tenths(placedOffset[axis]) : '';
   const typeOffset = (axis: 'x' | 'y') => (value: string) =>
@@ -165,7 +176,7 @@ export function GridCalibrationBar({
       role="group"
       aria-label="Offset"
       className="flex items-center gap-2 text-muted"
-      title="Move the grid right (x) and down (y), in map pixels, to line it up with the map’s squares. ↑ and ↓ in a field move it a pixel."
+      title="How far the grid is moved right (x) and down (y), in map pixels. ↑ and ↓ in a field move it a pixel."
     >
       Offset
       {(['x', 'y'] as const).map((axis) => (
@@ -217,11 +228,22 @@ export function GridCalibrationBar({
             <ChevronRight className="h-4 w-4" />
           </Button>
         </span>
-        {offsetFields}
         {feetField}
         <span className="flex-1 text-muted">
           {preview
             ? 'Step with ← → until the light blue grid lines up, or click the map to click corners instead.'
+            : 'Enter a positive number of feet.'}
+        </span>
+      </>
+    );
+  } else if (method === 'offset') {
+    body = (
+      <>
+        {offsetFields}
+        {feetField}
+        <span className="flex-1 text-muted">
+          {preview
+            ? 'Drag the grid on the map, or press the arrow keys (Shift: 10 px), until it lines up.'
             : 'Enter a positive number of feet.'}
         </span>
       </>
@@ -231,7 +253,6 @@ export function GridCalibrationBar({
       <>
         {numberField('Squares across', shown('across'), typeSize('across'))}
         {numberField('Pixels per square', shown('cell'), typeSize('cell'), 'w-20', 2)}
-        {offsetFields}
         {feetField}
         <span className="flex-1 text-muted" aria-live="polite">
           {preview
@@ -260,7 +281,6 @@ export function GridCalibrationBar({
         {numberField('Squares between the clicks', calibration.squares, (squares) =>
           onChange({ ...calibration, squares }),
         )}
-        {offsetFields}
         {feetField}
         <span className="flex-1 text-muted">
           {preview
@@ -280,19 +300,20 @@ export function GridCalibrationBar({
       <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
       <ButtonGroup label="How to set the grid">
         {METHODS.map((choice) => {
-          const noFits = choice.method === 'fit' && fits.length === 0;
+          const unavailable =
+            choice.method === 'fit' && fits.length === 0
+              ? 'No grid of whole squares fits this map’s size; click corners or type the size instead'
+              : choice.method === 'offset' && !canOffset
+                ? 'Set the grid first, one of the other ways, then move it here'
+                : null;
           return (
             <Button
               key={choice.method}
               tone={method === choice.method ? 'on' : 'default'}
               className="h-7"
               aria-pressed={method === choice.method}
-              disabled={noFits}
-              title={
-                noFits
-                  ? 'No grid of whole squares fits this map’s size; click corners or type the size instead'
-                  : choice.title
-              }
+              disabled={!!unavailable}
+              title={unavailable ?? choice.title}
               onClick={() => onMethod(choice.method)}
             >
               {choice.label}

@@ -222,6 +222,10 @@ export interface MapStageProps {
   /** Corners clicked so far while calibrating the grid; null when not calibrating */
   calibrationPoints: Point[] | null;
   onCalibrationPoint: (point: Point) => void;
+  /** While setting the grid, in Offset: the grid is dragged instead of clicking corners */
+  gridDrag: boolean;
+  /** A drag of the grid, from its press (`start`) through each move */
+  onGridDrag: (point: Point, start: boolean) => void;
 
   /** The View tool's ping in use, or null: the frame drags as usual */
   pingTool: PingTool | null;
@@ -844,13 +848,23 @@ export function MapStage(props: MapStageProps) {
     if (event.button === 0) startFrameDrag(event);
   };
 
-  // ─── Grid calibration: clicks pick the corners ────────────────────────────
+  // ─── Grid calibration: clicks pick the corners, or drag the grid ──────────
 
   const handleCalibrationPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     const point = toMapPoint(event.clientX, event.clientY);
-    if (point) props.onCalibrationPoint(point);
+    if (!point) return;
+    if (props.gridDrag) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      props.onGridDrag(point, true);
+    } else props.onCalibrationPoint(point);
+  };
+  // Moves only while the button that took the pointer is held
+  const handleCalibrationPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!props.gridDrag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const point = toMapPoint(event.clientX, event.clientY);
+    if (point) props.onGridDrag(point, false);
   };
 
   // ─── Render ────────────────────────────────────────────────────────────────
@@ -1144,8 +1158,9 @@ export function MapStage(props: MapStageProps) {
           {calibrationPoints && (
             <div
               aria-label="Grid calibration"
-              className="absolute inset-0 z-40 cursor-crosshair"
+              className={`absolute inset-0 z-40 ${props.gridDrag ? 'cursor-move' : 'cursor-crosshair'}`}
               onPointerDown={handleCalibrationPointerDown}
+              onPointerMove={handleCalibrationPointerMove}
             >
               {calibrationPoints.map((point, index) => {
                 const at = mapToSurface(point);

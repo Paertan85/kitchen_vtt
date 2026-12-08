@@ -275,7 +275,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
   grid: {
     title: 'Setting the grid',
     intro:
-      'Tell Kitchen VTT how big the map’s squares are. Spell areas, the Measure tool and True scale need it. Pick one of three ways at the left of the bar.',
+      'Tell Kitchen VTT how big the map’s squares are. Spell areas, the Measure tool and True scale need it. Pick one of three ways at the left of the bar, then Offset to line it up if it needs it.',
     items: [
       [
         'Click corners',
@@ -291,7 +291,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         'Offset',
-        'Once a grid shows, move it right (x) and down (y), in map pixels, until its lines sit on the map’s. ↑ and ↓ in a field move it a pixel.',
+        'Move the grid shown, or the map’s own, until its lines sit on the map’s: drag it on the map, press the arrow keys (a pixel; with Shift, 10), or type how far right (x) and down (y) it starts, in map pixels.',
       ],
       ['Feet per square', 'Usually 5.'],
       ['Save grid', 'Keep the grid. Cancel (Esc) leaves the map as it was.'],

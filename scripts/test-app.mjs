@@ -3422,9 +3422,28 @@ app.whenReady().then(async () => {
         Number(await fieldValue('Squares across')) === shownW / 40,
         String(await fieldValue('Squares across')),
       );
+      // Offset moves the grid shown: dragged on the map, nudged with the
+      // arrow keys, or typed
+      await clickText('Offset');
+      await sleep(100);
       check(
-        'the offset fields show where the grid starts: the top-left corner',
+        'Offset: the fields show where the grid starts, the top-left corner',
         (await fieldValue('Offset x')) === '0' && (await fieldValue('Offset y')) === '0',
+      );
+      await drag(await centerOf('[aria-label="Grid calibration"]'), 30, 0);
+      await sleep(150);
+      const dragged = { x: await fieldValue('Offset x'), y: await fieldValue('Offset y') };
+      check(
+        'Offset: dragging the grid right moves it right, not down',
+        Number(dragged.x) > 0 && Number(dragged.y) === 0,
+        JSON.stringify(dragged),
+      );
+      await press('ArrowDown', { shiftKey: true });
+      await sleep(100);
+      check(
+        'Offset: Shift + ↓ moves the grid 10 pixels down',
+        (await fieldValue('Offset x')) === dragged.x && (await fieldValue('Offset y')) === '10',
+        JSON.stringify({ x: await fieldValue('Offset x'), y: await fieldValue('Offset y') }),
       );
       // Right and down as the DM sees the map: on a map turned right, x runs
       // down the image from its bottom edge, and y along it
