@@ -150,6 +150,24 @@ export function nearestFit(fits: readonly GridFit[], cell: number): number {
 export const gridFromFit = (fit: GridFit, feetPerCell: number): MapGrid | null =>
   normalizeGrid({ cell: fit.cell, offsetX: 0, offsetY: 0, feetPerCell });
 
+/** A square size as the DM typed it: squares across the map, or pixels per square. */
+export interface TypedSize {
+  field: 'across' | 'cell';
+  value: string;
+}
+
+/** The square size, in pixels, that a typed size gives a map `width` pixels across (NaN or Infinity if it isn't a number). */
+export const typedCell = (typed: TypedSize, width: number) =>
+  typed.field === 'cell' ? parseFloat(typed.value) : width / parseFloat(typed.value);
+
+/**
+ * The grid a typed square size gives: `cell` pixels per square, lined up on
+ * `corner` (a corner of a square the DM clicked), or on the map's top-left
+ * corner. Null when the size or the feet aren't valid.
+ */
+export const gridFromSize = (cell: number, corner: Point | null, feetPerCell: number): MapGrid | null =>
+  normalizeGrid({ cell, offsetX: corner?.x ?? 0, offsetY: corner?.y ?? 0, feetPerCell });
+
 /** The grid squares across × down a map holds, for showing in the library. */
 export const gridSquares = (grid: MapGrid, width: number, height: number) =>
   width > 0 && height > 0

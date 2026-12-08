@@ -189,7 +189,7 @@ function MapList({ library, playerScreen }: ListProps) {
         const menu: MenuItem[] = [
           { label: 'Load', onSelect: () => library.loadMap(map.id), disabled: isCurrent },
           { label: 'Rename', onSelect: () => setRenamingId(map.id) },
-          { label: 'Measure map grid…', onSelect: () => library.measureMapGrid(map.id) },
+          { label: 'Set map grid…', onSelect: () => library.measureMapGrid(map.id) },
           {
             label: 'Rotate left',
             separated: true,

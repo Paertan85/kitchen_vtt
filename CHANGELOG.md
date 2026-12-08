@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Type the grid's size**, while setting a map's grid: **Type size** takes
+  the squares across the map, or the pixels per square, as a map's maker
+  often gives them; each field shows what the other one comes to. The grid
+  starts at the map's top-left corner, and a click on a corner of a square
+  lines it up there instead. The grid bar now offers its three ways side by
+  side: **Click corners**, **Fit to image size** and **Type size**.
 - **Menu → New project…** removes every map and handout from the library,
   after asking, to start afresh. The settings stay; export the project first
   to keep what was there.
@@ -36,6 +42,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **Measure map grid…** is now **Set map grid…**, in the menu and in each
+  map's **⋯** menu, and the **Measure grid** buttons in the notes about a
+  missing grid are now **Set grid**, as there is more than one way to set it.
 - **Settings → Tools → Show in the tool rail** hides any of the Effects,
   Spells, Measure, Markers and Walls tools, each on its own, with its key.
   It replaces **Show the Effects and Spells tools**, which hid two together;

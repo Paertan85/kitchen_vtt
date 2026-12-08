@@ -1820,13 +1820,13 @@ app.whenReady().then(async () => {
     })()`);
     check(
       'a shape on a map without a grid: a note right beneath its button says so',
-      !!shapeNote?.below && shapeNote.text.includes('Measure grid'),
+      !!shapeNote?.below && shapeNote.text.includes('Set grid'),
       JSON.stringify(shapeNote),
     );
-    await clickText('Measure grid');
+    await clickText('Set grid');
     await sleep(300);
     check(
-      'its Measure grid button starts measuring',
+      'its Set grid button starts setting the grid',
       (await js(`!!document.querySelector('[aria-label="Grid calibration"]')`)) === true,
     );
     for (const point of [canvas, { x: canvas.x + 60, y: canvas.y + 60 }]) {
@@ -3151,12 +3151,12 @@ app.whenReady().then(async () => {
       'on a map without a grid, the note beneath True scale says so',
       (
         await js(`document.querySelector('[role="dialog"][aria-label="True scale"]')?.textContent ?? ''`)
-      ).includes('Measure grid'),
+      ).includes('Set grid'),
     );
-    await clickText('Measure grid');
+    await clickText('Set grid');
     await sleep(300);
     check(
-      'its Measure grid button starts measuring',
+      'its Set grid button starts setting the grid',
       (await js(`!!document.querySelector('[aria-label="Grid calibration"]')`)) === true,
     );
     const betaCentre = await centerOf('canvas[aria-label="Fog of war"]');
@@ -3325,15 +3325,15 @@ app.whenReady().then(async () => {
       (await waitFor(() => readIndex().maps.find((m) => m.id === 'm_beta').rotation === 90)) === true,
     );
 
-    // Measure map grid… in a map's menu loads that map and starts measuring it
+    // Set map grid… in a map's menu loads that map and starts setting its grid
     const wasLoaded = readIndex().settings.currentMapId;
     const [other, otherName, loadedName] =
       wasLoaded === 'm_alpha' ? ['m_beta', 'Beta', 'Alpha'] : ['m_alpha', 'Alpha', 'Beta'];
     await click(`[aria-label="Options for ${otherName}"]`);
     await sleep(200);
-    await clickText('Measure map grid…');
+    await clickText('Set map grid…');
     check(
-      'Measure map grid… in another map’s menu loads it and starts measuring',
+      'Set map grid… in another map’s menu loads it and starts setting the grid',
       (await waitFor(() => readIndex().settings.currentMapId === other)) &&
         (await waitFor(() => js(`!!document.querySelector('[aria-label="Grid calibration"]')`))),
     );
@@ -3342,11 +3342,14 @@ app.whenReady().then(async () => {
     check('Esc stops measuring', !(await js(`!!document.querySelector('[aria-label="Grid calibration"]')`)));
 
     // Fit to image size: → and ← step through the grids of whole squares that
-    // fit the map (800 × 600 here), and Save grid keeps the one shown
+    // fit the map (800 × 600 here, 600 × 800 as the DM sees it if turned), and
+    // Save grid keeps the one shown
+    const otherTurned = readIndex().maps.find((m) => m.id === other).rotation % 180 !== 0;
+    const [shownW, shownH] = otherTurned ? [600, 800] : [800, 600];
     {
       await click('[aria-label="Menu"]');
       await sleep(100);
-      await clickText('Measure map grid…');
+      await clickText('Set map grid…');
       await sleep(300);
       const fitText = () =>
         js(`document.querySelector('[aria-label="Fit to the image size"]')?.textContent ?? ''`);
@@ -3363,10 +3366,10 @@ app.whenReady().then(async () => {
         !!first &&
           !!second &&
           // The bar shows the square to a tenth of a pixel
-          Math.abs(first.across * first.cell - 800) < first.across * 0.05 &&
-          Math.abs(first.down * first.cell - 600) < first.down * 0.05 &&
+          Math.abs(first.across * first.cell - shownW) < first.across * 0.05 &&
+          Math.abs(first.down * first.cell - shownH) < first.down * 0.05 &&
           second.across > first.across &&
-          Math.abs(second.across * second.cell - 800) < second.across * 0.05,
+          Math.abs(second.across * second.cell - shownW) < second.across * 0.05,
         JSON.stringify({ first, second }),
       );
       await press('ArrowLeft');
@@ -3378,12 +3381,56 @@ app.whenReady().then(async () => {
       await clickText('Save grid');
       const savedFit = await waitFor(() => {
         const grid = readIndex().maps.find((m) => m.id === other)?.grid;
-        return !!first && Math.abs(grid?.cell * first.across - 800) < 1e-6 && grid;
+        return !!first && Math.abs(grid?.cell * first.across - shownW) < 1e-6 && grid;
       });
       check(
         'Save grid keeps the fit, from the top-left corner',
         !!savedFit && savedFit.offsetX === 0 && savedFit.offsetY === 0,
         JSON.stringify(savedFit),
+      );
+    }
+    // Type size: the squares across the map (as the DM sees it), or the
+    // pixels per square; each field shows what the other one gives
+    {
+      const typeField = (label, value) =>
+        js(`(() => {
+          const input = document.querySelector('[aria-label="Set the map grid"] input[aria-label="${label}"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        })()`);
+      const fieldValue = (label) =>
+        js(
+          `document.querySelector('[aria-label="Set the map grid"] input[aria-label="${label}"]')?.value ?? null`,
+        );
+      await click('[aria-label="Menu"]');
+      await sleep(100);
+      await clickText('Set map grid…');
+      await sleep(300);
+      await clickText('Type size');
+      await sleep(100);
+      await typeField('Squares across', '16');
+      await sleep(100);
+      check(
+        'Type size: squares across give the pixels per square',
+        Number(await fieldValue('Pixels per square')) === Math.round((shownW / 16) * 10) / 10,
+        String(await fieldValue('Pixels per square')),
+      );
+      await typeField('Pixels per square', '40');
+      await sleep(100);
+      check(
+        'Type size: pixels per square give the squares across',
+        Number(await fieldValue('Squares across')) === shownW / 40,
+        String(await fieldValue('Squares across')),
+      );
+      await clickText('Save grid');
+      const typed = await waitFor(() => {
+        const grid = readIndex().maps.find((m) => m.id === other)?.grid;
+        return grid?.cell === 40 && grid;
+      });
+      check(
+        'Save grid keeps the typed size, from the top-left corner',
+        !!typed && typed.offsetX === 0 && typed.offsetY === 0,
+        JSON.stringify(typed),
       );
     }
     await loadMap(loadedName);

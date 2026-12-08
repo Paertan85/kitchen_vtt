@@ -331,11 +331,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Take back the last point', ['Right-click']],
       ['Clear the ruler', ['Esc', 'Backspace']],
       ['Snap the points to squares', ['Ctrl + click'], 'Straight line; Movement always snaps'],
-      [
-        'Step through the grids that fit the map',
-        ['← →'],
-        'While measuring the grid (Menu → Measure map grid…)',
-      ],
+      ['Step through the grids that fit the map', ['← →'], 'While setting the grid (Menu → Set map grid…)'],
     ],
   },
   {

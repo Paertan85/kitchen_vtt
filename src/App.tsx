@@ -1,5 +1,5 @@
 // The DM window's layout: the library panel, the toolbar (with what the players
-// see at its right), the grid measuring bar, the tool rail beside the map area
+// see at its right), the grid bar, the tool rail beside the map area
 // with the current tool's hint, and the dialogs. What they show and do comes
 // from useDmController.
 
@@ -48,7 +48,10 @@ export function App() {
             preview={calibration.preview}
             hasGrid={calibration.hasGrid}
             fits={calibration.fits}
+            mapSize={calibration.mapSize}
+            turned={calibration.turned}
             onChange={calibration.change}
+            onMethod={calibration.chooseMethod}
             onStepFit={calibration.stepFit}
             onSave={calibration.save}
             onRemove={calibration.remove}

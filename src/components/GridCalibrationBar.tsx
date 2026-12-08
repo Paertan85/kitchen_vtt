@@ -1,30 +1,44 @@
-// The bar shown above the map while the DM measures the map's grid.
+// The bar shown above the map while the DM sets the map's grid, in one of
+// three ways chosen at its left:
 //
-// By hand. Step 1: click one corner of a grid square. Step 2: click the
+// Click corners. Step 1: click one corner of a grid square. Step 2: click the
 // opposite corner of the same square, or of a block of squares for better
 // accuracy. The grid is then previewed over the map while the square count
 // and feet are adjusted.
 //
-// From the image size: the grids of whole squares that fit the image both
-// ways are stepped through (the arrow keys, or the bar's buttons) with the
-// grid previewed over the map, until it lines up. A click on the map goes back
-// to measuring by hand.
+// Fit to image size: the grids of whole squares that fit the image both ways
+// are stepped through (the arrow keys, or the bar's buttons) with the grid
+// previewed over the map, until it lines up. A click on the map goes back to
+// clicking corners.
+//
+// Type size: the squares across the map, or the pixels per square, as a map's
+// maker often gives them. The grid starts at the map's top-left corner; a
+// click on the map lines it up on a corner of a square instead.
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MapGrid, Point } from '../types/map';
-import type { GridFit } from '../lib/grid';
-import { Button, inputClass } from '../ui/controls';
+import { typedCell, type GridFit, type TypedSize } from '../lib/grid';
+import type { Size } from '../lib/geometry';
+import { Button, ButtonGroup, inputClass } from '../ui/controls';
 import { HelpButton } from './HelpButton';
 
+export type GridMethod = 'corners' | 'fit' | 'size';
+
 export interface Calibration {
-  /** Corners clicked so far (map natural pixels) */
+  method: GridMethod;
+  /**
+   * Corners clicked so far (map natural pixels): the two corners when
+   * clicking corners, the corner the grid lines up on with a typed size
+   */
   points: Point[];
   /** Squares between the two corners, as typed */
   squares: string;
   /** Feet per square, as typed */
   feet: string;
-  /** The fit to the image size shown (an index into the map's fits), or null while measuring by hand */
-  fit: number | null;
+  /** The fit to the image size shown, an index into the map's fits */
+  fit: number;
+  /** The square size, as typed */
+  size: TypedSize;
 }
 
 interface GridCalibrationBarProps {
@@ -33,7 +47,13 @@ interface GridCalibrationBarProps {
   hasGrid: boolean;
   /** The grids of whole squares that fit the map, fewest squares first */
   fits: readonly GridFit[];
+  /** The map's size as the DM sees it, turned with the map */
+  mapSize: Size;
+  /** Whether the map is turned a quarter, so the fits' across and down swap */
+  turned: boolean;
   onChange: (calibration: Calibration) => void;
+  /** Change how the grid is set */
+  onMethod: (method: GridMethod) => void;
   /** Show the fit with larger (-1) or smaller (1) squares; the first time, the likeliest one */
   onStepFit: (direction: 1 | -1) => void;
   onSave: () => void;
@@ -41,129 +61,201 @@ interface GridCalibrationBarProps {
   onCancel: () => void;
 }
 
-const sizeText = (cell: number) => `${Math.round(cell * 10) / 10} px`;
+/** A number to a tenth, without a trailing .0 */
+const tenths = (value: number) => String(Math.round(value * 10) / 10);
+const sizeText = (cell: number) => `${tenths(cell)} px`;
+
+const METHODS: { method: GridMethod; label: string; title: string }[] = [
+  {
+    method: 'corners',
+    label: 'Click corners',
+    title: 'Click two corners of a square, or of a block of squares, on the map',
+  },
+  {
+    method: 'fit',
+    label: 'Fit to image size',
+    title:
+      'Try the grids with a whole number of squares across and down the map, and step through them (← →) until one lines up',
+  },
+  {
+    method: 'size',
+    label: 'Type size',
+    title: 'Type the squares across the map, or the pixels per square, as the map’s maker gives them',
+  },
+];
 
 export function GridCalibrationBar({
   calibration,
   preview,
   hasGrid,
   fits,
+  mapSize,
+  turned,
   onChange,
+  onMethod,
   onStepFit,
   onSave,
   onRemove,
   onCancel,
 }: GridCalibrationBarProps) {
+  const { method } = calibration;
   const step = calibration.points.length;
-  const fit = calibration.fit === null ? null : (fits[calibration.fit] ?? null);
+  const fit = method === 'fit' ? (fits[calibration.fit] ?? null) : null;
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Enter' && preview) onSave();
     if (event.key === 'Escape') onCancel();
   };
 
-  const feetField = (
+  const numberField = (
+    label: string,
+    value: string,
+    onValue: (value: string) => void,
+    width = 'w-16',
+    min = 1,
+  ) => (
     <label className="flex items-center gap-2 text-muted">
-      Feet per square
+      {label}
       <input
         type="number"
-        min={1}
-        step={1}
-        value={calibration.feet}
-        onChange={(event) => onChange({ ...calibration, feet: event.target.value })}
+        min={min}
+        step="any"
+        value={value}
+        onChange={(event) => onValue(event.target.value)}
         onKeyDown={onKeyDown}
-        className={`${inputClass} w-16`}
-        aria-label="Feet per square"
+        className={`${inputClass} ${width}`}
+        aria-label={label}
       />
     </label>
   );
+  const feetField = numberField('Feet per square', calibration.feet, (feet) =>
+    onChange({ ...calibration, feet }),
+  );
+
+  // A typed size: the field not typed in shows what the other one gives
+  const cell = typedCell(calibration.size, mapSize.w);
+  const cellValid = Number.isFinite(cell) && cell > 0;
+  const shown = (field: TypedSize['field']) =>
+    calibration.size.field === field
+      ? calibration.size.value
+      : !cellValid
+        ? ''
+        : tenths(field === 'cell' ? cell : mapSize.w / cell);
+  const typeSize = (field: TypedSize['field']) => (value: string) =>
+    onChange({ ...calibration, size: { field, value } });
+
+  let body: React.ReactNode;
+  if (method === 'fit' && fit) {
+    const [across, down] = turned ? [fit.down, fit.across] : [fit.across, fit.down];
+    body = (
+      <>
+        <span role="group" aria-label="Fit to the image size" className="flex items-center gap-1">
+          <Button
+            square
+            tone="quiet"
+            className="h-7"
+            aria-label="Larger squares"
+            title="Larger squares (←)"
+            disabled={calibration.fit === 0}
+            onClick={() => onStepFit(-1)}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span className="min-w-36 text-center text-ink" aria-live="polite">
+            {across} × {down} squares, {sizeText(fit.cell)}
+          </span>
+          <Button
+            square
+            tone="quiet"
+            className="h-7"
+            aria-label="Smaller squares"
+            title="Smaller squares (→)"
+            disabled={calibration.fit === fits.length - 1}
+            onClick={() => onStepFit(1)}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </span>
+        {feetField}
+        <span className="flex-1 text-muted">
+          {preview
+            ? 'Step with ← → until the light blue grid lines up, or click the map to click corners instead.'
+            : 'Enter a positive number of feet.'}
+        </span>
+      </>
+    );
+  } else if (method === 'size') {
+    body = (
+      <>
+        {numberField('Squares across', shown('across'), typeSize('across'))}
+        {numberField('Pixels per square', shown('cell'), typeSize('cell'), 'w-20', 2)}
+        {feetField}
+        <span className="flex-1 text-muted" aria-live="polite">
+          {preview
+            ? `${tenths(mapSize.w / preview.cell)} × ${tenths(mapSize.h / preview.cell)} squares. ${
+                step > 0
+                  ? 'Lined up on the corner you clicked; click again to move it.'
+                  : 'Click a corner of a square on the map to line the grid up with it.'
+              }`
+            : cellValid
+              ? 'Enter a positive number of feet.'
+              : 'Type the squares across the map, or the pixels per square.'}
+        </span>
+      </>
+    );
+  } else if (step < 2) {
+    body = (
+      <span className="flex-1 text-ink">
+        {step === 0
+          ? 'Click one corner of a grid square on the map.'
+          : 'Now click the opposite corner of the same square, or of a block of squares for more accuracy.'}
+      </span>
+    );
+  } else {
+    body = (
+      <>
+        {numberField('Squares between the clicks', calibration.squares, (squares) =>
+          onChange({ ...calibration, squares }),
+        )}
+        {feetField}
+        <span className="flex-1 text-muted">
+          {preview
+            ? `${preview.cell.toFixed(1)} px per square. Check the light blue grid; click again to start over.`
+            : 'Enter positive numbers.'}
+        </span>
+      </>
+    );
+  }
 
   return (
     <div
       role="region"
-      aria-label="Measure the map grid"
+      aria-label="Set the map grid"
       className="flex min-h-10 shrink-0 flex-wrap items-center gap-3 border-b border-accent/60 bg-panel px-3 py-1.5 text-[13px]"
     >
       <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
-      {fit ? (
-        <>
-          <span role="group" aria-label="Fit to the image size" className="flex items-center gap-1">
+      <ButtonGroup label="How to set the grid">
+        {METHODS.map((choice) => {
+          const noFits = choice.method === 'fit' && fits.length === 0;
+          return (
             <Button
-              square
-              tone="quiet"
+              key={choice.method}
+              tone={method === choice.method ? 'on' : 'default'}
               className="h-7"
-              aria-label="Larger squares"
-              title="Larger squares (←)"
-              disabled={calibration.fit === 0}
-              onClick={() => onStepFit(-1)}
+              aria-pressed={method === choice.method}
+              disabled={noFits}
+              title={
+                noFits
+                  ? 'No grid of whole squares fits this map’s size; click corners or type the size instead'
+                  : choice.title
+              }
+              onClick={() => onMethod(choice.method)}
             >
-              <ChevronLeft className="h-4 w-4" />
+              {choice.label}
             </Button>
-            <span className="min-w-36 text-center text-ink" aria-live="polite">
-              {fit.across} × {fit.down} squares, {sizeText(fit.cell)}
-            </span>
-            <Button
-              square
-              tone="quiet"
-              className="h-7"
-              aria-label="Smaller squares"
-              title="Smaller squares (→)"
-              disabled={calibration.fit === fits.length - 1}
-              onClick={() => onStepFit(1)}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </span>
-          {feetField}
-          <span className="flex-1 text-muted">
-            {preview
-              ? 'Step with ← → until the light blue grid lines up, or click the map to measure by hand.'
-              : 'Enter a positive number of feet.'}
-          </span>
-        </>
-      ) : step < 2 ? (
-        <>
-          <span className="flex-1 text-ink">
-            {step === 0
-              ? 'Click one corner of a grid square on the map, or fit the grid to the image size (← →).'
-              : 'Now click the opposite corner of the same square, or of a block of squares for more accuracy.'}
-          </span>
-          <Button
-            tone="default"
-            className="h-7"
-            onClick={() => onStepFit(1)}
-            disabled={fits.length === 0}
-            title={
-              fits.length > 0
-                ? 'Try the grids with a whole number of squares across and down the map, and step through them (← →) until one lines up'
-                : 'No grid of whole squares fits this map’s size; measure it by clicking two corners'
-            }
-          >
-            Fit to image size
-          </Button>
-        </>
-      ) : (
-        <>
-          <label className="flex items-center gap-2 text-muted">
-            Squares between the clicks
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={calibration.squares}
-              onChange={(event) => onChange({ ...calibration, squares: event.target.value })}
-              onKeyDown={onKeyDown}
-              className={`${inputClass} w-16`}
-              aria-label="Squares between the clicks"
-            />
-          </label>
-          {feetField}
-          <span className="flex-1 text-muted">
-            {preview
-              ? `${preview.cell.toFixed(1)} px per square. Check the light blue grid; click again to start over.`
-              : 'Enter positive numbers.'}
-          </span>
-        </>
-      )}
+          );
+        })}
+      </ButtonGroup>
+      {body}
       <HelpButton topic="grid" />
       {hasGrid && (
         <Button tone="quiet" className="h-7" onClick={onRemove}>

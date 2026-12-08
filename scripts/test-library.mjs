@@ -880,6 +880,24 @@ app.whenReady().then(async () => {
       gridLib.gridFromCorners({ x: 0, y: 5 }, { x: 250, y: 8 }, 5, 5)?.cell === 50,
     );
     check(
+      'a typed size gives the square: squares across, or pixels per square',
+      gridLib.typedCell({ field: 'across', value: '16' }, 800) === 50 &&
+        gridLib.typedCell({ field: 'cell', value: '37.5' }, 800) === 37.5 &&
+        !(gridLib.typedCell({ field: 'across', value: '' }, 800) > 0) &&
+        !(gridLib.typedCell({ field: 'across', value: '0' }, 800) < Infinity),
+    );
+    const typedGrid = gridLib.gridFromSize(50, { x: 130, y: 20 }, 5);
+    check(
+      'a typed size lines up on the clicked corner, or the top-left one',
+      typedGrid?.cell === 50 &&
+        typedGrid.offsetX === 30 &&
+        typedGrid.offsetY === 20 &&
+        gridLib.gridFromSize(50, null, 5)?.offsetX === 0 &&
+        gridLib.gridFromSize(Infinity, null, 5) === null &&
+        gridLib.gridFromSize(50, null, 0) === null,
+      JSON.stringify(typedGrid),
+    );
+    check(
       'snapping lands on the centre of the square',
       JSON.stringify(gridLib.snapToCell({ x: 130, y: 99 }, measured)) === JSON.stringify({ x: 160, y: 110 }),
     );

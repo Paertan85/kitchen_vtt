@@ -144,8 +144,8 @@ export function WelcomeDialog({
         </li>
         <li>
           <span className="text-ink">Spell areas and the Measure tool</span> need each map’s grid: open Menu
-          (☰) → Measure map grid… and click two corners of a square. Maps whose names give their size, such
-          as <span className="text-ink">forest_32x32.jpg</span>, get it as they are added.
+          (☰) → Set map grid… and click two corners of a square, or type its size. Maps whose names give
+          their size, such as <span className="text-ink">forest_32x32.jpg</span>, get it as they are added.
         </li>
       </ul>
 

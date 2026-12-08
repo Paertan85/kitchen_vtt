@@ -33,7 +33,7 @@ import type {
 import { forgetThumb } from '../components/MapLibraryPanel';
 import type { FogShape, MapStageProps, Tool, ViewControls, WallMode } from '../components/MapStage';
 import { screenDimensions } from '../components/SettingsDialog';
-import type { Calibration } from '../components/GridCalibrationBar';
+import type { Calibration, GridMethod } from '../components/GridCalibrationBar';
 import { useFog } from './useFog';
 import { useHandlers } from './useHandlers';
 import { useEffectLayer } from './useEffectLayer';
@@ -68,7 +68,9 @@ import {
   gridFits,
   gridFromCorners,
   gridFromFit,
+  gridFromSize,
   nearestFit,
+  typedCell,
   type GridFit,
 } from '../lib/grid';
 import { AREA_SQUARES_MODES, MAX_AREAS, toDrawnAreas } from '../lib/areas';
@@ -364,7 +366,13 @@ export interface DmCalibration {
   hasGrid: boolean;
   /** The grids of whole squares that fit the map, fewest squares first */
   fits: GridFit[];
+  /** The map's size as the DM sees it, turned with the map */
+  mapSize: Size;
+  /** Whether the map is turned a quarter */
+  turned: boolean;
   change: (calibration: Calibration) => void;
+  /** Change how the grid is set */
+  chooseMethod: (method: GridMethod) => void;
   /** Show the next grid that fits the image: smaller (1) or larger (-1) squares */
   stepFit: (direction: 1 | -1) => void;
   save: () => void;
@@ -1448,7 +1456,14 @@ export function useDmController(): DmController {
 
   const beginCalibration = (feetPerCell = DEFAULT_FEET_PER_CELL) => {
     setSelectedAreaId(null);
-    setCalibration({ points: [], squares: '1', feet: String(feetPerCell), fit: null });
+    setCalibration({
+      method: 'corners',
+      points: [],
+      squares: '1',
+      feet: String(feetPerCell),
+      fit: 0,
+      size: { field: 'across', value: '' },
+    });
   };
   const startCalibration = () => {
     if (mediaUrl) beginCalibration(grid?.feetPerCell);
@@ -1467,31 +1482,47 @@ export function useDmController(): DmController {
     () => (measuringGrid && mediaSize ? gridFits(mediaSize.w, mediaSize.h) : []),
     [measuringGrid, mediaSize],
   );
-  const shownFit = !calibration || calibration.fit === null ? null : (gridFitList[calibration.fit] ?? null);
+  // Squares across, typed, are counted as the DM sees the map, turned with it
+  const turned = rotation % 180 !== 0;
+  const shownMapSize = mediaSize ? orientedSize(mediaSize, rotation) : { w: 0, h: 0 };
+  const shownFit = calibration?.method === 'fit' ? (gridFitList[calibration.fit] ?? null) : null;
 
-  const calibrationPreview = calibration
-    ? shownFit
-      ? gridFromFit(shownFit, parseFloat(calibration.feet))
-      : calibration.points.length === 2
-        ? gridFromCorners(
-            calibration.points[0],
-            calibration.points[1],
-            parseFloat(calibration.squares),
+  const calibrationPreview = !calibration
+    ? null
+    : calibration.method === 'fit'
+      ? shownFit && gridFromFit(shownFit, parseFloat(calibration.feet))
+      : calibration.method === 'size'
+        ? gridFromSize(
+            typedCell(calibration.size, shownMapSize.w),
+            calibration.points[0] ?? null,
             parseFloat(calibration.feet),
           )
-        : null
-    : null;
+        : calibration.points.length === 2
+          ? gridFromCorners(
+              calibration.points[0],
+              calibration.points[1],
+              parseFloat(calibration.squares),
+              parseFloat(calibration.feet),
+            )
+          : null;
 
-  // A click on the map measures by hand, leaving the fit to the image size
+  // Clicking corners, a third click starts over; a click while fitting the
+  // grid to the image size goes to clicking corners; with a typed size, a
+  // click lines the grid up on that corner
   const handleCalibrationPoint = (point: Point) =>
     setCalibration((current) =>
-      current
-        ? {
-            ...current,
-            fit: null,
-            points: current.points.length >= 2 || current.fit !== null ? [point] : [...current.points, point],
-          }
-        : current,
+      !current
+        ? current
+        : current.method === 'size'
+          ? { ...current, points: [point] }
+          : {
+              ...current,
+              method: 'corners',
+              points:
+                current.method === 'corners' && current.points.length < 2
+                  ? [...current.points, point]
+                  : [point],
+            },
     );
 
   /**
@@ -1502,10 +1533,27 @@ export function useDmController(): DmController {
   const stepGridFit = (direction: 1 | -1) => {
     if (!calibration || gridFitList.length === 0) return false;
     const fit =
-      calibration.fit === null
-        ? nearestFit(gridFitList, grid?.cell ?? USUAL_CELL_PX)
+      calibration.method !== 'fit'
+        ? nearestFit(gridFitList, calibrationPreview?.cell ?? grid?.cell ?? USUAL_CELL_PX)
         : clamp(calibration.fit + direction, 0, gridFitList.length - 1);
-    setCalibration({ ...calibration, points: [], fit });
+    setCalibration({ ...calibration, method: 'fit', points: [], fit });
+  };
+
+  // Typing the size starts from the grid shown, or the map's own, so its
+  // numbers can be corrected, lined up on the same corner
+  const chooseGridMethod = (method: GridMethod) => {
+    if (!calibration || method === calibration.method) return;
+    if (method === 'fit') return void stepGridFit(1);
+    if (method === 'corners') return setCalibration({ ...calibration, method, points: [] });
+    const from = calibrationPreview ?? grid;
+    const corner =
+      from && (from.offsetX > 0 || from.offsetY > 0) ? [{ x: from.offsetX, y: from.offsetY }] : [];
+    setCalibration({
+      ...calibration,
+      method,
+      points: corner,
+      size: from ? { field: 'cell', value: String(Math.round(from.cell * 100) / 100) } : calibration.size,
+    });
   };
 
   const saveGrid = async (next: MapGrid | null) => {
@@ -1532,7 +1580,7 @@ export function useDmController(): DmController {
   // What adding a shape needs first, explained beneath the shape's button
   const shapesNeed: ShapesNeed | null = !grid ? 'grid' : areas.length >= MAX_AREAS ? 'full' : null;
 
-  // Without a grid, the note's Measure grid button comes here: the shape is
+  // Without a grid, the note's Set grid button comes here: the shape is
   // added once the grid is saved
   const handleAddArea = (shape: AreaShape) => {
     if (!grid) {
@@ -2105,6 +2153,7 @@ export function useDmController(): DmController {
 
   const calibrationActions = useHandlers({
     change: (next: Calibration) => setCalibration(next),
+    chooseMethod: chooseGridMethod,
     stepFit: stepGridFit,
     save: () => {
       if (calibrationPreview) void saveGrid(calibrationPreview);
@@ -2113,7 +2162,15 @@ export function useDmController(): DmController {
     cancel: () => setCalibration(null),
   });
   const calibrationGroup: DmCalibration | null = calibration
-    ? { calibration, preview: calibrationPreview, hasGrid: !!grid, fits: gridFitList, ...calibrationActions }
+    ? {
+        calibration,
+        preview: calibrationPreview,
+        hasGrid: !!grid,
+        fits: gridFitList,
+        mapSize: shownMapSize,
+        turned,
+        ...calibrationActions,
+      }
     : null;
 
   const gridCell =

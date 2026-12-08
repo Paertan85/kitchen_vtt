@@ -150,8 +150,8 @@ const TRUE_SCALE_NOTES: Record<TrueScaleNeed, { text: string; action: string }> 
     action: 'Open player screen',
   },
   grid: {
-    text: 'True scale needs this map’s grid, to know how big its squares are. Click two corners of a square and save it, and True scale follows.',
-    action: 'Measure grid',
+    text: 'True scale needs this map’s grid, to know how big its squares are. Set the grid and save it, and True scale follows.',
+    action: 'Set grid',
   },
 };
 

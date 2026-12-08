@@ -247,7 +247,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'Load',
         'Double-click a map, or select it and press Enter. While the player screen is open, Live marks the map the players see.',
       ],
-      ['⋯ menu', 'Rename, measure the grid, rotate, mirror or remove a map.'],
+      ['⋯ menu', 'Rename, set the grid, rotate, mirror or remove a map.'],
       ['Order', 'Drag a map up or down the list.'],
       [
         'Grid',
@@ -273,22 +273,26 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
     ],
   },
   grid: {
-    title: 'Measuring the grid',
+    title: 'Setting the grid',
     intro:
-      'Tell Kitchen VTT how big the map’s squares are. Spell areas, the Measure tool and True scale need it.',
+      'Tell Kitchen VTT how big the map’s squares are. Spell areas, the Measure tool and True scale need it. Pick one of three ways at the left of the bar.',
     items: [
       [
-        'By hand',
+        'Click corners',
         'Click one corner of a square on the map, then the opposite corner. For better accuracy, click opposite corners of a block of several squares instead. Then type how many squares lie between the clicks.',
       ],
       [
         'Fit to image size',
-        'Click it, then press ← and → to try each grid of whole squares that fits the map, until the light blue grid lines up with the map’s squares.',
+        'Press ← and → to try each grid of whole squares that fits the map, until the light blue grid lines up with the map’s squares.',
+      ],
+      [
+        'Type size',
+        'Type the squares across the map, or the pixels per square, as the map’s maker often gives them. The grid starts at the map’s top-left corner; click a corner of a square on the map to line it up there instead.',
       ],
       ['Feet per square', 'Usually 5.'],
       ['Save grid', 'Keep the grid. Cancel (Esc) leaves the map as it was.'],
       [
-        'Without measuring',
+        'Set by itself',
         'Maps with their size in the file name, such as forest_32x32.jpg, and Universal VTT files set their grid themselves.',
       ],
     ],

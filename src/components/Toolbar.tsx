@@ -322,8 +322,8 @@ export const Toolbar = memo(function Toolbar({
                 {shapeNote && shapesNeed === 'grid' && (
                   <>
                     <p>
-                      Spell areas are sized in feet, so this map needs its grid first. Click two corners of a
-                      square and save it, and the {AREA_LABELS[shapeNote].toLowerCase()} is added.
+                      Spell areas are sized in feet, so this map needs its grid first. Set the grid and save
+                      it, and the {AREA_LABELS[shapeNote].toLowerCase()} is added.
                     </p>
                     <div className="mt-3 flex justify-end">
                       <Button
@@ -333,7 +333,7 @@ export const Toolbar = memo(function Toolbar({
                           tools.addArea(shapeNote);
                         }}
                       >
-                        Measure grid
+                        Set grid
                       </Button>
                     </div>
                   </>
@@ -430,7 +430,7 @@ export const Toolbar = memo(function Toolbar({
             (tools.measureNeedsGrid ? (
               <span className="flex items-center gap-2 text-[13px] text-muted">
                 Measuring needs this map’s grid.
-                <Button onClick={tools.measureGrid}>Measure grid</Button>
+                <Button onClick={tools.measureGrid}>Set grid</Button>
               </span>
             ) : (
               <>
@@ -569,7 +569,7 @@ export const Toolbar = memo(function Toolbar({
           align="right"
           items={[
             { label: 'Settings…', onSelect: app.openSettings, hint: keyLabel('Ctrl+,') },
-            { label: 'Measure map grid…', onSelect: tools.measureGrid, disabled: !hasMap },
+            { label: 'Set map grid…', onSelect: tools.measureGrid, disabled: !hasMap },
             {
               label: 'Move the player view when you let go',
               checked: settings.moveViewOnRelease,
