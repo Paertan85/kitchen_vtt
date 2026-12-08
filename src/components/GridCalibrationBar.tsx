@@ -196,10 +196,12 @@ export function GridCalibrationBar({
     </span>
   );
 
-  let body: React.ReactNode;
+  // Each way's controls, and the line beneath them saying what to do next
+  let controls: React.ReactNode = null;
+  let hint: string;
   if (method === 'fit' && fit) {
     const [across, down] = turned ? [fit.down, fit.across] : [fit.across, fit.down];
-    body = (
+    controls = (
       <>
         <span role="group" aria-label="Fit to the image size" className="flex items-center gap-1">
           <Button
@@ -229,111 +231,114 @@ export function GridCalibrationBar({
           </Button>
         </span>
         {feetField}
-        <span className="flex-1 text-muted">
-          {preview
-            ? 'Step with ← → until the light blue grid lines up, or click the map to click corners instead.'
-            : 'Enter a positive number of feet.'}
-        </span>
       </>
     );
+    hint = preview
+      ? 'Step with ← → until the light blue grid lines up, or click the map to click corners instead.'
+      : 'Enter a positive number of feet.';
   } else if (method === 'offset') {
-    body = (
+    controls = (
       <>
         {offsetFields}
         {feetField}
-        <span className="flex-1 text-muted">
-          {preview
-            ? 'Drag the grid on the map, or press the arrow keys (Shift: 10 px), until it lines up.'
-            : 'Enter a positive number of feet.'}
-        </span>
       </>
     );
+    hint = preview
+      ? 'Drag the grid on the map, or press the arrow keys (Shift: 10 px), until it lines up.'
+      : 'Enter a positive number of feet.';
   } else if (method === 'size') {
-    body = (
+    controls = (
       <>
         {numberField('Squares across', shown('across'), typeSize('across'))}
         {numberField('Pixels per square', shown('cell'), typeSize('cell'), 'w-20', 2)}
         {feetField}
-        <span className="flex-1 text-muted" aria-live="polite">
-          {preview
-            ? `${tenths(mapSize.w / preview.cell)} × ${tenths(mapSize.h / preview.cell)} squares. ${
-                step > 0
-                  ? 'Lined up on the corner you clicked; click again to move it.'
-                  : 'Click a corner of a square on the map to line the grid up with it.'
-              }`
-            : cellValid
-              ? 'Enter a positive number of feet.'
-              : 'Type the squares across the map, or the pixels per square.'}
-        </span>
       </>
     );
+    hint = preview
+      ? `${tenths(mapSize.w / preview.cell)} × ${tenths(mapSize.h / preview.cell)} squares. ${
+          step > 0
+            ? 'Lined up on the corner you clicked; click again to move it.'
+            : 'Click a corner of a square on the map to line the grid up with it.'
+        }`
+      : cellValid
+        ? 'Enter a positive number of feet.'
+        : 'Type the squares across the map, or the pixels per square.';
   } else if (step < 2) {
-    body = (
-      <span className="flex-1 text-ink">
-        {step === 0
-          ? 'Click one corner of a grid square on the map.'
-          : 'Now click the opposite corner of the same square, or of a block of squares for more accuracy.'}
-      </span>
-    );
+    hint =
+      step === 0
+        ? 'Click one corner of a grid square on the map.'
+        : 'Now click the opposite corner of the same square, or of a block of squares for more accuracy.';
   } else {
-    body = (
+    controls = (
       <>
         {numberField('Squares between the clicks', calibration.squares, (squares) =>
           onChange({ ...calibration, squares }),
         )}
         {feetField}
-        <span className="flex-1 text-muted">
-          {preview
-            ? `${preview.cell.toFixed(1)} px per square. Check the light blue grid; click again to start over.`
-            : 'Enter positive numbers.'}
-        </span>
       </>
     );
+    hint = preview
+      ? `${preview.cell.toFixed(1)} px per square. Check the light blue grid; click again to start over.`
+      : 'Enter positive numbers.';
   }
+  // Until the corners are clicked, the hint is the only instruction
+  const hintStrong = method === 'corners' && step < 2;
 
+  // The hint has a line of its own, cut short where the bar is narrow, so the
+  // bar keeps its height while the DM clicks corners and the map stays put
   return (
     <div
       role="region"
       aria-label="Set the map grid"
-      className="flex min-h-10 shrink-0 flex-wrap items-center gap-3 border-b border-accent/60 bg-panel px-3 py-1.5 text-[13px]"
+      className="shrink-0 border-b border-accent/60 bg-panel px-3 py-1.5 text-[13px]"
     >
-      <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
-      <ButtonGroup label="How to set the grid">
-        {METHODS.map((choice) => {
-          const unavailable =
-            choice.method === 'fit' && fits.length === 0
-              ? 'No grid of whole squares fits this map’s size; click corners or type the size instead'
-              : choice.method === 'offset' && !canOffset
-                ? 'Set the grid first, one of the other ways, then move it here'
-                : null;
-          return (
-            <Button
-              key={choice.method}
-              tone={method === choice.method ? 'on' : 'default'}
-              className="h-7"
-              aria-pressed={method === choice.method}
-              disabled={!!unavailable}
-              title={unavailable ?? choice.title}
-              onClick={() => onMethod(choice.method)}
-            >
-              {choice.label}
-            </Button>
-          );
-        })}
-      </ButtonGroup>
-      {body}
-      <HelpButton topic="grid" />
-      {hasGrid && (
-        <Button tone="quiet" className="h-7" onClick={onRemove}>
-          Remove grid
+      <div className="flex min-h-7 flex-wrap items-center gap-3">
+        <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+        <ButtonGroup label="How to set the grid">
+          {METHODS.map((choice) => {
+            const unavailable =
+              choice.method === 'fit' && fits.length === 0
+                ? 'No grid of whole squares fits this map’s size; click corners or type the size instead'
+                : choice.method === 'offset' && !canOffset
+                  ? 'Set the grid first, one of the other ways, then move it here'
+                  : null;
+            return (
+              <Button
+                key={choice.method}
+                tone={method === choice.method ? 'on' : 'default'}
+                className="h-7"
+                aria-pressed={method === choice.method}
+                disabled={!!unavailable}
+                title={unavailable ?? choice.title}
+                onClick={() => onMethod(choice.method)}
+              >
+                {choice.label}
+              </Button>
+            );
+          })}
+        </ButtonGroup>
+        {controls}
+        <span className="flex-1" aria-hidden="true" />
+        <HelpButton topic="grid" />
+        {hasGrid && (
+          <Button tone="quiet" className="h-7" onClick={onRemove}>
+            Remove grid
+          </Button>
+        )}
+        <Button tone="quiet" className="h-7" onClick={onCancel}>
+          Cancel
         </Button>
-      )}
-      <Button tone="quiet" className="h-7" onClick={onCancel}>
-        Cancel
-      </Button>
-      <Button tone="active" className="h-7" onClick={onSave} disabled={!preview}>
-        Save grid
-      </Button>
+        <Button tone="active" className="h-7" onClick={onSave} disabled={!preview}>
+          Save grid
+        </Button>
+      </div>
+      <p
+        className={`mt-1 truncate ${hintStrong ? 'text-ink' : 'text-muted'}`}
+        title={hint}
+        aria-live="polite"
+      >
+        {hint}
+      </p>
     </div>
   );
 }

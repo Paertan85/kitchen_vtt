@@ -2766,10 +2766,13 @@ app.whenReady().then(async () => {
       String(await playerRuler()),
     );
     check('and stays on after a restart', readIndex().settings.showRulerToPlayers === true);
-    // Clicks build a path round a corner: three squares right, then three down
-    const corner = { x: measureFrom.x + 3 * squarePx, y: measureFrom.y };
+    // Clicks build a path round a corner: three squares right, then three
+    // down. From two squares above the middle, so it stays on the map however
+    // large its squares came out where the window is small
+    const pathFrom = { x: measureFrom.x, y: measureFrom.y - 2 * squarePx };
+    const corner = { x: pathFrom.x + 3 * squarePx, y: pathFrom.y };
     const end = { x: corner.x, y: corner.y + 3 * squarePx };
-    for (const at of [measureFrom, corner, end]) {
+    for (const at of [pathFrom, corner, end]) {
       mouse('mouseDown', at.x, at.y);
       mouse('mouseUp', at.x, at.y);
       await sleep(150);
@@ -2782,7 +2785,7 @@ app.whenReady().then(async () => {
     await press('Enter');
     main.webContents.sendInputEvent({
       type: 'mouseMove',
-      x: Math.round(measureFrom.x),
+      x: Math.round(pathFrom.x),
       y: Math.round(end.y),
     });
     await sleep(300);
@@ -2801,7 +2804,7 @@ app.whenReady().then(async () => {
     await sleep(200);
     check('Esc clears it', (await distance()) === undefined);
     // Right-click takes back the last point of a path
-    for (const at of [measureFrom, corner, end]) {
+    for (const at of [pathFrom, corner, end]) {
       mouse('mouseDown', at.x, at.y);
       mouse('mouseUp', at.x, at.y);
       await sleep(150);
