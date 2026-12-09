@@ -1,5 +1,5 @@
 // A map's walls, doors and windows (from a Universal VTT file, or drawn in
-// the Walls tool), in the DM window only: a guide while revealing fog.
+// the Walls tool), in the GM window only: a guide while revealing fog.
 // Players never see them (the fog tools stop at them, and the lights they cut
 // off darken the player screen, elsewhere).
 //
@@ -10,9 +10,9 @@
 //                a click opens or closes it. On the stage surface, above the
 //                player frame, so a door inside the frame can be clicked.
 //
-// Both are SVG or a few buttons, redrawn only when the scene, the DM view's
+// Both are SVG or a few buttons, redrawn only when the scene, the GM view's
 // scale or the map's turn changes. Nothing is mounted for a map without walls,
-// doors or lights unless the DM is in Walls.
+// doors or lights unless the GM is in Walls.
 
 import { memo, useMemo } from 'react';
 import type { MapScene, SceneDoor } from '../types/map';
@@ -32,7 +32,7 @@ interface SceneLinesProps {
   media: Size;
 }
 
-// Memoized: the DM window re-renders on every frame of a player frame drag
+// Memoized: the GM window re-renders on every frame of a player frame drag
 export const SceneLines = memo(function SceneLines({ scene, media }: SceneLinesProps) {
   const walls = useMemo(() => wallsPath(scene), [scene]);
   const closedDoors = useMemo(() => doorsPath(scene, false), [scene]);

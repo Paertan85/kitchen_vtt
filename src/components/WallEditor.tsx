@@ -1,5 +1,5 @@
 // The Walls tool: drawing, selecting, moving and removing walls, doors and
-// lights on the map. Over the walls (SceneLines), in the DM window only.
+// lights on the map. Over the walls (SceneLines), in the GM window only.
 //
 //   Select  click a wall, door or light to select it; drag it to move it,
 //           or drag one of its square handles to move that end (a wall's
@@ -141,7 +141,7 @@ function handlesOf(scene: MapScene, selected: SceneSelection | null): Point[] {
     : [];
 }
 
-// Memoized: the DM window re-renders on every frame of a player frame drag
+// Memoized: the GM window re-renders on every frame of a player frame drag
 export const WallEditor = memo(function WallEditor({
   scene,
   media,

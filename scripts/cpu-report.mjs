@@ -1,13 +1,13 @@
-// CPU report: loads each map and does what a DM does with it (moves the
-// mouse, drags the player frame, zooms and pans the DM view, paints fog and
-// effects, measures), driving real mouse and key input in the DM window, and
+// CPU report: loads each map and does what a GM does with it (moves the
+// mouse, drags the player frame, zooms and pans the GM view, paints fog and
+// effects, measures), driving real mouse and key input in the GM window, and
 // prints the CPU each process uses during each action. 100 = one core busy,
 // so two busy cores read 200.
 //
 //   npm run cpu -- <folder or files>        your own maps (Handouts folders are left out)
 //   npm run cpu -- <folder> --fullscreen --seconds 5
 //
-// --fullscreen puts the DM window full screen on the main display and the
+// --fullscreen puts the GM window full screen on the main display and the
 // player window full screen on another one (the TV), as at the table.
 // --seconds sets how long each action lasts (3 by default).
 //
@@ -89,13 +89,13 @@ async function run() {
   }
 
   await sleep(500);
-  const dm = BrowserWindow.getAllWindows()[0];
+  const gm = BrowserWindow.getAllWindows()[0];
   const loaded = (window) =>
     window.webContents.isLoading()
       ? new Promise((resolve) => window.webContents.once('did-finish-load', resolve))
       : Promise.resolve();
-  await loaded(dm);
-  const js = (code, target = dm) => target.webContents.executeJavaScript(code);
+  await loaded(gm);
+  const js = (code, target = gm) => target.webContents.executeJavaScript(code);
   const waitFor = async (condition, timeoutMs) => {
     const end = Date.now() + timeoutMs;
     for (;;) {
@@ -137,7 +137,7 @@ async function run() {
   const cpu = meter();
   const show = (label, used, note = '') => {
     const total = Object.values(used).reduce((sum, value) => sum + value, 0);
-    const parts = ['DM', 'Player', 'GPU', 'Browser'].map((name) =>
+    const parts = ['GM', 'Player', 'GPU', 'Browser'].map((name) =>
       `${name} ${Math.round(used[name] ?? 0)}`.padEnd(11),
     );
     console.log(
@@ -163,14 +163,14 @@ async function run() {
   if (imported.skipped.length)
     console.log(`Skipped (not a map Kitchen VTT can open): ${imported.skipped.join(', ')}`);
   await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
-  dm.webContents.reload();
+  gm.webContents.reload();
   await sleep(300);
-  await loaded(dm);
+  await loaded(gm);
   await sleep(1500);
   const library = await js('window.electronAPI.loadLibrary()');
 
   await js('window.electronAPI.openPlayerWindow()');
-  const player = await waitFor(async () => BrowserWindow.getAllWindows().find((w) => w !== dm), 10000);
+  const player = await waitFor(async () => BrowserWindow.getAllWindows().find((w) => w !== gm), 10000);
   await loaded(player);
   await sleep(1500);
   if (FULLSCREEN) {
@@ -185,20 +185,20 @@ async function run() {
     } else {
       console.log('Only one display: the player window stays a window');
     }
-    dm.setFullScreen(true);
-    console.log(`DM window full screen on ${pixels(main)}`);
+    gm.setFullScreen(true);
+    console.log(`GM window full screen on ${pixels(main)}`);
     await sleep(2000);
   }
-  dm.focus();
-  dm.webContents.focus();
+  gm.focus();
+  gm.webContents.focus();
   roles = new Map([
-    [dm.webContents.getOSProcessId(), 'DM'],
+    [gm.webContents.getOSProcessId(), 'GM'],
     [player.webContents.getOSProcessId(), 'Player'],
   ]);
 
   // ─── Input ──────────────────────────────────────────────────────────────────
 
-  const send = (event) => dm.webContents.sendInputEvent(event);
+  const send = (event) => gm.webContents.sendInputEvent(event);
   const key = (keyCode, modifiers = []) => {
     send({ type: 'keyDown', keyCode, modifiers });
     if (keyCode.length === 1) send({ type: 'char', keyCode, modifiers });
@@ -310,11 +310,11 @@ async function run() {
     for (let i = 0; i < 20; i++) key('-');
     await sleep(1000);
 
-    // The DM view: zoom in and out around the middle, then pan zoomed in
+    // The GM view: zoom in and out around the middle, then pan zoomed in
     const zoomSteps = Math.max(1, Math.round(ACTION_MS / 100));
     let zoomedRect = null;
     await measure(
-      'DM view: Ctrl+wheel zoom in and out',
+      'GM view: Ctrl+wheel zoom in and out',
       async () => {
         await wheel(x, y, 120, ['control'], zoomSteps);
         zoomedRect = await rectOf('[aria-label="Fog of war"]');
@@ -326,7 +326,7 @@ async function run() {
     await sleep(1000);
     const zoomed = await rectOf('[aria-label="Fog of war"]');
     await measure(
-      'DM view: middle-drag pan, zoomed in',
+      'GM view: middle-drag pan, zoomed in',
       () => move(x, y, radius, 'middle'),
       async () => !same(await rectOf('[aria-label="Fog of war"]'), zoomed),
     );

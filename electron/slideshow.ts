@@ -1,6 +1,6 @@
 // The slideshow folder: pictures the player screen shows one after another
-// while the DM gets the next map ready. By default it is the library's own
-// slideshow folder; the DM can choose another one.
+// while the GM gets the next map ready. By default it is the library's own
+// slideshow folder; the GM can choose another one.
 //
 // The folder is listed when the slideshow starts. Only the pictures found
 // then are served, by number, so a window never names a file: a picture is
@@ -13,7 +13,7 @@ import { MAX_SLIDESHOW_PICTURES, slideshowPictureId } from '../src/lib/slideshow
 import { LIBRARY_DIR, mutateIndex, withIndex } from './libraryStore';
 import { detectExt, mimeFor, readHeader } from './mediaFiles';
 
-/** The library's own slideshow folder, used until the DM chooses another. */
+/** The library's own slideshow folder, used until the GM chooses another. */
 export const defaultSlideshowFolder = () => path.join(LIBRARY_DIR(), 'slideshow');
 
 /** Enough of a file's start to tell its type (see detectExt). */
@@ -32,13 +32,13 @@ export const slideshowPicture = (id: string) => pictures.get(id) ?? null;
 export const isCurrentListing = (listing: string, count: number) =>
   pictures.has(slideshowPictureId(listing, 0)) && pictures.size === count && count > 0;
 
-/** The folder the slideshow shows: the one the DM chose, or the library's own. */
+/** The folder the slideshow shows: the one the GM chose, or the library's own. */
 export async function slideshowFolder(): Promise<string> {
   const chosen = await withIndex((index) => index.settings.slideshowFolder);
   return chosen ?? defaultSlideshowFolder();
 }
 
-/** Keep the folder the DM chose in their folder dialog. */
+/** Keep the folder the GM chose in their folder dialog. */
 export async function setSlideshowFolder(folder: string): Promise<void> {
   await mutateIndex((index) => {
     index.settings.slideshowFolder = folder;
@@ -57,7 +57,7 @@ function nextListingName() {
  * List the slideshow folder: the images directly in it (not in folders
  * inside it), by their first bytes rather than their names, in name order
  * with numbers counted (2 before 10), up to MAX_SLIDESHOW_PICTURES. The
- * library's own folder is made if it isn't there yet, so the DM can open it.
+ * library's own folder is made if it isn't there yet, so the GM can open it.
  */
 export async function listSlideshow(folder?: string): Promise<SlideshowListing> {
   const dir = folder ?? (await slideshowFolder());

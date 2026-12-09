@@ -1,4 +1,4 @@
-// The DM's settings in the DM window: one object, saved as it changes.
+// The GM's settings in the GM window: one object, saved as it changes.
 
 import { useCallback, useState } from 'react';
 import type { LibrarySettings } from '../types/map';
@@ -26,7 +26,7 @@ export function useSettings(): Settings {
   );
   const restore = useCallback(
     // Everything but the loaded map, the map order, the slideshow folder and
-    // the player window's screen, which useDmController and the main process keep
+    // the player window's screen, which useGmController and the main process keep
     ({
       currentMapId: _current,
       mapOrder: _order,

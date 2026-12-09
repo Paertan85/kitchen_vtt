@@ -7,7 +7,7 @@
 //
 // Pure functions with no DOM access. All coordinates are map natural pixels,
 // unrotated; tolerances are in map pixels too (the caller turns screen pixels
-// into map pixels with the DM view's scale). A wall line an edit doesn't
+// into map pixels with the GM view's scale). A wall line an edit doesn't
 // touch is kept as the same array, so its bounding box (kept per line, for
 // the searches the mouse runs on every move) is worked out once.
 

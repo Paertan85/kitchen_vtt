@@ -1,4 +1,4 @@
-// The DM's markers, drawn over the fog in the DM window and never on the
+// The GM's markers, drawn over the fog in the GM window and never on the
 // player screen. They show in every tool; in the Markers tool they can be
 // put down and changed:
 //
@@ -6,7 +6,7 @@
 //                           (on a grid, on the squares it covers)
 //   drag a marker           moves it (on a grid, square by square)
 //   right-click a marker    removes it (when the button comes up unmoved:
-//                           a right-drag pans a zoomed-in DM view)
+//                           a right-drag pans a zoomed-in GM view)
 //   click a marker          selects it: its colour, size and letter show in
 //                           the toolbar, and changing them changes it
 //
@@ -141,7 +141,7 @@ const MarkerShape = ({
   );
 };
 
-// Memoized: the DM window re-renders on every frame of a player frame drag
+// Memoized: the GM window re-renders on every frame of a player frame drag
 export const MarkersLayer = memo(function MarkersLayer({
   markers,
   media,

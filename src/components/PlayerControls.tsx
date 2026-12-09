@@ -1,5 +1,5 @@
 // What the players see, at the right of the toolbar: in one place that never
-// moves, whatever the tool. The tools' options are the DM's own; these are the
+// moves, whatever the tool. The tools' options are the GM's own; these are the
 // player screen's, much as a presenter view keeps the audience's controls
 // apart from the speaker's. In order: the player screen (open or close it, and
 // beside it a menu of the screens to put it on), Blackout, Slideshow and Hold,
@@ -18,7 +18,7 @@
 // slideshow, a blackout or a handout), the group turns crimson and says what
 // they see and how to go back. In the toolbar, not a banner above the map, so
 // the map area keeps its size and the map doesn't jump. With the interface
-// hidden (Ctrl+Shift+B) only that message stays, in PlayerStatusBar, so the DM
+// hidden (Ctrl+Shift+B) only that message stays, in PlayerStatusBar, so the GM
 // still sees that the players don't see the map.
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -43,7 +43,7 @@ import { Menu, type MenuItem } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from '../lib/geometry';
 import { keyLabel } from '../lib/platform';
-import type { DmPlayerScreen, DmPlayerView, TrueScaleNeed } from '../hooks/useDmController';
+import type { GmPlayerScreen, GmPlayerView, TrueScaleNeed } from '../hooks/useGmController';
 import type { PlayerScreenOption } from '../types/map';
 import {
   isPlainDaylight,
@@ -55,10 +55,10 @@ import {
 } from '../lib/timeOfDay';
 
 interface PlayerControlsProps {
-  playerView: DmPlayerView;
-  playerScreen: DmPlayerScreen;
+  playerView: GmPlayerView;
+  playerScreen: GmPlayerScreen;
   hasMap: boolean;
-  /** Where True scale sends the DM when the player screen's size isn't set */
+  /** Where True scale sends the GM when the player screen's size isn't set */
   openSettings: () => void;
 }
 
@@ -77,7 +77,7 @@ interface PlayerStatus {
   };
 }
 
-function playerStatus(playerScreen: DmPlayerScreen): PlayerStatus | null {
+function playerStatus(playerScreen: GmPlayerScreen): PlayerStatus | null {
   const { killScreen, slideshow, blackout, activeHandoutId, held } = playerScreen;
   if (killScreen) {
     return {
@@ -176,7 +176,7 @@ const MainLabel = ({ children }: { children: string }) => (
 const COMPACT_PADDING = 'px-2! @min-[55rem]:px-3!';
 const MAIN_COMPACT_PADDING = 'px-2! @min-[43rem]:px-3!';
 
-// Memoized: the DM window re-renders on every frame of a drag, and these
+// Memoized: the GM window re-renders on every frame of a drag, and these
 // never depend on that
 export const PlayerControls = memo(function PlayerControls({
   playerView,
@@ -348,7 +348,7 @@ const TIME_OF_DAY_ICONS: Record<TimeOfDay, typeof Sun> = {
  * map: a button showing the time, which opens the choices and the slider.
  * Gold while the map isn't shown as it is.
  */
-function TimeOfDayControl({ playerView, hasMap }: { playerView: DmPlayerView; hasMap: boolean }) {
+function TimeOfDayControl({ playerView, hasMap }: { playerView: GmPlayerView; hasMap: boolean }) {
   const { timeOfDay, brightness, setTimeOfDay, setBrightness } = playerView;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -418,16 +418,16 @@ const screenText = (option: PlayerScreenOption) =>
 /**
  * The menu beside Player screen: the screens to put the player window on,
  * listed afresh each time it opens, so a TV just plugged in is there. The one
- * it is on (or would open on) is ticked; on the DM window's own screen it goes
+ * it is on (or would open on) is ticked; on the GM window's own screen it goes
  * in a window rather than full screen.
  */
-function ScreenMenu({ playerScreen }: { playerScreen: DmPlayerScreen }) {
+function ScreenMenu({ playerScreen }: { playerScreen: GmPlayerScreen }) {
   const [screens, setScreens] = useState<PlayerScreenOption[]>([]);
   const { listScreens, openPlayerOn } = playerScreen;
   const items: MenuItem[] = screens.map((option) => ({
     label: screenText(option),
     checked: option.current,
-    hint: option.dm ? 'DM window' : undefined,
+    hint: option.gm ? 'GM window' : undefined,
     onSelect: () => openPlayerOn(option.id),
   }));
   return (
@@ -443,7 +443,7 @@ function ScreenMenu({ playerScreen }: { playerScreen: DmPlayerScreen }) {
             trigger.onClick();
           }}
           aria-label="Choose the player screen"
-          title="Choose the screen the player window goes on. It opens there from now on; on the DM window’s own screen it opens in a window."
+          title="Choose the screen the player window goes on. It opens there from now on; on the GM window’s own screen it opens in a window."
         >
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
         </Button>
@@ -456,7 +456,7 @@ function ScreenMenu({ playerScreen }: { playerScreen: DmPlayerScreen }) {
 export const PlayerStatusBar = memo(function PlayerStatusBar({
   playerScreen,
 }: {
-  playerScreen: DmPlayerScreen;
+  playerScreen: GmPlayerScreen;
 }) {
   const status = playerStatus(playerScreen);
   if (!status) return null;

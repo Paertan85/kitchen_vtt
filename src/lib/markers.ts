@@ -1,14 +1,14 @@
-// Markers: round marks the DM puts on a map to plan with, such as where
-// enemies will appear or where something invisible stands. Only the DM sees
+// Markers: round marks the GM puts on a map to plan with, such as where
+// enemies will appear or where something invisible stands. Only the GM sees
 // them; they are never sent to the player screen.
 //
 // On a map with a grid a marker covers whole squares (1 for a Medium
 // creature, 2 for Large…) and sits on them. Without a grid its size is in map
-// pixels, like the fog brush, so it grows and shrinks with the DM view zoom.
-// Each shows a capital letter, so the DM can keep track of what it stands for.
+// pixels, like the fog brush, so it grows and shrinks with the GM view zoom.
+// Each shows a capital letter, so the GM can keep track of what it stands for.
 //
 // Pure functions with no DOM access: the main process validates with them
-// everything that arrives over IPC or from a project file, and the DM window
+// everything that arrives over IPC or from a project file, and the GM window
 // edits markers with them. All coordinates are map natural pixels, unrotated.
 
 import type { MapGrid, MapMarker, MarkerColor, Point } from '../types/map';
@@ -111,7 +111,7 @@ export function normalizeMarkers(value: unknown): MapMarker[] {
 
 // ─── Size and place ───────────────────────────────────────────────────────────
 
-/** The size the DM picks: squares across on a map with a grid, else a radius in map pixels. */
+/** The size the GM picks: squares across on a map with a grid, else a radius in map pixels. */
 export const clampMarkerSize = (size: number, grid: MapGrid | null) =>
   grid
     ? clamp(Math.round(size), MIN_MARKER_SQUARES, MAX_MARKER_SQUARES)
@@ -124,7 +124,7 @@ export const stepMarkerSize = (size: number, notches: number, grid: MapGrid | nu
 /** A marker's radius in map pixels for a size as clampMarkerSize gives it. */
 export const markerRadius = (size: number, grid: MapGrid | null) => (grid ? (size * grid.cell) / 2 : size);
 
-/** A marker's size as the DM picks it: its squares on a grid, else its radius. */
+/** A marker's size as the GM picks it: its squares on a grid, else its radius. */
 export const markerSize = (marker: Pick<MapMarker, 'radius'>, grid: MapGrid | null) =>
   clampMarkerSize(grid ? (marker.radius * 2) / grid.cell : marker.radius, grid);
 
@@ -138,7 +138,7 @@ export function placeMarker(point: Point, radius: number, grid: MapGrid | null):
   return markerSize({ radius }, grid) % 2 === 1 ? snapToCell(point, grid) : snapToCorner(point, grid);
 }
 
-/** A marker is never drawn smaller than this (screen px), however far the DM view is zoomed out */
+/** A marker is never drawn smaller than this (screen px), however far the GM view is zoomed out */
 const MIN_SHOWN_RADIUS_PX = 6;
 
 /** The smallest radius (map px) a marker is drawn and hit at, at `displayScale` screen px per map px. */

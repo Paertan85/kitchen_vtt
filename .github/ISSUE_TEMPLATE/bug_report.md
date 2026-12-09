@@ -13,7 +13,7 @@ A clear description of the problem.
 
 **Where does it happen?**
 
-- [ ] DM window
+- [ ] GM window
 - [ ] Player screen
 
 **Environment**

@@ -25,17 +25,17 @@ export const PLAYER_WINDOW = { width: 1024, height: 768 };
 
 /**
  * The display the player screen opens on, full screen: the one it was last on
- * in this session, if that is still connected and isn't the DM window's,
- * otherwise the largest display the DM window isn't on (a TV beside a laptop).
- * Null when the DM window's display is the only one: the player window then
+ * in this session, if that is still connected and isn't the GM window's,
+ * otherwise the largest display the GM window isn't on (a TV beside a laptop).
+ * Null when the GM window's display is the only one: the player window then
  * opens in a window, as on a single screen.
  */
 export function pickPlayerDisplay(
   displays: readonly DisplayInfo[],
-  dmDisplayId: number | null,
+  gmDisplayId: number | null,
   lastDisplayId: number | null,
 ): DisplayInfo | null {
-  const others = displays.filter((display) => display.id !== dmDisplayId);
+  const others = displays.filter((display) => display.id !== gmDisplayId);
   if (others.length === 0) return null;
   const last = others.find((display) => display.id === lastDisplayId);
   if (last) return last;
@@ -56,18 +56,18 @@ export function centredIn(workArea: Rect, size = PLAYER_WINDOW): Rect {
 }
 
 /**
- * The screens, as the DM window's menu lists them: numbered left to right
+ * The screens, as the GM window's menu lists them: numbered left to right
  * (then top to bottom), as they are laid out in the system's display settings.
  * `current` is the one the player window is on, or else the one it would open on.
  */
 export function screenOptions(
   displays: readonly DisplayInfo[],
-  dmDisplayId: number | null,
+  gmDisplayId: number | null,
   playerDisplayId: number | null,
   lastDisplayId: number | null,
 ): PlayerScreenOption[] {
   const current =
-    playerDisplayId ?? pickPlayerDisplay(displays, dmDisplayId, lastDisplayId)?.id ?? dmDisplayId;
+    playerDisplayId ?? pickPlayerDisplay(displays, gmDisplayId, lastDisplayId)?.id ?? gmDisplayId;
   return [...displays]
     .sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
     .map((display, index) => {
@@ -78,14 +78,14 @@ export function screenOptions(
         label: display.label?.trim() ?? '',
         width: Math.round(display.bounds.width * scale),
         height: Math.round(display.bounds.height * scale),
-        dm: display.id === dmDisplayId,
+        gm: display.id === gmDisplayId,
         current: display.id === current,
       };
     });
 }
 
-/** How the player window is put on a display: full screen, unless the DM window is on it too. */
-export const placementOn = (display: DisplayInfo, dmDisplayId: number | null) => ({
+/** How the player window is put on a display: full screen, unless the GM window is on it too. */
+export const placementOn = (display: DisplayInfo, gmDisplayId: number | null) => ({
   bounds: centredIn(display.workArea),
-  fullscreen: display.id !== dmDisplayId,
+  fullscreen: display.id !== gmDisplayId,
 });

@@ -21,12 +21,12 @@ import {
 import { OPACITY_MAX, OPACITY_MIN, OPTIONAL_TOOLS } from '../lib/settings';
 import type { OptionalTool } from '../types/map';
 import { SLIDESHOW_SECONDS } from '../lib/slideshow';
-import type { DmApp, DmSettings, OpacityLayer } from '../hooks/useDmController';
+import type { GmApp, GmSettings, OpacityLayer } from '../hooks/useGmController';
 
 interface SettingsDialogProps {
-  settings: DmSettings;
+  settings: GmSettings;
   /** Choosing and opening the slideshow folder */
-  app: DmApp;
+  app: GmApp;
   /** The player window's size, to show the screen's size; null while it is closed */
   viewportSize: Size | null;
   onClose: () => void;
@@ -97,7 +97,7 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
 }
 
 /** Which tools the rail offers, the hint line, the mouse wheel and the frame's colour: how this window works. */
-function ToolsSection({ settings }: { settings: DmSettings }) {
+function ToolsSection({ settings }: { settings: GmSettings }) {
   return (
     <section aria-label="Tools">
       <h3 className={heading}>Tools</h3>
@@ -146,7 +146,7 @@ function ToolsSection({ settings }: { settings: DmSettings }) {
 }
 
 /** Choices about the game itself: how movement is counted, and what spell areas and the fog catch. */
-function RulesSection({ settings }: { settings: DmSettings }) {
+function RulesSection({ settings }: { settings: GmSettings }) {
   return (
     <section aria-label="Rules">
       <h3 className={heading}>Rules</h3>
@@ -189,7 +189,7 @@ function RulesSection({ settings }: { settings: DmSettings }) {
   );
 }
 
-function OpacitySection({ settings }: { settings: DmSettings }) {
+function OpacitySection({ settings }: { settings: GmSettings }) {
   return (
     <section aria-label="Opacity">
       <h3 className={heading}>Opacity</h3>
@@ -221,7 +221,7 @@ function OpacitySection({ settings }: { settings: DmSettings }) {
 }
 
 /** What happens to maps and handouts as they are added. */
-function NewMapsSection({ settings }: { settings: DmSettings }) {
+function NewMapsSection({ settings }: { settings: GmSettings }) {
   return (
     <section aria-label="New maps">
       <h3 className={heading}>New maps</h3>
@@ -259,7 +259,7 @@ function NewMapsSection({ settings }: { settings: DmSettings }) {
   );
 }
 
-function SlideshowSection({ settings, app }: { settings: DmSettings; app: DmApp }) {
+function SlideshowSection({ settings, app }: { settings: GmSettings; app: GmApp }) {
   return (
     <section aria-label="Slideshow">
       <h3 className={heading}>Slideshow</h3>
@@ -304,7 +304,7 @@ function SlideshowSection({ settings, app }: { settings: DmSettings; app: DmApp 
 }
 
 /** The colour of the frame in this window that shows what the players see. */
-function FrameColorSetting({ settings }: { settings: DmSettings }) {
+function FrameColorSetting({ settings }: { settings: GmSettings }) {
   return (
     <div className="mt-4">
       <p className="text-[13px] text-ink">Player view frame colour</p>
@@ -339,7 +339,7 @@ function PlayerScreenSection({
   settings,
   viewportSize,
 }: {
-  settings: DmSettings;
+  settings: GmSettings;
   viewportSize: Size | null;
 }) {
   const { screenDiagonal, gridSize } = settings;

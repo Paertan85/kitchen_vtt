@@ -1,4 +1,4 @@
-// The DM window's state and what can be done with it, apart from how it is
+// The GM window's state and what can be done with it, apart from how it is
 // laid out (App.tsx). It owns the library and the loaded map's state and wires
 // the pieces together: the fog lives in useFog, the painted effects in
 // useEffectLayer, the spell areas in useAreas, the markers in useMarkers. The keyboard shortcuts are
@@ -98,11 +98,11 @@ export interface OrientationChange {
 }
 
 /** The map library: the maps and handouts, which are selected, and what can be done with them. */
-export interface DmLibrary {
+export interface GmLibrary {
   /** Until the library has been read on start-up */
   loading: boolean;
   maps: MapEntryMeta[];
-  /** The map loaded in the DM window, or null */
+  /** The map loaded in the GM window, or null */
   currentMapId: string | null;
   selectedMapId: string | null;
   selectMap: (id: string) => void;
@@ -134,7 +134,7 @@ export interface DmLibrary {
 }
 
 /** The active tool and its options, and what they do to the loaded map. */
-export interface DmTools {
+export interface GmTools {
   /** Whether a map is loaded; every tool but View needs one */
   hasMap: boolean;
   tool: Tool;
@@ -207,7 +207,7 @@ export interface DmTools {
 }
 
 /** The player view: its zoom, and the ways of setting it. */
-export interface DmPlayerView {
+export interface GmPlayerView {
   zoom: number;
   /** Kept within the zoom range */
   setZoom: (zoom: number) => void;
@@ -230,7 +230,7 @@ export interface DmPlayerView {
 }
 
 /** The player screen: whether it is open, and what it shows besides the map. */
-export interface DmPlayerScreen {
+export interface GmPlayerScreen {
   playerOpen: boolean;
   /** Opens the player window, or brings it to the front */
   openPlayer: () => void;
@@ -252,14 +252,14 @@ export interface DmPlayerScreen {
   slideshow: { folderName: string; count: number } | null;
   /** Starts the slideshow (it replaces a blackout), or stops it */
   toggleSlideshow: () => void;
-  /** The map players are held on (Hold, H), while the DM gets another ready; null when not held */
+  /** The map players are held on (Hold, H), while the GM gets another ready; null when not held */
   held: { mapId: string; name: string } | null;
-  /** Holds the player screen on the map as it is, or shows players the DM window's map again */
+  /** Holds the player screen on the map as it is, or shows players the GM window's map again */
   toggleHold: () => void;
 }
 
-/** The DM's settings that the toolbar and the Settings dialog change; saved as they change. */
-export interface DmSettings {
+/** The GM's settings that the toolbar and the Settings dialog change; saved as they change. */
+export interface GmSettings {
   showLibrary: boolean;
   /** Brings the interface back first if it is hidden */
   toggleLibrary: () => void;
@@ -282,7 +282,7 @@ export interface DmSettings {
   /** Whether the line at the bottom of the map says how the current tool works */
   showToolHints: boolean;
   toggleToolHints: () => void;
-  /** The wheel zooms the DM view, and Ctrl + wheel the player view: the other way round */
+  /** The wheel zooms the GM view, and Ctrl + wheel the player view: the other way round */
   wheelZoomsView: boolean;
   toggleWheelZoomsView: () => void;
   /** Players see the frame dragged or zoomed only once the mouse is let go (or the wheel stops) */
@@ -327,7 +327,7 @@ export interface DmSettings {
   /** Rotation for new maps and handouts taller than wide: 0, 90 or 270 */
   portraitRotation: number;
   setPortraitRotation: (rotation: number) => void;
-  /** Colour of the player view frame in the DM window */
+  /** Colour of the player view frame in the GM window */
   frameColor: FrameColor;
   setFrameColor: (color: FrameColor) => void;
 }
@@ -336,7 +336,7 @@ export interface DmSettings {
 export type OpacityLayer = 'markerOpacity' | 'effectOpacity' | 'areaOpacity' | 'squareOpacity';
 
 /** Commands for the app as a whole: dialogs, project files and the window. */
-export interface DmApp {
+export interface GmApp {
   openSettings: () => void;
   openShortcuts: () => void;
   openWelcome: () => void;
@@ -356,7 +356,7 @@ export interface DmApp {
 }
 
 /** The dialog that is open, if any, and what the dialogs show that isn't a setting. */
-export interface DmDialogs {
+export interface GmDialogs {
   open: 'welcome' | 'settings' | 'shortcuts' | null;
   close: () => void;
   /** The player window's size in pixels, for the screen size Settings works out; null while it is closed */
@@ -367,18 +367,18 @@ export interface DmDialogs {
 }
 
 /** Measuring the loaded map's grid, while it goes on. */
-export interface DmCalibration {
+export interface GmCalibration {
   calibration: Calibration;
   /** The grid the corners and fields give, or null until there are two corners */
   preview: MapGrid | null;
   hasGrid: boolean;
   /** The grids of whole squares that fit the map, fewest squares first */
   fits: GridFit[];
-  /** The map's size as the DM sees it, turned with the map */
+  /** The map's size as the GM sees it, turned with the map */
   mapSize: Size;
   /** Whether the map is turned a quarter */
   turned: boolean;
-  /** Where a grid line lies before an offset is typed, as the DM sees the map; null until there is a grid */
+  /** Where a grid line lies before an offset is typed, as the GM sees the map; null until there is a grid */
   placedOffset: Point | null;
   /** Whether there is a grid to move in Offset: one shown, or the map's own */
   canOffset: boolean;
@@ -392,17 +392,17 @@ export interface DmCalibration {
   cancel: () => void;
 }
 
-/** Everything the DM window shows and does. */
-export interface DmController {
-  library: DmLibrary;
-  tools: DmTools;
-  playerView: DmPlayerView;
-  playerScreen: DmPlayerScreen;
-  settings: DmSettings;
-  app: DmApp;
-  dialogs: DmDialogs;
+/** Everything the GM window shows and does. */
+export interface GmController {
+  library: GmLibrary;
+  tools: GmTools;
+  playerView: GmPlayerView;
+  playerScreen: GmPlayerScreen;
+  settings: GmSettings;
+  app: GmApp;
+  dialogs: GmDialogs;
   /** Null unless the grid is being measured */
-  calibration: DmCalibration | null;
+  calibration: GmCalibration | null;
   /** The map area: map, fog, player frame, spell areas, ruler (changes with every frame of a drag) */
   stage: MapStageProps;
 }
@@ -462,7 +462,7 @@ async function adviseOnVideo(mapId: string, name: string, size: Size) {
   );
 }
 
-export function useDmController(): DmController {
+export function useGmController(): GmController {
   const api = window.electronAPI;
 
   // ─── Library ────────────────────────────────────────────────────────────────
@@ -541,7 +541,7 @@ export function useDmController(): DmController {
     diagonalRule: movementRule,
     // The ruler can be shown on the player screen too; it is sent as it changes
     showRulerToPlayers,
-    // The map's own grid can be drawn on the player screen, and in the DM window too
+    // The map's own grid can be drawn on the player screen, and in the GM window too
     showGrid,
     showToolHints,
     wheelZoomsView,
@@ -620,7 +620,7 @@ export function useDmController(): DmController {
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
   );
-  // Hold: players keep the map as it was, while the DM gets another one ready
+  // Hold: players keep the map as it was, while the GM gets another one ready
   const [held, setHeld] = useState<{ mapId: string; name: string } | null>(null);
   // Bumped by every hold and release, so a hold still waiting for the last
   // stroke isn't sent once it has been let go of
@@ -630,7 +630,7 @@ export function useDmController(): DmController {
     api?.holdPlayer(false);
     setHeld(null);
   };
-  const [dialog, setDialog] = useState<DmDialogs['open']>(null);
+  const [dialog, setDialog] = useState<GmDialogs['open']>(null);
 
   // Suppresses view saves while a map is being restored, so the restore can't
   // overwrite what it is loading
@@ -1496,7 +1496,7 @@ export function useDmController(): DmController {
     () => (measuringGrid && mediaSize ? gridFits(mediaSize.w, mediaSize.h) : []),
     [measuringGrid, mediaSize],
   );
-  // Squares across, typed, are counted as the DM sees the map, turned with it
+  // Squares across, typed, are counted as the GM sees the map, turned with it
   const turned = rotation % 180 !== 0;
   const shownMapSize = mediaSize ? orientedSize(mediaSize, rotation) : { w: 0, h: 0 };
   const shownFit = calibration?.method === 'fit' ? (gridFitList[calibration.fit] ?? null) : null;
@@ -1521,7 +1521,7 @@ export function useDmController(): DmController {
               )
             : null;
 
-  // The offset fields count right and down as the DM sees the map, turned and
+  // The offset fields count right and down as the GM sees the map, turned and
   // mirrored with it: one corner of a square, taken across, is wrapped into
   // the first square there
   const gridOrientation = { rotation, mirrorHorizontal, mirrorVertical };
@@ -1709,7 +1709,7 @@ export function useDmController(): DmController {
             mirrorVertical,
           })
         : { x: mediaSize.w / 2, y: mediaSize.h / 2 };
-    // Zoomed in on another part of the map, the DM would not see it appear
+    // Zoomed in on another part of the map, the GM would not see it appear
     const view = viewControls.current;
     spellAreas.add(shape, view?.placeInView(center) ?? center, effectKind, view?.displayScale ?? 1);
   };
@@ -1967,7 +1967,7 @@ export function useDmController(): DmController {
     dropHandouts: (files: File[]) => handleAddFiles(files, 'handout'),
     pasteHandouts: (files: File[]) => handleAddFiles(files, 'handout', true),
   });
-  const library = useMemo<DmLibrary>(
+  const library = useMemo<GmLibrary>(
     () => ({ loading, maps, currentMapId, selectedMapId, handouts, selectedHandoutId, ...libraryActions }),
     [loading, maps, currentMapId, selectedMapId, handouts, selectedHandoutId, libraryActions],
   );
@@ -2028,7 +2028,7 @@ export function useDmController(): DmController {
   const { color: markerColor, size: markerSize, letter: markerLetter } = markerTool;
   const markerSelected = selectedMarkerId !== null;
   const canClearMarkers = markers.length > 0;
-  const tools = useMemo<DmTools>(
+  const tools = useMemo<GmTools>(
     () => ({
       hasMap,
       tool,
@@ -2094,7 +2094,7 @@ export function useDmController(): DmController {
     toggleFillScreen: handleToggleFillScreen,
     trueScale: handleTrueScale,
   });
-  const playerView = useMemo<DmPlayerView>(
+  const playerView = useMemo<GmPlayerView>(
     () => ({
       zoom,
       zoomLocked,
@@ -2125,7 +2125,7 @@ export function useDmController(): DmController {
     () => slideshowListing && { folderName: slideshowListing.folderName, count: slideshowListing.count },
     [slideshowListing],
   );
-  const playerScreen = useMemo<DmPlayerScreen>(
+  const playerScreen = useMemo<GmPlayerScreen>(
     () => ({
       playerOpen,
       blackout,
@@ -2172,7 +2172,7 @@ export function useDmController(): DmController {
     setPortraitRotation: (value: number) => updateSettings({ portraitRotation: value }),
     setFrameColor: (color: FrameColor) => updateSettings({ frameColor: color }),
   });
-  const settingsGroup = useMemo<DmSettings>(
+  const settingsGroup = useMemo<GmSettings>(
     () => ({
       showLibrary,
       interfaceHidden,
@@ -2230,7 +2230,7 @@ export function useDmController(): DmController {
   );
 
   // Nothing but actions, so always the same object
-  const appCommands: DmApp = useHandlers({
+  const appCommands: GmApp = useHandlers({
     openSettings: () => setDialog('settings'),
     openShortcuts: () => setDialog('shortcuts'),
     openWelcome: () => setDialog('welcome'),
@@ -2256,7 +2256,7 @@ export function useDmController(): DmController {
     close: () => setDialog(null),
     setShowWelcome: (show: boolean) => updateSettings({ showWelcome: show }),
   });
-  const dialogs = useMemo<DmDialogs>(
+  const dialogs = useMemo<GmDialogs>(
     () => ({
       open: dialog,
       viewportSize,
@@ -2276,7 +2276,7 @@ export function useDmController(): DmController {
     remove: () => void saveGrid(null),
     cancel: () => setCalibration(null),
   });
-  const calibrationGroup: DmCalibration | null = calibration
+  const calibrationGroup: GmCalibration | null = calibration
     ? {
         calibration,
         preview: calibrationPreview,

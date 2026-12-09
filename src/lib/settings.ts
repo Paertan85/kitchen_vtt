@@ -1,6 +1,6 @@
 // The app's settings: one rule per setting, giving its default and how a
 // stored or sent value is checked. The main process uses the rules both to
-// read index.json and to accept a change from the DM window, and the DM window
+// read index.json and to accept a change from the GM window, and the GM window
 // starts from the defaults, so a new setting is added here and nowhere else
 // (besides its type in LibrarySettings).
 //
@@ -26,13 +26,13 @@ export const isLibraryId = (value: unknown): value is string =>
 /** Settings only the main process sets: the slideshow folder and the player window's screen. */
 type MainOnly = 'slideshowFolder' | 'playerDisplayId';
 
-/** The settings the DM sets: everything but the loaded map, the map order and the main process's own. */
+/** The settings the GM sets: everything but the loaded map, the map order and the main process's own. */
 export type Preferences = Omit<LibrarySettings, 'currentMapId' | 'mapOrder' | MainOnly>;
 
 /**
- * Settings that a change from the DM window may set. The slideshow folder is
- * a path, so only the main process sets it, from the folder the DM chose; the
- * player window's screen it sets when the DM picks one.
+ * Settings that a change from the GM window may set. The slideshow folder is
+ * a path, so only the main process sets it, from the folder the GM chose; the
+ * player window's screen it sets when the GM picks one.
  */
 export type SettingsPatch = Partial<Omit<LibrarySettings, 'mapOrder' | MainOnly>>;
 
@@ -110,7 +110,7 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   pingColor: { default: DEFAULT_PING_COLOR, parse: (value) => (isPingColor(value) ? value : undefined) },
   fogNewMaps: { default: false, parse: boolean },
   areaSquares: { default: 'off', parse: (value) => (isAreaSquaresMode(value) ? value : undefined) },
-  // Markers stand out for the DM; effects and spell areas leave the map readable under them
+  // Markers stand out for the GM; effects and spell areas leave the map readable under them
   markerOpacity: { default: 0.55, parse: parseOpacity },
   effectOpacity: { default: 0.35, parse: parseOpacity },
   areaOpacity: { default: 0.35, parse: parseOpacity },
@@ -166,7 +166,7 @@ export function normalizeSettings(stored: unknown): LibrarySettings {
 
 /**
  * The valid part of a change: unknown keys and invalid values are left out.
- * The map order is not a setting the DM sends; it goes through reorderMaps,
+ * The map order is not a setting the GM sends; it goes through reorderMaps,
  * and the slideshow folder through the main process's folder dialog.
  */
 export function cleanSettingsPatch(patch: unknown): SettingsPatch {

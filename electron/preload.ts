@@ -108,7 +108,7 @@ const api = {
   /** Opens a folder dialog and keeps the folder chosen; its listing, or null if cancelled. */
   chooseSlideshowFolder: (): Promise<SlideshowListing | null> => ipcRenderer.invoke('slideshow:chooseFolder'),
   revealSlideshowFolder: (): Promise<boolean> => ipcRenderer.invoke('slideshow:revealFolder'),
-  /** Player window → DM window: the next picture of this listing is on screen, for a new rule hint. */
+  /** Player window → GM window: the next picture of this listing is on screen, for a new rule hint. */
   sendSlideshowPictureShown: (listing: string): void => ipcRenderer.send('slideshow:pictureShown', listing),
   onSlideshowPictureShown: (callback: (listing: string) => void) =>
     subscribe('slideshow:pictureShown', callback),
@@ -128,31 +128,31 @@ const api = {
   matchPlayerWindowToScreen: (): Promise<{ width: number; height: number } | null> =>
     ipcRenderer.invoke('player:matchScreen'),
   /**
-   * Hold: the player screen keeps showing the map as it is now, while the DM
-   * window moves on; false shows players what the DM window has.
+   * Hold: the player screen keeps showing the map as it is now, while the GM
+   * window moves on; false shows players what the GM window has.
    */
   holdPlayer: (hold: boolean): void => ipcRenderer.send('player:hold', hold),
   /** Main process → player window: Hold was let go, so what changed meanwhile fades in through black. */
   onMapFade: (callback: () => void) => subscribe('player:fade', callback),
-  /** DM window → player window: the full render state. */
+  /** GM window → player window: the full render state. */
   sendMapState: (state: MapState): void => ipcRenderer.send('player:state', state),
   onMapState: (callback: (state: MapState) => void) => subscribe('player:state', callback),
-  /** DM window → player window: the Measure tool's ruler, or null to hide it. */
+  /** GM window → player window: the Measure tool's ruler, or null to hide it. */
   sendRuler: (ruler: RulerState | null): void => ipcRenderer.send('ruler:update', ruler),
   onRuler: (callback: (ruler: RulerState | null) => void) => subscribe('ruler:update', callback),
-  /** DM window → player window: a circle ping on the map (map pixels). */
+  /** GM window → player window: a circle ping on the map (map pixels). */
   sendPing: (mark: PingMark): void => ipcRenderer.send('ping:show', mark),
   onPing: (callback: (mark: PingMark) => void) => subscribe('ping:show', callback),
-  /** DM window → player window: where the ping dot is, or null when it is let go. */
+  /** GM window → player window: where the ping dot is, or null when it is let go. */
   sendPingDot: (dot: PingMark | null): void => ipcRenderer.send('ping:dot', dot),
   onPingDot: (callback: (dot: PingMark | null) => void) => subscribe('ping:dot', callback),
   /** Player window, on start-up: everything it shows, for the map on screen. */
   requestPlayerSync: (): Promise<PlayerSync> => ipcRenderer.invoke('player:requestSync'),
-  /** Player window → DM window: the handout was dismissed (Esc or its button). */
+  /** Player window → GM window: the handout was dismissed (Esc or its button). */
   closeHandout: (): void => ipcRenderer.send('handout:close'),
   onHandoutClosed: (callback: () => void) => subscribe('handout:close', callback),
 
-  // ─── Fog of war (DM window → player window) ─────────────────────────────────
+  // ─── Fog of war (GM window → player window) ─────────────────────────────────
 
   /** A different map was loaded: the player clears its fog until a snapshot arrives. */
   sendFogReset: (): void => ipcRenderer.send('fog:reset'),
@@ -161,14 +161,14 @@ const api = {
   sendFogSnapshot: (snapshot: FogSnapshot): void => ipcRenderer.send('fog:snapshot', snapshot),
   onFogSnapshot: (callback: (snapshot: FogSnapshot) => void) => subscribe('fog:snapshot', callback),
 
-  // ─── Painted effects (DM window → player window) ────────────────────────────
+  // ─── Painted effects (GM window → player window) ────────────────────────────
 
   /** The whole effect layer after each change (null: empty). Saved when `persist` is set. */
   sendEffectsSnapshot: (snapshot: EffectSnapshot): void => ipcRenderer.send('effects:snapshot', snapshot),
   onEffectsSnapshot: (callback: (snapshot: EffectSnapshot) => void) =>
     subscribe('effects:snapshot', callback),
 
-  // ─── Lighting (DM window → player window) ───────────────────────────────────
+  // ─── Lighting (GM window → player window) ───────────────────────────────────
 
   /** The loaded map's lights and darkness (src/lib/lighting.ts), or null for none. */
   sendLighting: (lighting: PlayerLighting | null): void => ipcRenderer.send('scene:lighting', lighting),
@@ -176,10 +176,10 @@ const api = {
 
   // ─── Player viewport ────────────────────────────────────────────────────────
 
-  /** Player window → DM window: the viewport size, so the DM can draw the frame. */
+  /** Player window → GM window: the viewport size, so the GM can draw the frame. */
   sendViewportSize: (width: number, height: number): void => ipcRenderer.send('viewport:size', width, height),
   onViewportSize: (callback: (width: number, height: number) => void) => subscribe('viewport:size', callback),
-  /** DM window → player window: the framed area's top-left corner. */
+  /** GM window → player window: the framed area's top-left corner. */
   sendViewportPan: (x: number, y: number): void => ipcRenderer.send('viewport:pan', x, y),
   onViewportPan: (callback: (x: number, y: number) => void) => subscribe('viewport:pan', callback),
 

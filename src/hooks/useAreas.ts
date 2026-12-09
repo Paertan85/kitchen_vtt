@@ -1,4 +1,4 @@
-// The spell areas on the loaded map, in the DM window: the list, the selected
+// The spell areas on the loaded map, in the GM window: the list, the selected
 // one, and every edit. The geometry and the editing steps are pure functions
 // in lib/areas.ts; this hook keeps the state and keeps it cheap:
 //
@@ -24,7 +24,7 @@ import {
 import { notify } from '../ui/notify';
 
 export interface Areas {
-  /** The areas as the DM window shows them */
+  /** The areas as the GM window shows them */
   areas: SpellArea[];
   /** The areas as the player screen shows them: unchanged while one is dragged */
   shownToPlayers: SpellArea[];
@@ -35,7 +35,7 @@ export interface Areas {
   /**
    * Add a shape at `center` (map pixels), or further down and to the right
    * on screen while another area is there, pointing right on screen; false
-   * when the map is full. `displayScale` (screen px per map px in the DM
+   * when the map is full. `displayScale` (screen px per map px in the GM
    * view) keeps shapes added one after another far enough apart to grab.
    */
   add: (shape: AreaShape, center: Point, kind: EffectKind, displayScale: number) => boolean;
@@ -59,7 +59,7 @@ export interface Areas {
 /** `media`: the map's natural size, so new areas are always placed on it; null until it has loaded. */
 export function useAreas(grid: MapGrid | null, orientation: Orientation, media: Size | null): Areas {
   const [areas, setAreas] = useState<SpellArea[]>([]);
-  // While the DM drags an area, players keep seeing it where it was
+  // While the GM drags an area, players keep seeing it where it was
   const [playerAreas, setPlayerAreas] = useState<SpellArea[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const areasRef = useRef<SpellArea[]>([]);

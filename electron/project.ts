@@ -107,9 +107,9 @@ interface ProjectMapRecord {
   mirrorVertical: boolean;
   grid: MapGrid | null;
   circles: ProjectArea[];
-  /** DM-only fog rooms; optional, so older readers ignore them (and show players nothing) */
+  /** GM-only fog rooms; optional, so older readers ignore them (and show players nothing) */
   rooms?: FogRoom[];
-  /** DM-only markers; optional, so older readers ignore them (and show players nothing) */
+  /** GM-only markers; optional, so older readers ignore them (and show players nothing) */
   markers?: MapMarker[];
   /** Time of day and brightness; optional, so older readers show the map as it is */
   timeOfDay?: TimeOfDay;
@@ -119,7 +119,7 @@ interface ProjectMapRecord {
   thumb?: string;
   fog?: string;
   effects?: string;
-  /** Walls, doors and lights (from a Universal VTT file); optional, DM-only, so older readers ignore it */
+  /** Walls, doors and lights (from a Universal VTT file); optional, GM-only, so older readers ignore it */
   scene?: string;
 }
 

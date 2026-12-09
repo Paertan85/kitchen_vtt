@@ -47,7 +47,7 @@ import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness }
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Must run before `ready`: lets the windows load library media by id. CORS is
-// enabled (the handler answers with Access-Control-Allow-Origin) for the DM
+// enabled (the handler answers with Access-Control-Allow-Origin) for the GM
 // window's fetch of a GIF, WebP or BMP to draw its thumbnail, as its file://
 // page makes that fetch cross-origin. Only the app's own pages load here.
 protocol.registerSchemesAsPrivileged([
@@ -83,8 +83,8 @@ const iconFile = path.join(
 const windowIcon =
   (process.platform === 'linux' || !app.isPackaged) && existsSync(iconFile) ? iconFile : undefined;
 
-/** The DM window's preferred size, shrunk to fit small screens such as the Steam Deck's 1280×800. */
-const DM_WINDOW = { width: 1280, height: 860 };
+/** The GM window's preferred size, shrunk to fit small screens such as the Steam Deck's 1280×800. */
+const GM_WINDOW = { width: 1280, height: 860 };
 
 // Matches the UI's background colour, so windows don't flash white on open
 const WINDOW_BACKGROUND = '#131417';
@@ -92,18 +92,18 @@ const WINDOW_BACKGROUND = '#131417';
 const MAP_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'webm', ...UVTT_EXTENSIONS];
 const HANDOUT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
 
-let dmWindow: BrowserWindow | null = null;
+let gmWindow: BrowserWindow | null = null;
 let playerWindow: BrowserWindow | null = null;
 // The display the player window opens on (see openPlayerWindow): the one it was
-// on when it last closed in this session, else the one the DM last chose in its
+// on when it last closed in this session, else the one the GM last chose in its
 // menu, which is kept in the library (read once the app is ready)
 let lastPlayerDisplayId: number | null = null;
 
 // Everything the player screen shows, so a player window that opens or
 // reloads later starts in sync (see "Player window and relayed messages")
 const latest: PlayerSync = { state: null, pan: null, fog: null, effects: null, lighting: null };
-// While the DM holds the player screen (Hold, H): what it showed then, which
-// it keeps showing while `latest` follows the DM window; null when not held
+// While the GM holds the player screen (Hold, H): what it showed then, which
+// it keeps showing while `latest` follows the GM window; null when not held
 let held: PlayerSync | null = null;
 
 const webPreferences = (): Electron.WebPreferences => ({
@@ -140,7 +140,7 @@ function loadPage(target: BrowserWindow, mode?: 'view') {
 
 /**
  * Hide a window's menu bar for good. Its shortcuts still work, but Alt (move
- * and zoom the player view) must not pop it up: over the DM window's layout,
+ * and zoom the player view) must not pop it up: over the GM window's layout,
  * or on the table screen. On Windows a hidden menu still takes focus when Alt
  * is released, so the bare Alt release is swallowed and the page is told
  * instead. The press goes through: swallowing it would also drop its release
@@ -157,47 +157,47 @@ function hideMenuBar(target: BrowserWindow) {
 
 const isOpen = (target: BrowserWindow | null): target is BrowserWindow => !!target && !target.isDestroyed();
 const sendToDm = (channel: string, ...args: unknown[]) => {
-  if (isOpen(dmWindow)) dmWindow.webContents.send(channel, ...args);
+  if (isOpen(gmWindow)) gmWindow.webContents.send(channel, ...args);
 };
 const sendToPlayer = (channel: string, ...args: unknown[]) => {
   if (isOpen(playerWindow)) playerWindow.webContents.send(channel, ...args);
 };
 
-function createDmWindow() {
+function createGmWindow() {
   const area = screen.getPrimaryDisplay().workArea;
-  const tooSmall = area.width < DM_WINDOW.width || area.height < DM_WINDOW.height;
-  dmWindow = new BrowserWindow({
+  const tooSmall = area.width < GM_WINDOW.width || area.height < GM_WINDOW.height;
+  gmWindow = new BrowserWindow({
     title: 'Kitchen VTT',
     // In development and test runs, open at the left edge rather than centred,
     // so the window doesn't cover a terminal or chat kept on the right
     ...(app.isPackaged ? {} : { x: area.x, y: area.y }),
-    width: Math.min(DM_WINDOW.width, area.width),
-    height: Math.min(DM_WINDOW.height, area.height),
+    width: Math.min(GM_WINDOW.width, area.width),
+    height: Math.min(GM_WINDOW.height, area.height),
     minWidth: 960,
     minHeight: 620,
     icon: windowIcon,
     backgroundColor: WINDOW_BACKGROUND,
     webPreferences: webPreferences(),
   });
-  hideMenuBar(dmWindow);
+  hideMenuBar(gmWindow);
   // On a screen smaller than the preferred size, use all of it
-  if (tooSmall) dmWindow.maximize();
-  lockDownNavigation(dmWindow);
-  dmWindow.on('closed', () => {
-    dmWindow = null;
+  if (tooSmall) gmWindow.maximize();
+  lockDownNavigation(gmWindow);
+  gmWindow.on('closed', () => {
+    gmWindow = null;
     // A player screen without its controlling window is a dead end
     if (isOpen(playerWindow)) playerWindow.close();
   });
-  loadPage(dmWindow);
+  loadPage(gmWindow);
 }
 
-/** The display the DM window is on, or null when it is closed. */
-const dmDisplayId = () => (isOpen(dmWindow) ? screen.getDisplayMatching(dmWindow.getBounds()).id : null);
+/** The display the GM window is on, or null when it is closed. */
+const gmDisplayId = () => (isOpen(gmWindow) ? screen.getDisplayMatching(gmWindow.getBounds()).id : null);
 
 /**
  * Open the player window, or bring it to the front. With a second display (a
  * TV beside the laptop) it opens full screen there, on the one it was last on;
- * on a single screen it opens in a window. `display` is one the DM chose.
+ * on a single screen it opens in a window. `display` is one the GM chose.
  */
 function openPlayerWindow(display?: Electron.Display) {
   if (isOpen(playerWindow)) {
@@ -207,9 +207,9 @@ function openPlayerWindow(display?: Electron.Display) {
     return;
   }
 
-  const target = display ?? pickPlayerDisplay(screen.getAllDisplays(), dmDisplayId(), lastPlayerDisplayId);
+  const target = display ?? pickPlayerDisplay(screen.getAllDisplays(), gmDisplayId(), lastPlayerDisplayId);
   const placement = target
-    ? placementOn(target, dmDisplayId())
+    ? placementOn(target, gmDisplayId())
     : { bounds: PLAYER_WINDOW, fullscreen: false };
   const created = new BrowserWindow({
     title: 'Kitchen VTT — Player Screen',
@@ -243,11 +243,11 @@ function openPlayerWindow(display?: Electron.Display) {
 
 /**
  * Put the open player window on another display: full screen there, or in a
- * window on the DM window's display. A full-screen window leaves full screen
+ * window on the GM window's display. A full-screen window leaves full screen
  * first (on macOS that is animated, so the move waits for it to end).
  */
 function movePlayerWindow(target: BrowserWindow, display: Electron.Display) {
-  const { bounds, fullscreen } = placementOn(display, dmDisplayId());
+  const { bounds, fullscreen } = placementOn(display, gmDisplayId());
   let placed = false;
   const place = () => {
     if (placed || target.isDestroyed()) return;
@@ -268,7 +268,7 @@ function movePlayerWindow(target: BrowserWindow, display: Electron.Display) {
 
 // ─── Fog and effect persistence ───────────────────────────────────────────────
 //
-// The DM window encodes the fog mask (or effect layer) once per change and
+// The GM window encodes the fog mask (or effect layer) once per change and
 // sends it here. The snapshot is relayed to the player window immediately and
 // saved to disk after a short pause (see delayedSave.ts).
 
@@ -280,12 +280,12 @@ const flushAllSaves = () => Promise.all([fogSaves.flush(), effectSaves.flush()])
 
 // ─── Player window and relayed messages ───────────────────────────────────────
 //
-// What the DM window sends for the player screen is checked before it is kept
+// What the GM window sends for the player screen is checked before it is kept
 // or passed on, like everything else that arrives over IPC.
 //
 // One rule decides what reaches the player screen: a fog or effects snapshot
 // names its map, and is shown only while that map is on screen. Snapshots are
-// encoded in the background, so one can arrive after the DM has moved on: it
+// encoded in the background, so one can arrive after the GM has moved on: it
 // is still saved, but never shown over another map, where it would uncover
 // the wrong parts. The player window checks the same, and `latest` only ever
 // holds what belongs to the map on screen: a new map starts it afresh.
@@ -375,7 +375,7 @@ function normalizePlayerGrid(value: unknown): PlayerGrid | null {
   const { cell, offsetX, offsetY } = value as Record<string, unknown>;
   if (!isFiniteNumber(cell) || cell < 4 || cell > 100_000) return null;
   if (!isFiniteNumber(offsetX) || !isFiniteNumber(offsetY)) return null;
-  // Within one square, as the DM window keeps them
+  // Within one square, as the GM window keeps them
   return { cell, offsetX: ((offsetX % cell) + cell) % cell, offsetY: ((offsetY % cell) + cell) % cell };
 }
 
@@ -395,13 +395,13 @@ ipcMain.handle('player:open', async () => {
 ipcMain.handle('player:listScreens', async (): Promise<PlayerScreenOption[]> =>
   screenOptions(
     screen.getAllDisplays(),
-    dmDisplayId(),
+    gmDisplayId(),
     isOpen(playerWindow) ? screen.getDisplayMatching(playerWindow.getBounds()).id : null,
     lastPlayerDisplayId,
   ),
 );
 
-// The DM chose a screen: the player window opens there, or moves there if it
+// The GM chose a screen: the player window opens there, or moves there if it
 // is open, and opens there from now on
 ipcMain.handle('player:openOn', async (_event, id: unknown) => {
   const display = isDisplayId(id) ? screen.getAllDisplays().find((entry) => entry.id === id) : undefined;
@@ -414,7 +414,7 @@ ipcMain.handle('player:openOn', async (_event, id: unknown) => {
   return true;
 });
 
-// The DM window hears it has closed through 'player:closed', as when it is closed by hand
+// The GM window hears it has closed through 'player:closed', as when it is closed by hand
 ipcMain.handle('player:close', async () => {
   if (isOpen(playerWindow)) playerWindow.close();
   return true;
@@ -446,20 +446,20 @@ ipcMain.handle('player:matchScreen', async () => {
   return { width, height };
 });
 
-/** Whether `mapId` is the map loaded in the DM window, which is on the player screen unless it is held. */
+/** Whether `mapId` is the map loaded in the GM window, which is on the player screen unless it is held. */
 const isShown = (mapId: string) => latest.state?.mediaUrl === mediaUrlOf(mapId);
 
 // ─── Hold ─────────────────────────────────────────────────────────────────────
 //
 // Held, the player screen keeps the map, framing, fog, effects and spell areas
-// it had, while the DM loads and prepares another map (or the same one). What
+// it had, while the GM loads and prepares another map (or the same one). What
 // covers the map still gets through: a handout, the blackout, the slideshow and
 // the kill screen. Everything else is kept in `latest` as usual (and fog and
 // effects saved), and sent all at once when the hold is let go.
 
 /**
  * For each part of the player state: whether players keep it from when the
- * map was held (what the held map shows), or get the DM window's at once
+ * map was held (what the held map shows), or get the GM window's at once
  * (what covers the map, and settings). A new part needs its choice here, or
  * the app doesn't compile.
  */
@@ -491,14 +491,14 @@ const HELD_FIELDS = (Object.keys(WHILE_HELD) as (keyof MapState)[]).filter(
   (field) => WHILE_HELD[field] === 'held',
 );
 
-/** The state the player screen gets: the DM window's, with the held map in it while held. */
+/** The state the player screen gets: the GM window's, with the held map in it while held. */
 function shownState(state: MapState): MapState {
   const kept = held?.state;
   if (!kept) return state;
   return { ...state, ...Object.fromEntries(HELD_FIELDS.map((field) => [field, kept[field]])) };
 }
 
-/** Whether the held map, its framing, fog or effects differ from what the DM window has now. */
+/** Whether the held map, its framing, fog or effects differ from what the GM window has now. */
 function heldChanged(kept: PlayerSync): boolean {
   const before = kept.state;
   const now = latest.state;
@@ -521,13 +521,13 @@ const shownSync = (): PlayerSync =>
 ipcMain.on('player:hold', (_event, hold: unknown) => {
   if (hold === true && !held) {
     held = { ...latest };
-    // The ruler and the ping dot belong to the DM's map
+    // The ruler and the ping dot belong to the GM's map
     sendToPlayer('ruler:update', null);
     sendToPlayer('ping:dot', null);
   } else if (hold === false && held) {
     const changed = heldChanged(held);
     held = null;
-    // Through black, unless the DM changed nothing while it was held
+    // Through black, unless the GM changed nothing while it was held
     if (changed) sendToPlayer('player:fade');
     // Everything at once, the state first so the rest is checked against its map
     if (latest.state) sendToPlayer('player:state', latest.state);
@@ -542,7 +542,7 @@ ipcMain.on('player:hold', (_event, hold: unknown) => {
 ipcMain.on('player:state', (_event, value: unknown) => {
   const state = normalizeMapState(value);
   if (!state) return;
-  // Another map: what was kept belongs to the old one, and the DM window
+  // Another map: what was kept belongs to the old one, and the GM window
   // sends the new map's pan, fog and effects once it has loaded
   if (state.mediaUrl !== latest.state?.mediaUrl)
     Object.assign(latest, { pan: null, fog: null, effects: null });
@@ -587,7 +587,7 @@ function normalizePing(value: unknown): PingMark | null {
   return isFiniteNumber(x) && isFiniteNumber(y) && isPingColor(color) ? { x, y, color } : null;
 }
 
-// Pings are only relayed, while the DM window shows its map to the players:
+// Pings are only relayed, while the GM window shows its map to the players:
 // a circle, and the dot as it moves (null: let go)
 ipcMain.on('ping:show', (_event, value: unknown) => {
   const ping = normalizePing(value);
@@ -604,7 +604,7 @@ ipcMain.on('ping:dot', (_event, value: unknown) => {
 ipcMain.on('handout:close', () => sendToDm('handout:close'));
 
 // The player screen says when a slideshow showing a hint moves on to the next
-// picture, so the DM window picks the next hint; only for the slideshow on screen
+// picture, so the GM window picks the next hint; only for the slideshow on screen
 ipcMain.on('slideshow:pictureShown', (_event, listing: unknown) => {
   if (isListingName(listing) && latest.state?.hint && latest.state.slideshow?.listing === listing) {
     sendToDm('slideshow:pictureShown', listing);
@@ -655,7 +655,7 @@ ipcMain.on('viewport:size', (_event, width: unknown, height: unknown) => {
 ipcMain.on('viewport:pan', (_event, x: unknown, y: unknown) => {
   if (!isFiniteNumber(x) || !isFiniteNumber(y)) return;
   // Kept like the rest: a player window that reloads reports the same size
-  // as before, so nothing in the DM window would send the pan again
+  // as before, so nothing in the GM window would send the pan again
   latest.pan = { x, y };
   if (!held) sendToPlayer('viewport:pan', x, y);
 });
@@ -674,7 +674,7 @@ ipcMain.handle('window:isFullScreen', async (event) => {
   return target ? target.isFullScreen() : false;
 });
 
-// The DM window's menu bar is hidden, so its useful commands live in the
+// The GM window's menu bar is hidden, so its useful commands live in the
 // settings menu. They act on the window that asks.
 ipcMain.on('window:reload', (event) => event.sender.reload());
 ipcMain.on('window:toggleDevTools', (event) => event.sender.toggleDevTools());
@@ -719,7 +719,7 @@ function pastedName(now = new Date()) {
 }
 
 /**
- * Add a picture pasted in the DM window (a screenshot, say), which has no file
+ * Add a picture pasted in the GM window (a screenshot, say), which has no file
  * of its own: its bytes are written to a file of their own first, and added
  * from there like any other file, which checks what they are.
  */
@@ -739,8 +739,8 @@ async function importPasted(kind: unknown, bytes: unknown): Promise<ImportResult
 }
 
 async function importFromDialog(kind: 'map' | 'handout'): Promise<ImportResult | null> {
-  if (!isOpen(dmWindow)) return null;
-  const chosen = await dialog.showOpenDialog(dmWindow, {
+  if (!isOpen(gmWindow)) return null;
+  const chosen = await dialog.showOpenDialog(gmWindow, {
     title: kind === 'map' ? 'Add maps' : 'Add handouts',
     properties: ['openFile', 'multiSelections'],
     filters:
@@ -811,15 +811,15 @@ ipcMain.handle('library:revealFolder', async () => {
 
 // ─── Slideshow ────────────────────────────────────────────────────────────────
 //
-// The DM window asks for a listing when the slideshow starts; the folder's path
+// The GM window asks for a listing when the slideshow starts; the folder's path
 // never leaves this process (see slideshow.ts).
 
 ipcMain.handle('slideshow:list', async (): Promise<SlideshowListing> => library.listSlideshow());
 
 /** Choose the slideshow folder in a dialog; its listing, or null if cancelled. */
 ipcMain.handle('slideshow:chooseFolder', async (): Promise<SlideshowListing | null> => {
-  if (!isOpen(dmWindow)) return null;
-  const chosen = await dialog.showOpenDialog(dmWindow, {
+  if (!isOpen(gmWindow)) return null;
+  const chosen = await dialog.showOpenDialog(gmWindow, {
     title: 'Slideshow folder',
     buttonLabel: 'Choose folder',
     defaultPath: await library.slideshowFolder(),
@@ -859,9 +859,9 @@ const projectErrorMessage = (err: unknown, fallback: string) => {
 ipcMain.handle(
   'library:exportProject',
   async (): Promise<ProjectResult<{ maps: number; handouts: number }> | null> => {
-    if (!isOpen(dmWindow)) return null;
+    if (!isOpen(gmWindow)) return null;
     const date = new Date().toISOString().slice(0, 10);
-    const chosen = await dialog.showSaveDialog(dmWindow, {
+    const chosen = await dialog.showSaveDialog(gmWindow, {
       title: 'Export project',
       buttonLabel: 'Export',
       defaultPath: path.join(app.getPath('documents'), `Kitchen VTT project ${date}.${PROJECT_EXTENSION}`),
@@ -880,8 +880,8 @@ ipcMain.handle(
 );
 
 ipcMain.handle('library:importProject', async (): Promise<ProjectResult<ProjectImportSummary> | null> => {
-  if (!isOpen(dmWindow)) return null;
-  const chosen = await dialog.showOpenDialog(dmWindow, {
+  if (!isOpen(gmWindow)) return null;
+  const chosen = await dialog.showOpenDialog(gmWindow, {
     title: 'Import project',
     buttonLabel: 'Import',
     properties: ['openFile'],
@@ -934,12 +934,12 @@ app.on('window-all-closed', () => {
 });
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createDmWindow();
+  if (BrowserWindow.getAllWindows().length === 0) createGmWindow();
 });
 
 // Write any waiting fog or effects save, and finish one being written, before
 // the process exits: cut short, the file would be lost. The same goes for an
-// index write, such as the view save the DM window sends as it closes.
+// index write, such as the view save the GM window sends as it closes.
 let quitAfterFlush = false;
 app.on('before-quit', (event) => {
   if (quitAfterFlush || (!fogSaves.isBusy() && !effectSaves.isBusy() && !library.isIndexBusy())) return;
@@ -955,7 +955,7 @@ app.whenReady().then(async () => {
   await library.moveLibraryFromOldName();
   // The menu bar is never shown; the menu only provides these shortcuts. It
   // leaves out Electron's page zoom (Ctrl+= / Ctrl+- / Ctrl+0): that zooms
-  // every window, the player screen too, and the DM window uses those keys to
+  // every window, the player screen too, and the GM window uses those keys to
   // zoom its own view of the map.
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1012,5 +1012,5 @@ app.whenReady().then(async () => {
       lastPlayerDisplayId ??= id;
     })
     .catch(() => undefined);
-  createDmWindow();
+  createGmWindow();
 });

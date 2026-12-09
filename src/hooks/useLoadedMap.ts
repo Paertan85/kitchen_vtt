@@ -1,11 +1,11 @@
-// The map loaded in the DM window: its media and the per-map view the DM
+// The map loaded in the GM window: its media and the per-map view the GM
 // changes (zoom, orientation, grid, fog rooms, markers, time of day), held as one object.
 //
 // Loading and unloading replace the whole object, so no per-map value can be
 // left over from the previous map: a new field gets its value from the
 // library entry in `loadedFrom`, or the type check fails. The player frame's
 // pan, the fog, the effects and the spell areas have their own owners and are
-// restored by loadMap in useDmController.
+// restored by loadMap in useGmController.
 
 import { useCallback, useState } from 'react';
 import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MapScene, MediaType } from '../types/map';
@@ -25,9 +25,9 @@ export interface LoadedMap {
   mirrorHorizontal: boolean;
   mirrorVertical: boolean;
   grid: MapGrid | null;
-  /** Fog rooms marked out on the map; only the DM sees them */
+  /** Fog rooms marked out on the map; only the GM sees them */
   rooms: FogRoom[];
-  /** The DM's markers on the map; only the DM sees them */
+  /** The GM's markers on the map; only the GM sees them */
   markers: MapMarker[];
   /** Time of day and brightness on the player screen */
   timeOfDay: TimeOfDay;

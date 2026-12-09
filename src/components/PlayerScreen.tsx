@@ -1,6 +1,6 @@
 // The player screen: shows the framed part of the map with solid black fog,
 // plus handouts, blackout, the slideshow and the kill screen. Everything is
-// driven from the DM window over IPC; this window only reports its size back.
+// driven from the GM window over IPC; this window only reports its size back.
 //
 // Its two buttons (full screen, close handout) fade out when the mouse is idle,
 // so players see nothing but the map. A double-click anywhere else also
@@ -86,12 +86,12 @@ export function PlayerScreen() {
   const [mediaSize, setMediaSize] = useState<Size | null>(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
-  // The DM's ruler, when they show it to players (map pixels)
+  // The GM's ruler, when they show it to players (map pixels)
   const [ruler, setRuler] = useState<RulerState | null>(null);
-  // The DM's circle pings (map pixels), each removed when its animation ends
+  // The GM's circle pings (map pixels), each removed when its animation ends
   const [pings, setPings] = useState<(PingMark & { id: number })[]>([]);
   const pingIdRef = useRef(0);
-  // The DM's ping dot and its trail, drawn only while it moves or fades
+  // The GM's ping dot and its trail, drawn only while it moves or fades
   const trailCanvasRef = useRef<HTMLCanvasElement>(null);
   const trailRef = useRef<PingTrail | null>(null);
   // For the trail, which draws outside renders: map pixels → this window's,
@@ -114,12 +114,12 @@ export function PlayerScreen() {
   const effectsCanvasRef = useRef<HTMLCanvasElement>(null);
   const latestEffectsRef = useRef<string | null>(null);
   const effectsSeqRef = useRef(0);
-  // Lighting: the latest the DM window sent (for whichever map it names), and
+  // Lighting: the latest the GM window sent (for whichever map it names), and
   // the one drawn over the map on screen
   const latestLightingRef = useRef<PlayerLighting | null>(null);
   const [shownLighting, setShownLighting] = useState<PlayerLighting | null>(null);
   const lightingCanvasRef = useRef<HTMLCanvasElement>(null);
-  // The kill screen shown, and the one fading out after the DM hid it
+  // The kill screen shown, and the one fading out after the GM hid it
   const killScreenRef = useRef<KillScreen | null>(null);
   const [leavingKillScreen, setLeavingKillScreen] = useState<KillScreen | null>(null);
   const endKillScreen = useCallback(() => setLeavingKillScreen(null), []);
@@ -201,7 +201,7 @@ export function PlayerScreen() {
     return canvas && canvas.width > 0 ? canvas.getContext('2d') : null;
   };
 
-  // The DM's whole stroke arrives as one snapshot, so a room is revealed at once
+  // The GM's whole stroke arrives as one snapshot, so a room is revealed at once
   const applySnapshot = async (dataUrl: string) => {
     if (!fogContext() || fadingOut()) return;
     const seq = ++snapshotSeqRef.current;
@@ -409,7 +409,7 @@ export function PlayerScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Report the viewport size so the DM window can draw the frame
+  // Report the viewport size so the GM window can draw the frame
   useEffect(() => {
     const element = mainRef.current;
     if (!element) return;
@@ -628,7 +628,7 @@ export function PlayerScreen() {
               opacity={state.areaOpacity}
               squareOpacity={state.squareOpacity}
               squaresOnly={state.areaSquaresOnly}
-              // The same size at any zoom as the DM's dot
+              // The same size at any zoom as the GM's dot
               originRadius={ORIGIN_DOT_PX / 2 / state.zoom}
             />
             {state.grid && <MapGridLines grid={state.grid} zoom={state.zoom} />}
@@ -708,7 +708,7 @@ export function PlayerScreen() {
           // A new listing starts again from its first picture
           key={state.slideshow.listing}
           {...state.slideshow}
-          // Only while a hint shows: the DM window then picks the next one
+          // Only while a hint shows: the GM window then picks the next one
           onPictureShown={state.hint ? reportPictureShown : undefined}
         />
       )}
@@ -748,7 +748,7 @@ const SLIDE_FADE_MS = 800;
  * picture is kept apart from that moment. One timer, started once a picture
  * has loaded, so a large one still gets its full time; none for a single
  * picture, and nothing runs once the slideshow is hidden. Memoized on plain
- * values: the DM framing the next map meanwhile re-renders this window often.
+ * values: the GM framing the next map meanwhile re-renders this window often.
  */
 const SlideshowOverlay = memo(function SlideshowOverlay({
   listing,
@@ -904,7 +904,7 @@ const KILL_SCREEN_FADE_OUT_MS = 700;
 
 interface KillScreenProps {
   killScreen: KillScreen;
-  /** Hidden by the DM: fading back to the map */
+  /** Hidden by the GM: fading back to the map */
   leaving: boolean;
   /** The fade back is over */
   onGone: () => void;

@@ -1,7 +1,7 @@
-// What each bar and panel of the DM window is for, opened with the ? button
+// What each bar and panel of the GM window is for, opened with the ? button
 // at its end (HelpButton). The tooltips say what one button does and the line
 // at the bottom of the map how the current tool takes the mouse; this puts a
-// whole bar together, for a DM who doesn't know where to start. Keys are
+// whole bar together, for a GM who doesn't know where to start. Keys are
 // written for Windows; keyLabel turns them into a Mac's when shown.
 //
 // Keep it in step with the manual (docs/MANUAL.md) and the tooltips when a

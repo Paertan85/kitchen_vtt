@@ -8,7 +8,7 @@
 // the same dark hatch as painted poison, so it doesn't rely on hue alone.
 //
 // The player screen also marks each area's point of origin with a dot, like
-// the one the DM drags (AreaHandles), without the size beside it.
+// the one the GM drags (AreaHandles), without the size beside it.
 //
 // With an area grid, the squares each area covers are outlined too
 // (coveredSquares), over the areas or, with Squares only, in their place. They are worked out per area, only when that area
@@ -22,7 +22,7 @@ import type { Size } from '../lib/geometry';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
 import { areaOutline, coveredSquares, squaresPaths, tooLargeForSquares } from '../lib/areas';
 
-/** The edge of an origin dot: the app's accent, as on the DM's handle */
+/** The edge of an origin dot: the app's accent, as on the GM's handle */
 const ORIGIN_EDGE = '#5fd0e0';
 /** Where a circle's rim starts fading, as a share of the radius: a thin soft
  * edge, so the disc stays solid over every square it covers. */

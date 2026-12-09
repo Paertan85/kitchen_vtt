@@ -209,8 +209,8 @@ All optional. They are only taken over when the library being imported into is e
 | `mirrorVertical`   | `false`         | Flip top to bottom.                                                                          |
 | `grid`             | `null`          | The map's own grid, below. `null` until measured.                                            |
 | `circles`          | none            | Spell areas, below, at most 50. (Named after the first shape, the circle.)                   |
-| `rooms`            | none            | Fog rooms, below, at most 100. Only the DM sees them.                                        |
-| `markers`          | none            | Markers, below, at most 100. Only the DM sees them.                                          |
+| `rooms`            | none            | Fog rooms, below, at most 100. Only the GM sees them.                                        |
+| `markers`          | none            | Markers, below, at most 100. Only the GM sees them.                                          |
 | `timeOfDay`        | `"day"`         | `"day"`, `"dawn"`, `"dusk"` or `"night"`: dawn, dusk and night tint and darken the map.      |
 | `brightness`       | `1`             | How bright the player screen shows the map, `0.2` to `1`.                                    |
 
@@ -240,18 +240,18 @@ The squares drawn on the map image, in map pixels.
 
 ### A fog room
 
-A rectangle the DM marked out to reveal or cover in one click. It doesn't change the fog by itself, so a reader that ignores rooms shows players nothing extra.
+A rectangle the GM marked out to reveal or cover in one click. It doesn't change the fog by itself, so a reader that ignores rooms shows players nothing extra.
 
 | Field             | Default  | Value                                                                                 |
 | ----------------- | -------- | ------------------------------------------------------------------------------------- |
 | `id`              | required | 1 to 32 of `A–Z a–z 0–9 _ -`, unique on its map.                                      |
 | `x`, `y`          | required | The top-left corner, in pixels of the unrotated map.                                  |
 | `width`, `height` | required | In pixels of the unrotated map, more than 0.                                          |
-| `name`            | none     | The DM's name for it, up to 40 characters. Without one, Kitchen VTT shows its number. |
+| `name`            | none     | The GM's name for it, up to 40 characters. Without one, Kitchen VTT shows its number. |
 
 ### A marker
 
-A round mark the DM puts on the map to plan with, such as where enemies will appear. It is never shown on the player screen.
+A round mark the GM puts on the map to plan with, such as where enemies will appear. It is never shown on the player screen.
 
 | Field    | Default  | Value                                                                                                       |
 | -------- | -------- | ----------------------------------------------------------------------------------------------------------- |
@@ -293,7 +293,7 @@ A map added from a Universal VTT file (`.dd2vtt`, `.uvtt`) keeps its walls, door
 ```
 
 - `walls`: lines, each a flat list of points `x0, y0, x1, y1, …` (at least two points). Up to 50,000 points in all.
-- `doors`: up to 1,000, each a line from `a` to `b` that blocks like a wall while `open` is false. An `id` is 1 to 32 letters, digits, `-` or `_`, different for each door. A window is a door with `"window": true` (and `open` false): it never blocks light, and the fog tools stop at it unless the DM lets the fog through windows. Windows count towards the 1,000.
+- `doors`: up to 1,000, each a line from `a` to `b` that blocks like a wall while `open` is false. An `id` is 1 to 32 letters, digits, `-` or `_`, different for each door. A window is a door with `"window": true` (and `open` false): it never blocks light, and the fog tools stop at it unless the GM lets the fog through windows. Windows count towards the 1,000.
 - `lights`: up to 500, with their reach (`range`) in pixels, a `#rrggbb` colour and an `intensity` from 0 to 1.
 - `ambient`: the light where no light reaches, `#rrggbb`; `#ffffff` (the default) is no darkness.
 - `bakedLighting`: `true` when the lights are already painted into the image, so only the darkness is drawn.
@@ -340,7 +340,7 @@ Project files travel between Kitchen VTT versions, forks and other tools. These 
   ```
 
 - **A new value for an existing field** (a new shape or kind) is read as above: older readers leave out a new shape, and show a new kind in the nearest colour, so always give a new kind its `color`. If a stand-in serves players better than leaving the area out, write a shape older readers know and put the real one in `extensions`, for example a half moon written as a circle with `"extensions": { "halfmoon": { "shape": "halfmoon" } }`.
-- **Keep secrets where older readers won't show them.** Older readers ignore unknown fields, so a DM-only area in `circles` marked `"hidden": true` would be shown to the players. Put anything players must not see under `extensions` or in a new top-level field.
+- **Keep secrets where older readers won't show them.** Older readers ignore unknown fields, so a GM-only area in `circles` marked `"hidden": true` would be shown to the players. Put anything players must not see under `extensions` or in a new top-level field.
 - **Use `requires` only when a file can't be read correctly without a feature.** Readers without it refuse the whole file. Start the feature's name with your app's, like `"halfmoon:arcs"`.
 - **Name your app in `generator`**, so users can tell where a file came from.
 

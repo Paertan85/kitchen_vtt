@@ -146,13 +146,13 @@
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/room" },
-          "description": "Fog rooms the DM marked out; only the DM sees them."
+          "description": "Fog rooms the GM marked out; only the GM sees them."
         },
         "markers": {
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/marker" },
-          "description": "Round marks the DM put on the map to plan with; only the DM sees them."
+          "description": "Round marks the GM put on the map to plan with; only the GM sees them."
         },
         "timeOfDay": {
           "enum": ["day", "dawn", "dusk", "night"],
@@ -235,7 +235,7 @@
         "name": {
           "type": "string",
           "maxLength": 40,
-          "description": "The DM's name for it. Without one, Kitchen VTT shows its number."
+          "description": "The GM's name for it. Without one, Kitchen VTT shows its number."
         }
       }
     },

@@ -1,6 +1,6 @@
 // Buttons and grouped controls. One height (32px), one radius, flat fills and
 // 1px borders. Solid gold marks the current tool (and a dialog's main button),
-// so the mode the DM is in stands out; a chosen option or a toggle that is on
+// so the mode the GM is in stands out; a chosen option or a toggle that is on
 // gets a gold outline and gold text instead. Crimson marks anything players
 // can see change.
 //

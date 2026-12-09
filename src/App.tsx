@@ -1,7 +1,7 @@
-// The DM window's layout: the library panel, the toolbar (with what the players
+// The GM window's layout: the library panel, the toolbar (with what the players
 // see at its right), the grid bar, the tool rail beside the map area
 // with the current tool's hint, and the dialogs. What they show and do comes
-// from useDmController.
+// from useGmController.
 
 import { MapLibraryPanel } from './components/MapLibraryPanel';
 import { MapStage } from './components/MapStage';
@@ -12,35 +12,35 @@ import { ShortcutsDialog, WelcomeDialog } from './components/Dialogs';
 import { SettingsDialog } from './components/SettingsDialog';
 import { GridCalibrationBar } from './components/GridCalibrationBar';
 import { ToolHint } from './components/ToolHint';
-import { useDmController } from './hooks/useDmController';
+import { useGmController } from './hooks/useGmController';
 import { NotificationHost } from './ui/notify';
 
 export function App() {
-  const dm = useDmController();
-  const { playerScreen, dialogs, calibration } = dm;
+  const gm = useGmController();
+  const { playerScreen, dialogs, calibration } = gm;
 
   return (
     <div className="flex h-full bg-ground text-ink">
       <MapLibraryPanel
-        library={dm.library}
+        library={gm.library}
         playerScreen={playerScreen}
-        hidden={!dm.settings.showLibrary || dm.settings.interfaceHidden}
+        hidden={!gm.settings.showLibrary || gm.settings.interfaceHidden}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Hidden, not removed, so the toolbar keeps its state while the map fills the window */}
-        <div className={dm.settings.interfaceHidden ? 'hidden' : 'contents'}>
+        <div className={gm.settings.interfaceHidden ? 'hidden' : 'contents'}>
           <Toolbar
-            tools={dm.tools}
-            settings={dm.settings}
-            app={dm.app}
-            playerView={dm.playerView}
+            tools={gm.tools}
+            settings={gm.settings}
+            app={gm.app}
+            playerView={gm.playerView}
             playerScreen={playerScreen}
           />
         </div>
         {/* With the interface hidden, the toolbar's player controls are hidden
           too: this line still says when players don't see the map */}
-        {dm.settings.interfaceHidden && <PlayerStatusBar playerScreen={playerScreen} />}
+        {gm.settings.interfaceHidden && <PlayerStatusBar playerScreen={playerScreen} />}
 
         {calibration && (
           <GridCalibrationBar
@@ -62,25 +62,25 @@ export function App() {
         )}
 
         <div className="flex min-h-0 flex-1">
-          {!dm.settings.interfaceHidden && (
+          {!gm.settings.interfaceHidden && (
             <ToolRail
-              tool={dm.tools.tool}
-              setTool={dm.tools.setTool}
-              hasMap={dm.tools.hasMap}
-              hiddenTools={dm.settings.hiddenTools}
-              showLibrary={dm.settings.showLibrary}
-              toggleLibrary={dm.settings.toggleLibrary}
+              tool={gm.tools.tool}
+              setTool={gm.tools.setTool}
+              hasMap={gm.tools.hasMap}
+              hiddenTools={gm.settings.hiddenTools}
+              showLibrary={gm.settings.showLibrary}
+              toggleLibrary={gm.settings.toggleLibrary}
             />
           )}
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <MapStage {...dm.stage} />
-            {dm.tools.hasMap && dm.settings.showToolHints && !dm.settings.interfaceHidden && !calibration && (
+            <MapStage {...gm.stage} />
+            {gm.tools.hasMap && gm.settings.showToolHints && !gm.settings.interfaceHidden && !calibration && (
               <ToolHint
-                tool={dm.tools.tool}
-                fogShape={dm.tools.fogShape}
-                wallMode={dm.tools.wallMode}
-                pingTool={dm.tools.pingTool}
-                wheelZoomsView={dm.settings.wheelZoomsView}
+                tool={gm.tools.tool}
+                fogShape={gm.tools.fogShape}
+                wallMode={gm.tools.wallMode}
+                pingTool={gm.tools.pingTool}
+                wheelZoomsView={gm.settings.wheelZoomsView}
               />
             )}
           </div>
@@ -89,8 +89,8 @@ export function App() {
 
       {dialogs.open === 'settings' && (
         <SettingsDialog
-          settings={dm.settings}
-          app={dm.app}
+          settings={gm.settings}
+          app={gm.app}
           viewportSize={dialogs.viewportSize}
           onClose={dialogs.close}
         />
@@ -100,8 +100,8 @@ export function App() {
         <WelcomeDialog
           showOnStartup={dialogs.showWelcome}
           onShowOnStartupChange={dialogs.setShowWelcome}
-          onOpenSettings={dm.app.openSettings}
-          onOpenShortcuts={dm.app.openShortcuts}
+          onOpenSettings={gm.app.openSettings}
+          onOpenShortcuts={gm.app.openShortcuts}
           onClose={dialogs.close}
         />
       )}

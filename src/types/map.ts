@@ -20,7 +20,7 @@ export interface Point {
  */
 export type MapPan = Point;
 
-/** Everything the player screen needs to render; pushed from the DM window. */
+/** Everything the player screen needs to render; pushed from the GM window. */
 export interface MapState {
   /** `map-media://` URL of the loaded map, or null when no map is loaded */
   mediaUrl: string | null;
@@ -44,7 +44,7 @@ export interface MapState {
   hint: LoadingHint | null;
   /** Spell areas, drawn under the fog */
   areas: DrawnArea[];
-  /** The map's grid, drawn under the fog when the DM shows it to players; null: no grid */
+  /** The map's grid, drawn under the fog when the GM shows it to players; null: no grid */
   grid: PlayerGrid | null;
   /** The grid the squares each spell area covers are shown on; null: not shown */
   areaGrid: AreaGrid | null;
@@ -81,7 +81,7 @@ export interface LoadingHint {
 
 /**
  * The slideshow on the player screen: pictures from the slideshow folder,
- * shown one after another over the map while the DM gets the next one ready.
+ * shown one after another over the map while the GM gets the next one ready.
  * The pictures are those of one listing of the folder (see SlideshowListing).
  */
 export interface Slideshow {
@@ -102,7 +102,7 @@ export interface Slideshow {
 export interface SlideshowListing {
   listing: string;
   count: number;
-  /** The folder's name, to tell the DM where the pictures come from */
+  /** The folder's name, to tell the GM where the pictures come from */
   folderName: string;
 }
 
@@ -125,7 +125,7 @@ export interface AreaGrid extends PlayerGrid {
  */
 export type AreaSquaresMode = 'off' | 'over' | 'only';
 
-/** Show grid: the map's grid drawn nowhere, on the player screen, or there and in the DM window too. */
+/** Show grid: the map's grid drawn nowhere, on the player screen, or there and in the GM window too. */
 export type GridShown = 'off' | 'players' | 'both';
 
 /** An area template as the player screen draws it: map pixels, already converted from feet. */
@@ -154,7 +154,7 @@ export interface MapView {
   circles: SpellArea[];
   /** Fog rooms marked out on this map */
   rooms: FogRoom[];
-  /** The DM's markers on this map */
+  /** The GM's markers on this map */
   markers: MapMarker[];
   /** Time of day on the player screen */
   timeOfDay: TimeOfDay;
@@ -166,8 +166,8 @@ export interface MapView {
 export type MarkerColor = 'red' | 'blue' | 'green' | 'yellow';
 
 /**
- * A round marker the DM puts on a map, such as where enemies will appear or
- * where something invisible stands. Only the DM sees it. Map natural pixels,
+ * A round marker the GM puts on a map, such as where enemies will appear or
+ * where something invisible stands. Only the GM sees it. Map natural pixels,
  * unrotated; on a map with a grid it covers whole squares.
  */
 export interface MapMarker {
@@ -176,13 +176,13 @@ export interface MapMarker {
   y: number;
   radius: number;
   color: MarkerColor;
-  /** One capital letter, A to Z, shown large in its middle so the DM knows what it stands for */
+  /** One capital letter, A to Z, shown large in its middle so the GM knows what it stands for */
   letter?: string;
 }
 
 /**
- * A room the DM marked out on a map ahead of time, to reveal (or cover) in one
- * click. Only the DM sees it; players see the fog it changes. An axis-aligned
+ * A room the GM marked out on a map ahead of time, to reveal (or cover) in one
+ * click. Only the GM sees it; players see the fog it changes. An axis-aligned
  * rectangle in map natural pixels, unrotated: rotating or mirroring the map in
  * 90° steps keeps it a rectangle on screen.
  */
@@ -192,12 +192,12 @@ export interface FogRoom {
   y: number;
   width: number;
   height: number;
-  /** The DM's name for it, such as "Throne room"; without one it shows its number */
+  /** The GM's name for it, such as "Throne room"; without one it shows its number */
   name?: string;
 }
 
 /**
- * The map image's own grid, measured by the DM. All values are in map natural
+ * The map image's own grid, measured by the GM. All values are in map natural
  * pixels (unrotated), so the calibration survives rotation and mirroring.
  */
 export interface MapGrid {
@@ -211,7 +211,7 @@ export interface MapGrid {
 }
 
 /**
- * A wall from a Universal VTT file (or drawn by the DM): a polyline in map
+ * A wall from a Universal VTT file (or drawn by the GM): a polyline in map
  * natural pixels, unrotated, as a flat list x0, y0, x1, y1, … of at least two points.
  */
 export type WallLine = number[];
@@ -219,7 +219,7 @@ export type WallLine = number[];
 /**
  * A door: a segment that blocks like a wall while closed. Map natural pixels.
  * A window (`window`) is never open: it lets light through, and stops the
- * fog tools unless the DM's setting fogThroughWindows says otherwise.
+ * fog tools unless the GM's setting fogThroughWindows says otherwise.
  */
 export interface SceneDoor {
   id: string;
@@ -244,7 +244,7 @@ export interface SceneLight {
 
 /**
  * The walls, doors and lights a Universal VTT file (.dd2vtt, .uvtt) brought
- * with a map, kept beside it in scene.json. Only the DM sees walls and doors;
+ * with a map, kept beside it in scene.json. Only the GM sees walls and doors;
  * the lights, cut off by walls and closed doors, darken the player screen.
  */
 export interface MapScene {
@@ -327,7 +327,7 @@ export type OptionalTool = 'effect' | 'shapes' | 'measure' | 'markers' | 'walls'
 
 /** App-level settings that are not per map. */
 export interface LibrarySettings {
-  /** Map loaded in the DM window, or null when none */
+  /** Map loaded in the GM window, or null when none */
   currentMapId: string | null;
   /** Diagonal of the player's physical screen, or null for no grid */
   playerScreenDiagonal: number | null;
@@ -343,7 +343,7 @@ export interface LibrarySettings {
   /** Whether a line at the bottom of the map says how the current tool works */
   showToolHints: boolean;
   /**
-   * The wheel zooms the DM's own view and Ctrl + wheel the player view (over
+   * The wheel zooms the GM's own view and Ctrl + wheel the player view (over
    * the frame, View tool): the other way round from the default
    */
   wheelZoomsView: boolean;
@@ -358,7 +358,7 @@ export interface LibrarySettings {
   portraitRotation: number;
   /** How the Measure tool's Movement ruler counts diagonal squares */
   diagonalRule: MovementRule;
-  /** Where the map's grid is drawn: nowhere, on the player screen, or there and in the DM window */
+  /** Where the map's grid is drawn: nowhere, on the player screen, or there and in the GM window */
   showGrid: GridShown;
   /** Whether the Measure tool's ruler is also shown on the player screen */
   showRulerToPlayers: boolean;
@@ -369,7 +369,7 @@ export interface LibrarySettings {
    * the player screen only once the mouse is let go (or the wheel stops)
    */
   moveViewOnRelease: boolean;
-  /** Colour of the player view frame in the DM window */
+  /** Colour of the player view frame in the GM window */
   frameColor: FrameColor;
   /** The colour of the View tool's pings */
   pingColor: PingColor;
@@ -380,7 +380,7 @@ export interface LibrarySettings {
   fogNewMaps: boolean;
   /** Whether the grid squares each spell area covers are shown, over the areas or alone, in both windows (the Spells tool's Affected squares) */
   areaSquares: AreaSquaresMode;
-  /** How strongly markers are filled, 0.1 to 1 (DM window only) */
+  /** How strongly markers are filled, 0.1 to 1 (GM window only) */
   markerOpacity: number;
   /** How strongly painted effects show, 0.1 to 1, in both windows */
   effectOpacity: number;
@@ -406,18 +406,18 @@ export interface LibrarySettings {
    */
   coneTipSquare: boolean;
   /**
-   * The folder the DM chose for the slideshow; the library's own slideshow
+   * The folder the GM chose for the slideshow; the library's own slideshow
    * folder when not set. Only the main process sets it, from its folder dialog.
    */
   slideshowFolder?: string;
   /**
-   * The screen the DM chose for the player window (an Electron display id).
-   * Only the main process sets it, when the DM picks a screen.
+   * The screen the GM chose for the player window (an Electron display id).
+   * Only the main process sets it, when the GM picks a screen.
    */
   playerDisplayId?: number;
 }
 
-/** A screen the player window can be put on, as the DM window's menu lists it. */
+/** A screen the player window can be put on, as the GM window's menu lists it. */
 export interface PlayerScreenOption {
   id: number;
   /** “Screen 2”: numbered left to right, then top to bottom */
@@ -427,8 +427,8 @@ export interface PlayerScreenOption {
   /** Its size in pixels */
   width: number;
   height: number;
-  /** The DM window is on it: the player window goes there in a window, not full screen */
-  dm: boolean;
+  /** The GM window is on it: the player window goes there in a window, not full screen */
+  gm: boolean;
   /** The player window is on it, or would open on it */
   current: boolean;
 }
@@ -473,7 +473,7 @@ export type VideoCodec = 'vp8' | 'vp9' | 'av1';
 export interface ImportResult {
   added: number;
   skipped: string[];
-  /** The first map added, so the DM window can load it straight away */
+  /** The first map added, so the GM window can load it straight away */
   firstMap: MapEntryMeta | null;
 }
 
@@ -493,7 +493,7 @@ export interface ProjectImportSummary {
   effectsLeftOut: number;
   /** Whether the file's player screen settings were adopted (only into an empty library) */
   settingsApplied: boolean;
-  /** The first imported map, so the DM window can open it if nothing is loaded */
+  /** The first imported map, so the GM window can open it if nothing is loaded */
   firstMap: MapEntryMeta | null;
 }
 

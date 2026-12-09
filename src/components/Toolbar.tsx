@@ -1,4 +1,4 @@
-// The DM window's toolbar, above the map. The tools themselves are in the rail
+// The GM window's toolbar, above the map. The tools themselves are in the rail
 // beside the map (ToolRail), as in image editors and other VTTs. One bar, so
 // the map gets the rest of the window. Three parts:
 //   left    always the same: undo and redo (the library panel button and the
@@ -49,21 +49,21 @@ import {
   BRUSH_STEP,
   MAX_BRUSH,
   MIN_BRUSH,
-  type DmApp,
-  type DmPlayerScreen,
-  type DmPlayerView,
-  type DmSettings,
-  type DmTools,
-} from '../hooks/useDmController';
+  type GmApp,
+  type GmPlayerScreen,
+  type GmPlayerView,
+  type GmSettings,
+  type GmTools,
+} from '../hooks/useGmController';
 
 interface ToolbarProps {
-  tools: DmTools;
+  tools: GmTools;
   /** The settings it shows and changes beside the tools */
-  settings: DmSettings;
+  settings: GmSettings;
   /** The commands of the menu (☰) */
-  app: DmApp;
-  playerView: DmPlayerView;
-  playerScreen: DmPlayerScreen;
+  app: GmApp;
+  playerView: GmPlayerView;
+  playerScreen: GmPlayerScreen;
 }
 
 /** The Fog tool's ways of drawing, as the toolbar offers them. */
@@ -186,7 +186,7 @@ const LIGHT_COLORS: { color: string; label: string }[] = [
   { color: '#ff7a6b', label: 'Fire red' },
 ];
 
-// Memoized: the DM window re-renders on every frame of a drag, and the toolbar
+// Memoized: the GM window re-renders on every frame of a drag, and the toolbar
 // never depends on that
 export const Toolbar = memo(function Toolbar({
   tools,
@@ -671,7 +671,7 @@ function EffectSwatch({ kind }: { kind: EffectKind }) {
 }
 
 /** The Walls tool's options: what it does, the look of a light, removing, and the map's darkness. */
-function WallControls({ tools }: { tools: DmTools }) {
+function WallControls({ tools }: { tools: GmTools }) {
   // The selected light's look, else the next light's
   const style: LightStyle = tools.selectedLight ?? tools.lightStyle;
   const showLight = tools.wallMode === 'light' || tools.selectedLight !== null;

@@ -1,4 +1,4 @@
-// The loaded map's walls, doors and lights in the DM window: opening and
+// The loaded map's walls, doors and lights in the GM window: opening and
 // closing doors, the Walls tool's changes (walls, rooms, doors, windows, lights, the
 // darkness, moving and removing them), what it has selected, undo for those
 // changes, and saving.

@@ -8,7 +8,7 @@
 //   npm run memory -- <folder> --rounds 5 --no-player --csv report.csv
 //   npm run memory -- <folder> --fullscreen --cpu
 //
-// --fullscreen puts the DM window full screen on the main display and the
+// --fullscreen puts the GM window full screen on the main display and the
 // player window full screen on another one (the TV), as at the table.
 // --cpu adds the CPU used over two seconds after each step (100 = one core
 // busy, so two busy cores read 200).
@@ -165,13 +165,13 @@ app.whenReady().then(async () => {
 
 async function run() {
   await sleep(500);
-  const dm = BrowserWindow.getAllWindows()[0];
+  const gm = BrowserWindow.getAllWindows()[0];
   const loaded = (window) =>
     window.webContents.isLoading()
       ? new Promise((resolve) => window.webContents.once('did-finish-load', resolve))
       : Promise.resolve();
-  await loaded(dm);
-  const js = (code, target = dm) => target.webContents.executeJavaScript(code);
+  await loaded(gm);
+  const js = (code, target = gm) => target.webContents.executeJavaScript(code);
   const waitFor = async (condition, timeoutMs) => {
     const end = Date.now() + timeoutMs;
     for (;;) {
@@ -192,20 +192,20 @@ async function run() {
     console.log(`Skipped (not a map Kitchen VTT can open): ${imported.skipped.join(', ')}`);
   console.log(`Imported in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
-  dm.webContents.reload();
+  gm.webContents.reload();
   await sleep(300);
-  await loaded(dm);
+  await loaded(gm);
   await sleep(1500);
   const library = await js('window.electronAPI.loadLibrary()');
 
   let player = null;
   if (WITH_PLAYER) {
     await js('window.electronAPI.openPlayerWindow()');
-    player = await waitFor(async () => BrowserWindow.getAllWindows().find((w) => w !== dm), 10000);
+    player = await waitFor(async () => BrowserWindow.getAllWindows().find((w) => w !== gm), 10000);
     await loaded(player);
     await sleep(1500);
   }
-  const windows = () => [dm, player].filter((w) => w && !w.isDestroyed());
+  const windows = () => [gm, player].filter((w) => w && !w.isDestroyed());
 
   if (FULLSCREEN) {
     const main = screen.getPrimaryDisplay();
@@ -219,8 +219,8 @@ async function run() {
     } else if (player) {
       console.log('Only one display: the player window stays a window');
     }
-    dm.setFullScreen(true);
-    console.log(`DM window full screen on ${pixels(main)}`);
+    gm.setFullScreen(true);
+    console.log(`GM window full screen on ${pixels(main)}`);
     await sleep(2000);
   }
 
@@ -234,7 +234,7 @@ async function run() {
    * (MB) and each process's own highest (MB), to see the peak while a map loads.
    */
   const samplePeak = () => {
-    const roles = new Map(windows().map((w) => [w.webContents.getOSProcessId(), w === dm ? 'DM' : 'Player']));
+    const roles = new Map(windows().map((w) => [w.webContents.getOSProcessId(), w === gm ? 'GM' : 'Player']));
     let total = 0;
     const highest = {};
     const read = () => {
@@ -269,7 +269,7 @@ async function run() {
     for (const window of windows()) await attach(window).sendCommand('HeapProfiler.collectGarbage');
     collectMainGarbage();
     await sleep(1000);
-    const roles = new Map(windows().map((w) => [w.webContents.getOSProcessId(), w === dm ? 'DM' : 'Player']));
+    const roles = new Map(windows().map((w) => [w.webContents.getOSProcessId(), w === gm ? 'GM' : 'Player']));
     const processes = {};
     for (const metric of app.getAppMetrics()) {
       const name = roles.get(metric.pid) ?? metric.type;
@@ -280,7 +280,7 @@ async function run() {
     const heaps = {};
     const counters = {};
     for (const window of windows()) {
-      const role = window === dm ? 'DM' : 'Player';
+      const role = window === gm ? 'GM' : 'Player';
       const debug = attach(window);
       const heap = await debug.sendCommand('Runtime.getHeapUsage');
       heaps[role] = Math.round(heap.usedSize / 1024 / 1024);
@@ -309,10 +309,10 @@ async function run() {
       step,
       total: MB(total),
       ...Object.fromEntries(Object.entries(processes).map(([name, kb]) => [name, MB(kb)])),
-      'DM heap': heaps.DM,
+      'GM heap': heaps.GM,
       'Player heap': heaps.Player,
-      'DM nodes': counters.DM?.nodes,
-      'DM listeners': counters.DM?.listeners,
+      'GM nodes': counters.GM?.nodes,
+      'GM listeners': counters.GM?.listeners,
       'Player nodes': counters.Player?.nodes,
       'Player listeners': counters.Player?.listeners,
       'main heap': Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
@@ -353,7 +353,7 @@ async function run() {
       const begin = Date.now();
       const sampler = PEAK ? samplePeak() : null;
       await open('Maps', map.name);
-      const state = await waitFor(() => mediaState(map.id, dm), 60000);
+      const state = await waitFor(() => mediaState(map.id, gm), 60000);
       const seconds = ((Date.now() - begin) / 1000).toFixed(1);
       // Keep sampling for a while after load: the decode and the copy to the
       // GPU finish seconds after the image's load event
@@ -400,7 +400,7 @@ function summarize() {
     const first = seen[0];
     const last = seen[seen.length - 1];
     growth.push(last.total - first.total);
-    const parts = ['total', 'Browser', 'GPU', 'DM', 'Player']
+    const parts = ['total', 'Browser', 'GPU', 'GM', 'Player']
       .filter((key) => first[key] !== undefined)
       .map((key) => `${key} ${first[key]}→${last[key]}`);
     console.log(`  ${item.slice(0, 40).padEnd(40)} ${parts.join('  ')}`);

@@ -1,4 +1,4 @@
-// The DM window's map area: the map, its fog, the player frame and the brush.
+// The GM window's map area: the map, its fog, the player frame and the brush.
 //
 // Mouse:  fog tool      left button reveals, right button covers, with the
 //                       brush, a lasso or a rectangle (useFogShapeDrag); in
@@ -7,7 +7,7 @@
 //         frame tool    drag the frame to move the player view (Ctrl: its
 //                       corner keeps to the grid, on a map with one)
 //         measure tool  drag to measure a distance in feet
-//         markers tool  click puts down a marker only the DM sees, drag
+//         markers tool  click puts down a marker only the GM sees, drag
 //                       moves one, right-click removes it (MarkersLayer)
 //         walls tool    draws walls point by point, rooms and doors, and
 //                       right-click removes one (WallEditor); there and in
@@ -19,7 +19,7 @@
 //                       (onPing), a held button moves a dot with a short
 //                       trail (onPingDot), for players too; the frame stays
 //
-// Wheel:  Ctrl          zooms the DM view around the pointer (touchpad pinch
+// Wheel:  Ctrl          zooms the GM view around the pointer (touchpad pinch
 //                       too); players are unaffected
 //         Alt           zooms the player view in 1% steps, in any tool
 //         plain         resizes what you work with: the selected area under
@@ -34,9 +34,9 @@
 //         swapped       with Settings → Mouse wheel zooms your view
 //                       (wheelZoomsView), Ctrl + wheel over the frame zooms
 //                       the player view (View tool), and the plain wheel
-//                       zooms the DM view where it resizes nothing
+//                       zooms the GM view where it resizes nothing
 //
-// Panning a zoomed DM view: middle-button drag, and right-button drag where
+// Panning a zoomed GM view: middle-button drag, and right-button drag where
 // the right button doesn't paint (not the Fog tool's brush, lasso, rectangle
 // and circle, the Effects tool, or Shift). A right press there that comes up
 // without moving is still a right-click, such as removing a marker. Alt + drag on the player
@@ -153,7 +153,7 @@ export interface MapStageProps {
   onZoomWheel: (factor: number) => void;
   /** Alt + wheel: the player view zoom, by whole percent steps (positive zooms in) */
   onZoomPercentStep: (steps: number) => void;
-  /** The wheel zooms the DM view, and Ctrl + wheel the player frame: the other way round */
+  /** The wheel zooms the GM view, and Ctrl + wheel the player frame: the other way round */
   wheelZoomsView: boolean;
 
   /** The map's measured grid, needed to size and snap spell areas */
@@ -164,7 +164,7 @@ export interface MapStageProps {
   onRulerChange: (ruler: RulerState | null) => void;
   /** A grid drawn over the map, while calibrating */
   gridPreview: MapGrid | null;
-  /** The map's grid, drawn for the DM too (View tool: Show grid, Players and you) */
+  /** The map's grid, drawn for the GM too (View tool: Show grid, Players and you) */
   shownGrid: MapGrid | null;
   areas: SpellArea[];
   /** The grid to outline the squares each area covers on; null: not shown */
@@ -198,7 +198,7 @@ export interface MapStageProps {
   onDeleteArea: (id: string) => void;
   onRecolorArea: (id: string, kind: EffectKind) => void;
 
-  /** The DM's markers: drawn over the fog in every tool, never on the player screen */
+  /** The GM's markers: drawn over the fog in every tool, never on the player screen */
   markers: MapMarker[];
   selectedMarkerId: string | null;
   /** The next marker's colour and radius (map px) */
@@ -216,7 +216,7 @@ export interface MapStageProps {
   /** How the Walls tool's next light looks */
   lightStyle: LightStyle;
   /**
-   * The Walls tool is the DM's tool, even while Alt makes the stage act as
+   * The Walls tool is the GM's tool, even while Alt makes the stage act as
    * the View tool: a chain half drawn waits for Alt to be let go
    */
   wallsTool: boolean;
@@ -237,7 +237,7 @@ export interface MapStageProps {
   /** Where the ping dot is, or null when the button is let go */
   onPingDot: (point: Point | null) => void;
 
-  /** Filled in by the stage, so keyboard shortcuts can zoom the DM view */
+  /** Filled in by the stage, so keyboard shortcuts can zoom the GM view */
   viewControls: React.RefObject<ViewControls | null>;
 }
 
@@ -245,15 +245,15 @@ export interface MapStageProps {
 const MAX_PINGS = 4;
 
 export interface ViewControls {
-  /** Zoom the DM view around the middle of the stage */
+  /** Zoom the GM view around the middle of the stage */
   zoomBy: (factor: number) => void;
   fit: () => void;
   /**
-   * Where to put something new (map pixels): `preferred` when the DM can see
-   * it, else the middle of what the zoomed-in DM view shows
+   * Where to put something new (map pixels): `preferred` when the GM can see
+   * it, else the middle of what the zoomed-in GM view shows
    */
   placeInView: (preferred: Point) => Point;
-  /** Screen px per map px in the DM view, as last drawn */
+  /** Screen px per map px in the GM view, as last drawn */
   displayScale: number;
 }
 
@@ -262,7 +262,7 @@ const STAGE_PADDING = 24;
 const WHEEL_NOTCH = 100;
 /** How close (screen px) the pointer must be to a small area for the wheel to resize it */
 const MIN_WHEEL_TARGET = 24;
-/** DM view zoom range, relative to fitting the whole map */
+/** GM view zoom range, relative to fitting the whole map */
 const MAX_VIEW_ZOOM = 8;
 /** The player frame's border (screen px), drawn inside its outline */
 const FRAME_BORDER_PX = 2;
@@ -336,7 +336,7 @@ export function MapStage(props: MapStageProps) {
   const trailCanvasRef = useRef<HTMLCanvasElement>(null);
   const trailRef = useRef<PingTrail | null>(null);
   const [available, setAvailable] = useState<Size>({ w: 0, h: 0 });
-  // DM-only zoom and pan; the player screen never sees it
+  // GM-only zoom and pan; the player screen never sees it
   const [view, setView] = useState<ViewZoom>(FIT_VIEW);
   useEffect(() => {
     setView(FIT_VIEW);
@@ -362,7 +362,7 @@ export function MapStage(props: MapStageProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Fit the (rotated) map into the available space, never upscaling; the DM
+  // Fit the (rotated) map into the available space, never upscaling; the GM
   // view zoom scales up from there
   const oriented = mediaSize ? orientedSize(mediaSize, rotation) : null;
   const fitScale =
@@ -498,7 +498,7 @@ export function MapStage(props: MapStageProps) {
     effects.endStroke();
   };
 
-  // ─── DM view zoom ──────────────────────────────────────────────────────────
+  // ─── GM view zoom ──────────────────────────────────────────────────────────
 
   /** Zoom by `factor`, keeping the point at (fromCenterX, fromCenterY) — screen px from the stage centre — in place. */
   const zoomViewAt = (fromCenterX: number, fromCenterY: number, factor: number) =>
@@ -565,8 +565,8 @@ export function MapStage(props: MapStageProps) {
       const current = latest.current;
       if (!current.mediaUrl) return;
       const surface = surfaceRef.current;
-      /** The DM view, keeping the spot under the pointer */
-      const zoomDmView = () => {
+      /** The GM view, keeping the spot under the pointer */
+      const zoomGmView = () => {
         event.preventDefault();
         const rect = container.getBoundingClientRect();
         hideCursor(); // it would sit off the pointer until the next move
@@ -583,10 +583,10 @@ export function MapStage(props: MapStageProps) {
         if (!current.zoomLocked) current.onZoomWheel(Math.exp(-wheelPixels(event) * 0.001));
         return true;
       };
-      // Ctrl or Cmd + wheel zooms the DM view in any tool. A touchpad pinch
+      // Ctrl or Cmd + wheel zooms the GM view in any tool. A touchpad pinch
       // arrives as Ctrl + wheel. Swapped, over the frame it zooms the player view.
       if (ctrlHeld(event)) {
-        if (!(current.wheelZoomsView && zoomPlayerViewOverFrame())) zoomDmView();
+        if (!(current.wheelZoomsView && zoomPlayerViewOverFrame())) zoomGmView();
         return;
       }
       /** Whole notches so far; trackpads send many small deltas */
@@ -644,9 +644,9 @@ export function MapStage(props: MapStageProps) {
         for (let i = 0; i < Math.abs(notches); i++) current.onBrushResize(notches > 0 ? 1 : -1);
         return;
       }
-      // Swapped: the DM view, anywhere the wheel has nothing to resize
+      // Swapped: the GM view, anywhere the wheel has nothing to resize
       if (current.wheelZoomsView) {
-        zoomDmView();
+        zoomGmView();
         return;
       }
       // View tool, pointer over the player frame: the player view zoom. Not in
@@ -657,7 +657,7 @@ export function MapStage(props: MapStageProps) {
     return () => container.removeEventListener('wheel', onWheel);
   }, []);
 
-  // ─── DM view: middle- or right-button drag pans a zoomed map; Alt + drag the frame
+  // ─── GM view: middle- or right-button drag pans a zoomed map; Alt + drag the frame
 
   /**
    * Where the player frame goes when dragged from `startPan`, the mouse
@@ -821,7 +821,7 @@ export function MapStage(props: MapStageProps) {
       trailRef.current = null;
     };
   }, []);
-  // Follows the map while the DM view zooms or pans; nothing when there is no dot
+  // Follows the map while the GM view zooms or pans; nothing when there is no dot
   useEffect(() => trailRef.current?.redraw());
 
   // ─── Player frame dragging ────────────────────────────────────────────────
@@ -1009,7 +1009,7 @@ export function MapStage(props: MapStageProps) {
                 drawsShape ? 'cursor-crosshair' : brushShown ? 'cursor-none' : 'cursor-default'
               }`}
             />
-            {/* Over the fog, so the DM sees them on fogged parts of the map; players never do */}
+            {/* Over the fog, so the GM sees them on fogged parts of the map; players never do */}
             {mediaSize && (
               <MarkersLayer
                 markers={props.markers}
@@ -1026,7 +1026,7 @@ export function MapStage(props: MapStageProps) {
                 edits={props.markerEdits}
               />
             )}
-            {/* Walls and doors: over the fog and markers, for the DM only */}
+            {/* Walls and doors: over the fog and markers, for the GM only */}
             {mediaSize && scene && <SceneLines scene={scene} media={mediaSize} />}
             {mediaSize && scene && wallEditorShown && (
               <WallEditor
@@ -1233,17 +1233,17 @@ export function MapStage(props: MapStageProps) {
         height={0}
         className="pointer-events-none absolute inset-0 z-40 h-full w-full"
       />
-      {/* The DM view's zoom, always shown while a map is loaded; zoomed in, a click fits the map again */}
+      {/* The GM view's zoom, always shown while a map is loaded; zoomed in, a click fits the map again */}
       {mediaUrl && (
         <button
           type="button"
           title={keyLabel(
-            `DM view only; players are unaffected. ${props.wheelZoomsView ? 'The mouse wheel' : 'Ctrl + mouse wheel'} zooms, middle-drag pans (right-drag too, where the right button doesn’t paint).${shownView.zoom > 1 ? ' Click to fit the map.' : ''}`,
+            `GM view only; players are unaffected. ${props.wheelZoomsView ? 'The mouse wheel' : 'Ctrl + mouse wheel'} zooms, middle-drag pans (right-drag too, where the right button doesn’t paint).${shownView.zoom > 1 ? ' Click to fit the map.' : ''}`,
           )}
           onClick={() => setView(FIT_VIEW)}
           className="absolute bottom-3 right-3 z-50 rounded-sm border border-line bg-panel/90 px-2 py-1 text-[12px] tabular-nums text-ink hover:bg-raised"
         >
-          DM view {Math.round(shownView.zoom * 100)}%{shownView.zoom > 1 && ' · Fit'}
+          GM view {Math.round(shownView.zoom * 100)}%{shownView.zoom > 1 && ' · Fit'}
         </button>
       )}
     </main>
@@ -1254,7 +1254,7 @@ export function MapStage(props: MapStageProps) {
  * Square grid lines, `cell` screen px apart, the first at (offsetX, offsetY).
  * An SVG pattern rather than a CSS gradient: Chromium samples a gradient's
  * colours at a limited resolution, so a 1px line in a square hundreds of
- * pixels wide (a DM view zoomed far in) falls between samples and vanishes.
+ * pixels wide (a GM view zoomed far in) falls between samples and vanishes.
  */
 function GridLines({
   cell,

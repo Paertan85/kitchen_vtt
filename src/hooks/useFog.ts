@@ -1,10 +1,10 @@
-// The DM window's fog of war: the mask canvas and painting it. Undo, redo and
+// The GM window's fog of war: the mask canvas and painting it. Undo, redo and
 // keeping the player screen in sync are useLayerHistory's.
 //
 // Sync model: strokes are painted locally only. When a stroke ends the whole
 // mask is encoded once and sent as a snapshot, which the main process relays
 // to the player screen and saves to disk. Players never watch the brush move:
-// a room the DM reveals in one drag appears all at once when the mouse is
+// a room the GM reveals in one drag appears all at once when the mouse is
 // released, and the encode happens exactly once per stroke.
 //
 // Shapes (a lasso, a rectangle, a fog room) are one fill of an outline,
@@ -38,8 +38,8 @@ import {
 import { floodRegion, pixelBox, rasterizeWalls, regionPixels, type PixelBox } from '../lib/wallRegion';
 import { useLayerHistory } from './useLayerHistory';
 
-/** Mask colour in the DM window: a deep indigo, so fog never blends into dark maps. */
-export const DM_FOG_COLOR = '#1d1a2e';
+/** Mask colour in the GM window: a deep indigo, so fog never blends into dark maps. */
+export const GM_FOG_COLOR = '#1d1a2e';
 
 export interface Fog {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -143,7 +143,7 @@ export function useFog(): Fog {
       const image = await loadImage(state);
       const ctx = context();
       if (!ctx || !stillCurrent()) return false;
-      drawSnapshot(ctx, image, DM_FOG_COLOR);
+      drawSnapshot(ctx, image, GM_FOG_COLOR);
       changed();
       return true;
     },
@@ -301,14 +301,14 @@ export function useFog(): Fog {
           const image = await loadImage(savedMask);
           // Another map started loading while this mask decoded: it owns the canvas now
           if (!isLatest()) return;
-          drawSnapshot(ctx, image, DM_FOG_COLOR);
+          drawSnapshot(ctx, image, GM_FOG_COLOR);
           restored = true;
         } catch (err) {
           if (!isLatest()) return;
           console.error('Saved fog is unreadable; starting fully fogged instead.', err);
         }
       }
-      if (!restored) fillMask(ctx, DM_FOG_COLOR);
+      if (!restored) fillMask(ctx, GM_FOG_COLOR);
       changed();
       window.electronAPI?.sendFogReset();
       if (restored && savedMask) {
@@ -338,7 +338,7 @@ export function useFog(): Fog {
   }, [releaseHistory, changed, dropStroke]);
 
   /**
-   * Paint one segment in the DM window only. On a map with walls, the mask
+   * Paint one segment in the GM window only. On a map with walls, the mask
    * where it goes is copied first, to put back what lands past a wall.
    */
   const paint = useCallback(
@@ -347,7 +347,7 @@ export function useFog(): Fog {
       if (!ctx) return;
       if (blockersRef.current)
         stroke.before = copyBefore(stroke.before, boxAround([from, to], stroke.radius));
-      drawStroke(ctx, { mode: stroke.mode, from, to, radius: stroke.radius }, mediaRef.current, DM_FOG_COLOR);
+      drawStroke(ctx, { mode: stroke.mode, from, to, radius: stroke.radius }, mediaRef.current, GM_FOG_COLOR);
     },
     [copyBefore, boxAround],
   );
@@ -398,7 +398,7 @@ export function useFog(): Fog {
       if (!ctx || outline.length < 3) return;
       // Only the outline's box can change, so only that is copied
       const before = clipFrom ? copyBefore(null, boxAround(outline, 0)) : null;
-      fillOutline(ctx, outline, mode, mediaRef.current, DM_FOG_COLOR);
+      fillOutline(ctx, outline, mode, mediaRef.current, GM_FOG_COLOR);
       if (before && clipFrom) keepWithinWalls(before, clipFrom, outline, 0);
       publish();
     },
@@ -421,7 +421,7 @@ export function useFog(): Fog {
   const coverAll = useCallback(() => {
     const ctx = context();
     if (!ctx) return;
-    fillMask(ctx, DM_FOG_COLOR);
+    fillMask(ctx, GM_FOG_COLOR);
     publish();
   }, [publish]);
 

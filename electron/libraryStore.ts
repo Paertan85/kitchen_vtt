@@ -162,7 +162,7 @@ const PREVIOUS_INDEX = () => `${INDEX_FILE()}.prev`;
 
 const emptyIndex = (): IndexShape => ({ settings: { ...DEFAULT_SETTINGS }, maps: [], handouts: [] });
 
-/** What the last damaged index was replaced with, until the DM window is told. */
+/** What the last damaged index was replaced with, until the GM window is told. */
 let indexDamage: IndexDamage | null = null;
 
 /** An index read from disk; `sound` is false when index.json couldn't be parsed. */
@@ -353,7 +353,7 @@ export async function loadSnapshot(): Promise<LibrarySnapshot> {
 
 /**
  * How the index was replaced since this was last asked, if it was found
- * damaged. Asked once per load of the DM window's library, so the DM hears
+ * damaged. Asked once per load of the GM window's library, so the GM hears
  * of it once, however often the library is loaded again.
  */
 export function takeIndexDamage(): IndexDamage | null {

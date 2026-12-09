@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import type { Tool } from './MapStage';
 import { HelpButton } from './HelpButton';
-import type { DmSettings, DmTools } from '../hooks/useDmController';
+import type { GmSettings, GmTools } from '../hooks/useGmController';
 import type { OptionalTool } from '../types/map';
 import { keyLabel } from '../lib/platform';
 
@@ -88,12 +88,12 @@ const TOOLS: ToolDef[] = [
 
 interface ToolRailProps {
   tool: Tool;
-  setTool: DmTools['setTool'];
+  setTool: GmTools['setTool'];
   hasMap: boolean;
   /** Tools unticked in Settings → Tools */
   hiddenTools: OptionalTool[];
   showLibrary: boolean;
-  toggleLibrary: DmSettings['toggleLibrary'];
+  toggleLibrary: GmSettings['toggleLibrary'];
 }
 
 /** A rail button: an icon with its name beneath, tinted in the accent while it is the current tool */
@@ -104,7 +104,7 @@ const railButton = (current = false) =>
       : 'text-ink hover:bg-raised-hover'
   }`;
 
-// Memoized: the DM window re-renders on every frame of a drag, and the rail
+// Memoized: the GM window re-renders on every frame of a drag, and the rail
 // changes only with the tool
 export const ToolRail = memo(function ToolRail({
   tool: currentTool,

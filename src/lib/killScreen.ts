@@ -1,4 +1,4 @@
-// The kill screen: what the player screen can say when the DM shows it after a
+// The kill screen: what the player screen can say when the GM shows it after a
 // kill. The main process only lets these phrases through, so the player screen
 // never shows text from anywhere else.
 //

@@ -170,7 +170,7 @@ export async function removeHandout(id: unknown): Promise<boolean> {
 /**
  * Remove a map or handout: its folder first, then its index entry. The folder
  * is renamed aside before anything else changes. Windows refuses that while a
- * window still has a file in it open (a playing video); the DM window unloads
+ * window still has a file in it open (a playing video); the GM window unloads
  * the map first, so a few short retries cover the moment until the windows
  * let go. If the folder stays in use, nothing has changed and this returns
  * false. Never throws.
@@ -289,7 +289,7 @@ const MAX_THUMB_BYTES = 2 * 1024 * 1024;
 const MAX_THUMB_EDGE = 4096;
 
 /**
- * Keep a thumbnail the DM window drew for a map or handout without one (this
+ * Keep a thumbnail the GM window drew for a map or handout without one (this
  * process can't decode GIF, WebP or BMP). It must be a small PNG, for an
  * entry in the library, and never replaces a thumbnail already there.
  */
@@ -383,7 +383,7 @@ export async function addMap(sourcePath: string): Promise<MapEntryMeta | null> {
   };
   await mutateIndex(async (index) => {
     entry.rotation = rotationForNew(size, index.settings);
-    // A map without a fog mask starts fully fogged. Unless the DM asked for
+    // A map without a fog mask starts fully fogged. Unless the GM asked for
     // that (Settings: Cover new maps in fog), it gets a mask that hides nothing.
     if (!index.settings.fogNewMaps) entry.hasFog = await saveRevealedFog(dir);
     index.maps.push(entry);
@@ -578,7 +578,7 @@ export async function loadMapScene(id: unknown): Promise<MapScene | null> {
 }
 
 /**
- * Save a map's walls, doors and lights as the DM window sends them (a door
+ * Save a map's walls, doors and lights as the GM window sends them (a door
  * opened or closed, a wall fixed), checked and kept within the limits.
  */
 /**
@@ -623,7 +623,7 @@ async function writeMapScene(id: string, scene: MapScene): Promise<boolean> {
 const writeScene = (dir: string, scene: MapScene) =>
   writeFileAtomic(path.join(dir, SCENE_FILE), Buffer.from(JSON.stringify(scene)));
 
-/** A map's view as the DM window sends it (a MapView), checked here. */
+/** A map's view as the GM window sends it (a MapView), checked here. */
 export async function saveMapView(id: unknown, value: unknown): Promise<boolean> {
   if (!isLibraryId(id) || !value || typeof value !== 'object') return false;
   const view = value as Record<string, unknown>;
@@ -722,11 +722,11 @@ export async function saveSettings(patch: unknown): Promise<boolean> {
   return true;
 }
 
-/** The screen the DM chose for the player window, or null. */
+/** The screen the GM chose for the player window, or null. */
 export const chosenPlayerDisplay = (): Promise<number | null> =>
   withIndex((index) => index.settings.playerDisplayId ?? null);
 
-/** Keep the screen the DM chose for the player window. */
+/** Keep the screen the GM chose for the player window. */
 export async function choosePlayerDisplay(id: number): Promise<void> {
   await mutateIndex((index) => {
     if (index.settings.playerDisplayId === id) return false;

@@ -1,4 +1,4 @@
-// Pings: the DM points the players to a spot on the map, in the View tool.
+// Pings: the GM points the players to a spot on the map, in the View tool.
 //
 // Circle  a click pulses a ring there (the .map-ping CSS animation, played by
 //         the compositor; its element goes when the animation ends)

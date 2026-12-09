@@ -12,13 +12,13 @@ import { gridSquares } from '../lib/grid';
 import { UVTT_EXTENSIONS } from '../lib/scene';
 import { keyLabel, shortcutsPaused } from '../lib/platform';
 import { drawThumbnail, toDataUrl } from '../lib/thumbnail';
-import type { DmLibrary, DmPlayerScreen, OrientationChange } from '../hooks/useDmController';
+import type { GmLibrary, GmPlayerScreen, OrientationChange } from '../hooks/useGmController';
 
 interface MapLibraryPanelProps {
   /** The maps and handouts, which are selected, and what can be done with them */
-  library: DmLibrary;
+  library: GmLibrary;
   /** Cards are marked Live only while the player screen is open, in Blackout's red while it is covered */
-  playerScreen: DmPlayerScreen;
+  playerScreen: GmPlayerScreen;
   /** Hidden panels keep their state (such as the open tab) */
   hidden: boolean;
 }
@@ -30,7 +30,7 @@ const isUvttName = (name: string) => UVTT_EXTENSIONS.includes(name.split('.').po
 
 type ListProps = Pick<MapLibraryPanelProps, 'library' | 'playerScreen'>;
 
-// Memoized: the DM window re-renders on every frame of a drag, and the list
+// Memoized: the GM window re-renders on every frame of a drag, and the list
 // of cards never depends on that
 export const MapLibraryPanel = memo(function MapLibraryPanel({
   library,

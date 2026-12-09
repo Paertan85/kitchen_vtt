@@ -6,7 +6,7 @@
 //   double-click or Enter   finishes the path
 //   right-click    takes back the last point (a finished ruler: clears it),
 //                  when the button comes up unmoved: a right-drag pans a
-//                  zoomed-in DM view
+//                  zoomed-in GM view
 //   Esc or Backspace   clears it
 //
 // Movement counts squares, from the middle of one to the middle of another;

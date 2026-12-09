@@ -1,5 +1,5 @@
 // A map's scene: the walls, doors and lights a Universal VTT file (.dd2vtt,
-// .uvtt, from Dungeondraft and others) brings with its image. Only the DM
+// .uvtt, from Dungeondraft and others) brings with its image. Only the GM
 // sees walls and doors, as a guide while revealing fog; the fog tools stop at
 // them, and the lights (cut off by walls and closed doors) darken the map.
 //
@@ -121,7 +121,7 @@ export function normalizeScene(value: unknown): MapScene {
 /**
  * What blocks light, or the fog tools: every wall segment and every closed
  * door, as a flat list x1, y1, x2, y2, … (four numbers a segment). Windows
- * block only with `windows` (the fog tools, unless the DM lets the fog through
+ * block only with `windows` (the fog tools, unless the GM lets the fog through
  * them); light always passes them.
  */
 export function blockingSegments(scene: MapScene, windows = false): Float64Array {
@@ -268,7 +268,7 @@ export function uvttContent(json: unknown): UvttContent | null {
     doors,
     lights,
     // Lighting painted into the image already shows the map as its author
-    // meant: it starts in daylight, keeping the lights for when the DM sets darkness
+    // meant: it starts in daylight, keeping the lights for when the GM sets darkness
     ambient:
       environment.baked_lighting === true
         ? NO_DARKNESS

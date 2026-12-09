@@ -1,4 +1,4 @@
-// The bar shown above the map while the DM sets the map's grid, in one of
+// The bar shown above the map while the GM sets the map's grid, in one of
 // three ways chosen at its left, and then moves it to line it up:
 //
 // Click corners. Step 1: click one corner of a grid square. Step 2: click the
@@ -17,7 +17,7 @@
 //
 // Offset: the grid shown, or the map's own, is moved to line up with the
 // map's squares: dragged on the map, nudged with the arrow keys, or moved by
-// typing in map pixels, right and down as the DM sees the map.
+// typing in map pixels, right and down as the GM sees the map.
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MapGrid, Point } from '../types/map';
@@ -45,7 +45,7 @@ export interface Calibration {
   size: TypedSize;
   /** The grid being moved (map natural pixels), in Offset */
   moved: { cell: number; offsetX: number; offsetY: number } | null;
-  /** The offset, as typed (right and down as the DM sees the map), or null for where the grid was moved */
+  /** The offset, as typed (right and down as the GM sees the map), or null for where the grid was moved */
   offset: { x: string; y: string } | null;
 }
 
@@ -55,11 +55,11 @@ interface GridCalibrationBarProps {
   hasGrid: boolean;
   /** The grids of whole squares that fit the map, fewest squares first */
   fits: readonly GridFit[];
-  /** The map's size as the DM sees it, turned with the map */
+  /** The map's size as the GM sees it, turned with the map */
   mapSize: Size;
   /** Whether the map is turned a quarter, so the fits' across and down swap */
   turned: boolean;
-  /** Where a grid line lies (0..cell, right and down as the DM sees the map) before an offset is typed; null until there is a grid */
+  /** Where a grid line lies (0..cell, right and down as the GM sees the map) before an offset is typed; null until there is a grid */
   placedOffset: Point | null;
   /** Whether there is a grid to move: one shown, or the map's own */
   canOffset: boolean;
@@ -285,7 +285,7 @@ export function GridCalibrationBar({
   const hintStrong = method === 'corners' && step < 2;
 
   // The hint has a line of its own, cut short where the bar is narrow, so the
-  // bar keeps its height while the DM clicks corners and the map stays put
+  // bar keeps its height while the GM clicks corners and the map stays put
   return (
     <div
       role="region"

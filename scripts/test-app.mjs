@@ -22,15 +22,15 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // A window another one covers completely is hidden, which holds back its
 // animation frames and mouse moves until it shows again. On the small screen
-// of a macOS runner the player window covers the DM window, so test windows
+// of a macOS runner the player window covers the GM window, so test windows
 // keep rendering whatever covers them.
 app.on('browser-window-created', (_event, window) => window.webContents.setBackgroundThrottling(false));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-// Player-state messages from the DM window, to see what reaches the player screen
+// Player-state messages from the GM window, to see what reaches the player screen
 let playerStates = 0;
-// The last one as sent, to send a changed copy as if from the DM window
+// The last one as sent, to send a changed copy as if from the GM window
 let lastPlayerState = null;
 ipcMain.on('player:state', (_event, state) => {
   playerStates += 1;
@@ -382,14 +382,14 @@ app.whenReady().then(async () => {
     check('opening it again reuses the player window', BrowserWindow.getAllWindows().length === 2);
     // With a second display it opens full screen there; on one screen, in a window
     {
-      const dmDisplay = displays.getDisplayMatching(main.getBounds()).id;
+      const gmDisplay = displays.getDisplayMatching(main.getBounds()).id;
       const playerDisplay = displays.getDisplayMatching(player.getBounds()).id;
       const another = displays.getAllDisplays().length > 1;
       check(
         another
-          ? 'the player screen opens full screen on a display the DM window isn’t on'
+          ? 'the player screen opens full screen on a display the GM window isn’t on'
           : 'on a single display the player screen opens in a window',
-        another ? player.isFullScreen() && playerDisplay !== dmDisplay : !player.isFullScreen(),
+        another ? player.isFullScreen() && playerDisplay !== gmDisplay : !player.isFullScreen(),
         `${displays.getAllDisplays().length} display(s), full screen: ${player.isFullScreen()}`,
       );
       // The rest of the test expects a player window in a window
@@ -413,21 +413,21 @@ app.whenReady().then(async () => {
         JSON.stringify(items),
       );
       check(
-        'with the one the player window is on ticked, and the DM window’s marked',
+        'with the one the player window is on ticked, and the GM window’s marked',
         items.filter((item) => item.checked === 'true').length === 1 &&
-          items.filter((item) => item.text.includes('DM window')).length === 1,
+          items.filter((item) => item.text.includes('GM window')).length === 1,
         JSON.stringify(items),
       );
-      const dmItem = items.findIndex((item) => item.text.includes('DM window'));
-      await js(`${screenItems}[${dmItem}].click()`);
+      const gmItem = items.findIndex((item) => item.text.includes('GM window'));
+      await js(`${screenItems}[${gmItem}].click()`);
       check(
-        'choosing the DM window’s screen puts the player window there, in a window',
-        (await waitFor(() => displays.getDisplayMatching(player.getBounds()).id === dmDisplay)) === true &&
+        'choosing the GM window’s screen puts the player window there, in a window',
+        (await waitFor(() => displays.getDisplayMatching(player.getBounds()).id === gmDisplay)) === true &&
           !player.isFullScreen(),
       );
       check(
         'and the library keeps the choice',
-        (await waitFor(() => readIndex().settings.playerDisplayId === dmDisplay)) === true,
+        (await waitFor(() => readIndex().settings.playerDisplayId === gmDisplay)) === true,
         String(readIndex().settings.playerDisplayId),
       );
     }
@@ -442,7 +442,7 @@ app.whenReady().then(async () => {
     );
 
     // A reloaded player window (Ctrl+R on it) reports the same size as
-    // before, so the DM window sends no new pan: it must still show the map
+    // before, so the GM window sends no new pan: it must still show the map
     // Shown, not just there: the map stays hidden until its fog is in place
     const playerShowsMap = () =>
       js(
@@ -455,7 +455,7 @@ app.whenReady().then(async () => {
     await new Promise((resolve) => player.webContents.once('did-finish-load', resolve));
     check('a reloaded player screen shows the map again', await waitFor(playerShowsMap));
 
-    // Hold (H): players keep the map while the DM loads another and gets it ready
+    // Hold (H): players keep the map while the GM loads another and gets it ready
     {
       const playerMap = () => js(`document.querySelector('main img')?.getAttribute('src') ?? null`, player);
       const holdButton = `[...document.querySelectorAll('[aria-label="Player screen"] button')].find((b) => b.textContent.includes('Hold'))`;
@@ -501,7 +501,7 @@ app.whenReady().then(async () => {
       );
       await press('h');
       check(
-        'H again shows players the map the DM has',
+        'H again shows players the map the GM has',
         (await waitFor(async () => (await playerMap()) === 'map-media://m_beta')) === true &&
           (await waitFor(playerShowsMap)) === true,
         String(await playerMap()),
@@ -528,8 +528,8 @@ app.whenReady().then(async () => {
       await sleep(600);
     }
 
-    // The main process checks what the DM window sends for the player screen:
-    // forged messages, sent as if from the DM window, never reach it. The
+    // The main process checks what the GM window sends for the player screen:
+    // forged messages, sent as if from the GM window, never reach it. The
     // relays are synchronous, so whatever gets through is sent before emit returns.
     {
       const contents = player.webContents;
@@ -553,7 +553,7 @@ app.whenReady().then(async () => {
         ],
         feet: 5,
       };
-      // What the DM window really sends gets through, so the forged ones are told apart
+      // What the GM window really sends gets through, so the forged ones are told apart
       const passed =
         relayed('player:state', realState).length === 1 &&
         relayed('ruler:update', ruler).length === 1 &&
@@ -612,7 +612,7 @@ app.whenReady().then(async () => {
         cleaned?.killScreen === null && cleaned.mediaUrl === realState.mediaUrl,
         JSON.stringify(cleaned?.killScreen),
       );
-      // The DM window's own state again
+      // The GM window's own state again
       relayed('player:state', realState);
       contents.send = send;
     }
@@ -709,7 +709,7 @@ app.whenReady().then(async () => {
       mouse('mouseMove', at.x + 20, at.y + 10);
       mouse('mouseUp', at.x + 20, at.y + 10);
       check(
-        'a click pings the spot, in the DM window and on the player screen',
+        'a click pings the spot, in the GM window and on the player screen',
         (await waitFor(async () => (await pings()) > 0 && (await pings(player)) > 0, 2000)) === true,
         `${await pings()} / ${await pings(player)}`,
       );
@@ -850,7 +850,7 @@ app.whenReady().then(async () => {
       playerBarAtSteps.length === 0,
       playerBarAtSteps.length ? `breaks at ${playerBarAtSteps.join(', ')} rem` : '',
     );
-    // Through the card's menu, as the DM does it
+    // Through the card's menu, as the GM does it
     const renameMap = async (from, to) => {
       await click(`[aria-label="Options for ${from}"]`);
       await sleep(100);
@@ -1465,7 +1465,7 @@ app.whenReady().then(async () => {
     await press('z', { ctrlKey: true });
     await sleep(900);
 
-    // Ctrl + wheel zooms the DM view only, around the pointer, in any tool
+    // Ctrl + wheel zooms the GM view only, around the pointer, in any tool
     const fogRect = () =>
       js(`(() => { const r = document.querySelector('canvas[aria-label="Fog of war"]').getBoundingClientRect();
         return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
@@ -1476,7 +1476,7 @@ app.whenReady().then(async () => {
       { deltaY: -400, ctrlKey: true, clientX: ${pointer.x}, clientY: ${pointer.y}, bubbles: true, cancelable: true }))`);
     await sleep(300);
     const zoomedRect = await fogRect();
-    check('Ctrl + wheel zooms the DM view', zoomedRect.w > fitRect.w * 1.5, `${fitRect.w} → ${zoomedRect.w}`);
+    check('Ctrl + wheel zooms the GM view', zoomedRect.w > fitRect.w * 1.5, `${fitRect.w} → ${zoomedRect.w}`);
     check(
       'the spot under the pointer stays put',
       Math.abs((pointer.x - zoomedRect.x) / zoomedRect.w - 0.3) < 0.01 &&
@@ -1484,12 +1484,12 @@ app.whenReady().then(async () => {
     );
     check('the player zoom is unchanged', (await zoomText()) === playerZoomBefore);
     await js(
-      `[...document.querySelectorAll("button")].find((b) => b.title.startsWith("DM view only")).click()`,
+      `[...document.querySelectorAll("button")].find((b) => b.title.startsWith("GM view only")).click()`,
     );
     await sleep(300);
     check('the zoom badge fits the map again', (await fogRect()).w === fitRect.w);
 
-    // Fog tool: Ctrl + wheel (and pinch) zooms the DM view, the plain wheel
+    // Fog tool: Ctrl + wheel (and pinch) zooms the GM view, the plain wheel
     // sets the brush size, [ and ] too, + and − zoom the player view
     const brush = () => js(`Number(document.querySelector('input[type="range"]').value)`);
     const wheelAt = (point, init) =>
@@ -1498,7 +1498,7 @@ app.whenReady().then(async () => {
     const brushBefore = await brush();
     await wheelAt(pointer, { deltaY: -400, ctrlKey: true });
     await sleep(300);
-    check('Ctrl + wheel zooms the DM view', (await fogRect()).w > fitRect.w * 1.5);
+    check('Ctrl + wheel zooms the GM view', (await fogRect()).w > fitRect.w * 1.5);
     check('Ctrl + wheel leaves the brush alone', (await brush()) === brushBefore);
     await press('0', { ctrlKey: true });
     await sleep(300);
@@ -1533,7 +1533,7 @@ app.whenReady().then(async () => {
     await wheelAt(await centerOf('[aria-label="Player view"]'), { deltaY: -400 });
     await sleep(300);
     check(
-      'turned on, the wheel over the frame zooms the DM view, not the player view',
+      'turned on, the wheel over the frame zooms the GM view, not the player view',
       (await fogRect()).w > fitRect.w * 1.5 && (await zoomText()) === playerZoomBefore,
       `${(await fogRect()).w} px, ${await zoomText()}`,
     );
@@ -1545,7 +1545,7 @@ app.whenReady().then(async () => {
     await wheelAt(swappedFrame, { deltaY: -100, ctrlKey: true });
     await sleep(300);
     check(
-      'and Ctrl + wheel over the frame zooms the player view, not the DM view',
+      'and Ctrl + wheel over the frame zooms the player view, not the GM view',
       (await zoomText()) !== playerZoomBefore && (await fogRect()).w === viewFitWidth,
       `${(await fogRect()).w} px, ${await zoomText()}`,
     );
@@ -1589,7 +1589,7 @@ app.whenReady().then(async () => {
     await press('f');
     await sleep(200);
 
-    // Middle-drag pans a zoomed DM view
+    // Middle-drag pans a zoomed GM view
     await wheelAt(pointer, { deltaY: -400, ctrlKey: true });
     await sleep(300);
     const zoomedStart = await fogRect();
@@ -1622,9 +1622,9 @@ app.whenReady().then(async () => {
     await press('-');
     await sleep(200);
 
-    // Alt + wheel zooms the player view in 1% steps, and never the DM view
+    // Alt + wheel zooms the player view in 1% steps, and never the GM view
     const percent = Number(await zoomText());
-    const dmViewWidth = (await fogRect()).w;
+    const gmViewWidth = (await fogRect()).w;
     await wheelAt(frameCenter, { deltaY: -100, altKey: true });
     await sleep(200);
     check(
@@ -1635,8 +1635,8 @@ app.whenReady().then(async () => {
     await wheelAt(frameCenter, { deltaY: 100, altKey: true });
     await sleep(200);
     check(
-      'and back, leaving the DM view alone',
-      Number(await zoomText()) === percent && (await fogRect()).w === dmViewWidth,
+      'and back, leaving the GM view alone',
+      Number(await zoomText()) === percent && (await fogRect()).w === gmViewWidth,
     );
 
     // Locking the zoom (Space): the wheel over the frame and the + key leave it alone
@@ -1665,7 +1665,7 @@ app.whenReady().then(async () => {
     await press('f');
     await sleep(100);
 
-    // Fog tool, DM view zoomed in: Alt + drag moves the player frame, not
+    // Fog tool, GM view zoomed in: Alt + drag moves the player frame, not
     // the view, and paints nothing
     await wheelAt(await centerOf('[aria-label="Player view"]'), { deltaY: -200, ctrlKey: true });
     await sleep(300);
@@ -1710,7 +1710,7 @@ app.whenReady().then(async () => {
       panAfterAlt.x !== panBeforeAlt.x || panAfterAlt.y !== panBeforeAlt.y,
       `${JSON.stringify(panBeforeAlt)} → ${JSON.stringify(panAfterAlt)}`,
     );
-    check('and leaves the zoomed DM view where it was', (await fogRect()).x === viewBeforeAlt.x);
+    check('and leaves the zoomed GM view where it was', (await fogRect()).x === viewBeforeAlt.x);
     await press('0', { ctrlKey: true });
     await sleep(300);
 
@@ -1762,11 +1762,11 @@ app.whenReady().then(async () => {
     // Effects tool: nothing is allocated until the first stroke; painting saves
     // a layer and shows it on the player screen, undo frees it again
     const effectsFile = path.join(libraryDir, 'm_alpha', 'effects.png');
-    const dmEffectsWidth = () => js(`document.querySelectorAll('canvas')[0].width`);
+    const gmEffectsWidth = () => js(`document.querySelectorAll('canvas')[0].width`);
     const playerEffectsWidth = () => js(`document.querySelectorAll('canvas')[0].width`, player);
     check(
       'the effect layer starts unallocated',
-      (await dmEffectsWidth()) === 0 && !fs.existsSync(effectsFile),
+      (await gmEffectsWidth()) === 0 && !fs.existsSync(effectsFile),
     );
     await press('e');
     await sleep(100);
@@ -1791,7 +1791,7 @@ app.whenReady().then(async () => {
       'undo in the Effects tool removes the effect',
       (await waitFor(
         async () =>
-          !fs.existsSync(effectsFile) && (await dmEffectsWidth()) === 0 && (await playerEffectsWidth()) === 0,
+          !fs.existsSync(effectsFile) && (await gmEffectsWidth()) === 0 && (await playerEffectsWidth()) === 0,
       )) === true,
     );
     check('undo in the Effects tool leaves the fog alone', fogHash() === fogAfter);
@@ -2047,7 +2047,7 @@ app.whenReady().then(async () => {
       (await waitFor(() => alpha().circles[0]?.radiusFt === 20)) === true,
     );
     check(
-      'the DM sees the radius',
+      'the GM sees the radius',
       (await js(`document.querySelector('button[aria-label^="Circle,"]').getAttribute('aria-label')`)) ===
         'Circle, 20 ft',
     );
@@ -2072,7 +2072,7 @@ app.whenReady().then(async () => {
           async () =>
             (await playerX()) !== before && Math.abs((await playerX()) - alpha().circles[0]?.x) < 0.5,
         )) === true,
-        `${before} → ${await playerX()}, DM ${alpha().circles[0]?.x}`,
+        `${before} → ${await playerX()}, GM ${alpha().circles[0]?.x}`,
       );
     }
     // Typing a radius, arrow nudges, Ctrl+D, and Alt + drag (no copy)
@@ -2155,7 +2155,7 @@ app.whenReady().then(async () => {
     );
 
     // Zoomed in on a corner, far from the player frame, a new shape appears
-    // where the DM is looking
+    // where the GM is looking
     const stageRect = await js(`(() => { const r = document.querySelector('main').getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
     const cornerRect =
@@ -2168,7 +2168,7 @@ app.whenReady().then(async () => {
     await sleep(900);
     const newDot = await centerOf('button[aria-label^="Circle,"]');
     check(
-      'a shape added in a zoomed-in DM view appears in view',
+      'a shape added in a zoomed-in GM view appears in view',
       !!newDot &&
         newDot.x > stageRect.left &&
         newDot.x < stageRect.right &&
@@ -2260,7 +2260,7 @@ app.whenReady().then(async () => {
       JSON.stringify(line),
     );
     check(
-      'the DM sees the line size',
+      'the GM sees the line size',
       (await js(`document.querySelector('button[aria-label^="Line,"]').getAttribute('aria-label')`)) ===
         'Line, 30 × 10 ft',
     );
@@ -2389,7 +2389,7 @@ app.whenReady().then(async () => {
     }
 
     // Markers (K): put down on the grid's squares, moved, resized, recoloured
-    // and removed; only the DM sees them, in every tool
+    // and removed; only the GM sees them, in every tool
     {
       await press('k');
       await sleep(200);
@@ -2599,17 +2599,17 @@ app.whenReady().then(async () => {
     }
 
     // The View tool's Show grid button steps through off, the player screen,
-    // and the player screen and the DM window
+    // and the player screen and the GM window
     const playerGridCell = () =>
       js(`document.querySelector('[aria-label="Grid"] pattern')?.getAttribute('width') ?? null`, player);
-    const dmGrid = () => js(`!!document.querySelector('main [data-layer="grid"]')`);
+    const gmGrid = () => js(`!!document.querySelector('main [data-layer="grid"]')`);
     const showGridMode = () =>
       js(
         `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show grid')?.getAttribute('aria-label') ?? null`,
       );
     check(
       'the View tool offers Show grid, off at first',
-      (await showGridMode()) === 'Show grid: off' && !(await dmGrid()),
+      (await showGridMode()) === 'Show grid: off' && !(await gmGrid()),
     );
     await clickText('Show grid');
     check(
@@ -2617,14 +2617,14 @@ app.whenReady().then(async () => {
       (await waitFor(async () => (await playerGridCell()) !== null)) &&
         (await waitFor(() => readIndex().settings.showGrid === 'players')) &&
         (await showGridMode()) === 'Show grid: on the player screen' &&
-        !(await dmGrid()),
+        !(await gmGrid()),
       String(await playerGridCell()),
     );
     await clickText('Show grid');
     check(
-      'a second click draws it in the DM window too',
+      'a second click draws it in the GM window too',
       (await waitFor(() => readIndex().settings.showGrid === 'both')) &&
-        (await waitFor(dmGrid)) &&
+        (await waitFor(gmGrid)) &&
         (await playerGridCell()) !== null &&
         (await showGridMode()) === 'Show grid: on the player screen and here',
     );
@@ -2633,7 +2633,7 @@ app.whenReady().then(async () => {
       'and a third takes it away from both',
       (await waitFor(async () => (await playerGridCell()) === null)) &&
         (await waitFor(() => readIndex().settings.showGrid === 'off')) &&
-        !(await dmGrid()),
+        !(await gmGrid()),
       String(await playerGridCell()),
     );
 
@@ -2925,7 +2925,7 @@ app.whenReady().then(async () => {
         (await waitFor(async () => (await ruleHint()) === null)) === true &&
           (await js(`!!document.querySelector('[aria-label="Blackout"]')`, player)) === true,
       );
-      // The DM window's own state again
+      // The GM window's own state again
       ipcMain.emit('player:state', {}, { ...lastPlayerState, hint: { text: shownHint, rotation: 270 } });
       await waitFor(ruleHint);
     }
@@ -2935,7 +2935,7 @@ app.whenReady().then(async () => {
       (await waitFor(() => js(`!document.querySelector('[aria-label="Blackout"]')`, player))) === true &&
         (await ruleHint()) === null,
     );
-    // Show rule hints in Settings turns them off and on again (the DM window sends its state anew)
+    // Show rule hints in Settings turns them off and on again (the GM window sends its state anew)
     await openSettings();
     await settingsCheck('Show rule hints');
     check(
@@ -2984,7 +2984,7 @@ app.whenReady().then(async () => {
       JSON.stringify(shownKill),
     );
     check(
-      'and the DM window says so',
+      'and the GM window says so',
       (await js(`document.body.textContent.includes('Players see the kill screen')`)) === true,
     );
     await press('k', { ctrlKey: true });
@@ -2996,12 +2996,12 @@ app.whenReady().then(async () => {
     await waitFor(async () => (await killScreen()) === null);
 
     // The slideshow: pictures from the slideshow folder in place of the map,
-    // while the DM gets the next map ready
-    const dmText = (text) => js(`document.body.textContent.includes(${JSON.stringify(text)})`);
+    // while the GM gets the next map ready
+    const gmText = (text) => js(`document.body.textContent.includes(${JSON.stringify(text)})`);
     await press('B', { shiftKey: true });
     check(
       'with no pictures in the slideshow folder, Shift+B says so',
-      (await waitFor(() => dmText('There are no pictures in the slideshow folder “slideshow”'))) === true &&
+      (await waitFor(() => gmText('There are no pictures in the slideshow folder “slideshow”'))) === true &&
         (await js(`!document.querySelector('[aria-label="Slideshow"]')`, player)) === true,
     );
     // The approved plain grey images, one taller than wide
@@ -3033,8 +3033,8 @@ app.whenReady().then(async () => {
       (await js(`!document.querySelector('[aria-label="Blackout"]')`, player)) === true,
     );
     check(
-      'and the DM window says so, in Blackout’s red',
-      (await dmText('Players see the slideshow: 2 pictures from “slideshow”')) &&
+      'and the GM window says so, in Blackout’s red',
+      (await gmText('Players see the slideshow: 2 pictures from “slideshow”')) &&
         (await liveMark()).live?.includes('text-crimson-bright') === true,
     );
     // Along the edge here, out of the picture's way: with Rotate left, the right edge
@@ -3095,7 +3095,7 @@ app.whenReady().then(async () => {
       !!nextSlideHint,
       `${firstSlideHint} → ${nextSlideHint}`,
     );
-    // A folder the DM chooses takes over at once while the slideshow is on
+    // A folder the GM chooses takes over at once while the slideshow is on
     const chosenSlides = path.join(userData, 'Chosen');
     fs.mkdirSync(chosenSlides, { recursive: true });
     fs.writeFileSync(path.join(chosenSlides, 'grey.png'), makePng(800, 600));
@@ -3108,7 +3108,7 @@ app.whenReady().then(async () => {
         check(
           'a slideshow folder chosen in Settings is kept and shown at once',
           (await waitFor(() => readIndex().settings.slideshowFolder === chosenSlides)) === true &&
-            (await waitFor(() => dmText('Players see the slideshow: one picture from “Chosen”'))) === true,
+            (await waitFor(() => gmText('Players see the slideshow: one picture from “Chosen”'))) === true,
         );
         await closeSettings();
       } finally {
@@ -3363,7 +3363,7 @@ app.whenReady().then(async () => {
     check('Esc stops measuring', !(await js(`!!document.querySelector('[aria-label="Grid calibration"]')`)));
 
     // Fit to image size: → and ← step through the grids of whole squares that
-    // fit the map (800 × 600 here, 600 × 800 as the DM sees it if turned), and
+    // fit the map (800 × 600 here, 600 × 800 as the GM sees it if turned), and
     // Save grid keeps the one shown
     const otherTurned = readIndex().maps.find((m) => m.id === other).rotation % 180 !== 0;
     const [shownW, shownH] = otherTurned ? [600, 800] : [800, 600];
@@ -3410,7 +3410,7 @@ app.whenReady().then(async () => {
         JSON.stringify(savedFit),
       );
     }
-    // Type size: the squares across the map (as the DM sees it), or the
+    // Type size: the squares across the map (as the GM sees it), or the
     // pixels per square; each field shows what the other one gives
     {
       const typeField = (label, value) =>
@@ -3466,7 +3466,7 @@ app.whenReady().then(async () => {
         (await fieldValue('Offset x')) === dragged.x && (await fieldValue('Offset y')) === '10',
         JSON.stringify({ x: await fieldValue('Offset x'), y: await fieldValue('Offset y') }),
       );
-      // Right and down as the DM sees the map: on a map turned right, x runs
+      // Right and down as the GM sees the map: on a map turned right, x runs
       // down the image from its bottom edge, and y along it
       await typeField('Offset x', '10');
       await typeField('Offset y', '5');
@@ -3479,7 +3479,7 @@ app.whenReady().then(async () => {
       const rotation = readIndex().maps.find((m) => m.id === other).rotation;
       const [offsetX, offsetY] = rotation === 90 ? [5, (600 - 10) % 40] : [10, 5];
       check(
-        'Save grid keeps the typed size and offset, as the DM sees the map',
+        'Save grid keeps the typed size and offset, as the GM sees the map',
         [0, 90].includes(rotation) && !!typed && typed.offsetX === offsetX && typed.offsetY === offsetY,
         JSON.stringify({ rotation, typed }),
       );
@@ -3488,7 +3488,7 @@ app.whenReady().then(async () => {
     await waitFor(() => readIndex().settings.currentMapId === wasLoaded);
     await sleep(600);
 
-    // A BMP handout has no thumbnail (the main process can't decode BMP): the DM window draws one
+    // A BMP handout has no thumbnail (the main process can't decode BMP): the GM window draws one
     const greyThumb = path.join(libraryDir, 'handouts', 'h_grey', 'thumb.png');
     const tab = (name) =>
       js(
@@ -3496,7 +3496,7 @@ app.whenReady().then(async () => {
       );
     await tab('Handouts');
     check(
-      'the DM window draws it one, and it is kept',
+      'the GM window draws it one, and it is kept',
       (await waitFor(
         async () =>
           fs.existsSync(greyThumb) && (await js(`!!document.querySelector('[aria-label="Handouts"] img')`)),
@@ -4018,7 +4018,7 @@ app.whenReady().then(async () => {
       await sleep(600);
     }
 
-    // Last, as it ends the app: a change made just before the DM window closes
+    // Last, as it ends the app: a change made just before the GM window closes
     // reaches the disk before the app exits. The index is read the moment the
     // process would exit (will-quit), and the exit is held off for the summary.
     {
@@ -4040,7 +4040,7 @@ app.whenReady().then(async () => {
       // A quit that never comes fails the check instead of hanging the run
       const rotation = await Promise.race([atExit, sleep(20000).then(() => 'no quit within 20 s')]);
       check(
-        'a change made as the DM window closes is saved before the app quits',
+        'a change made as the GM window closes is saved before the app quits',
         rotation === (loaded.rotation + 90) % 360,
         `${loaded.rotation} → ${rotation}`,
       );

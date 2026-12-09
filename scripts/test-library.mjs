@@ -127,7 +127,7 @@ app.whenReady().then(async () => {
       snap.maps.length === 2 && snap.maps[0].id === b.id,
       `got ${snap.maps.length}`,
     );
-    // Which map is loaded is the DM window's to say: adding maps leaves it alone
+    // Which map is loaded is the GM window's to say: adding maps leaves it alone
     check('adding maps doesn’t change the current map', snap.settings.currentMapId === null);
     check('image file resolves on disk', !!(await lib.resolveMapMediaPath(a.id)));
     check('thumbnail reloads', !!(await lib.loadMapThumb(a.id))?.startsWith('data:image/png'));
@@ -284,7 +284,7 @@ app.whenReady().then(async () => {
     const leftovers = (await fs.readdir(path.join(tmp, 'library'))).filter((f) => f.endsWith('.tmp'));
     check('no temp files left behind', leftovers.length === 0, leftovers.join(', '));
 
-    // Quitting waits for an index write on its way: the DM window's last view
+    // Quitting waits for an index write on its way: the GM window's last view
     // save arrives as it closes, and nothing else would wait for it
     {
       check('the index is idle between saves', !lib.isIndexBusy());
@@ -421,7 +421,7 @@ app.whenReady().then(async () => {
           lib.slideshowPicture(`s_${listed.listing}_0`) === null,
       );
 
-      // A folder the DM chose is kept, and survives other settings changes
+      // A folder the GM chose is kept, and survives other settings changes
       const chosen = path.join(fixtures, 'Break pictures');
       await fs.mkdir(chosen, { recursive: true });
       await fs.writeFile(path.join(chosen, 'only.png'), makePng({ rgb: [40, 40, 200] }));
@@ -429,7 +429,7 @@ app.whenReady().then(async () => {
       await lib.saveSettings({ gridSize: 5 });
       const fromChosen = await lib.listSlideshow();
       check(
-        'the slideshow shows the folder the DM chose',
+        'the slideshow shows the folder the GM chose',
         (await lib.slideshowFolder()) === chosen &&
           (await lib.loadSnapshot()).settings.slideshowFolder === chosen &&
           fromChosen.count === 1 &&
@@ -785,10 +785,10 @@ app.whenReady().then(async () => {
       JSON.stringify(webpHandout),
     );
 
-    // Thumbnails the DM window draws for images this process can't decode
+    // Thumbnails the GM window draws for images this process can't decode
     const drawnThumb = makePng({ width: 24, height: 35 });
     check(
-      'a thumbnail drawn in the DM window is kept for an entry without one',
+      'a thumbnail drawn in the GM window is kept for an entry without one',
       (await lib.saveThumb(webpHandout.id, drawnThumb)) === true &&
         !!(await lib.loadHandoutThumb(webpHandout.id))?.startsWith('data:image/png'),
     );
@@ -1300,7 +1300,7 @@ app.whenReady().then(async () => {
       );
     }
 
-    // Editing steps (the DM window's wheel, aim handle and new shapes)
+    // Editing steps (the GM window's wheel, aim handle and new shapes)
     {
       check(
         'the wheel steps sizes to the next 5 ft, and never below 5 ft',
@@ -1777,7 +1777,7 @@ app.whenReady().then(async () => {
       );
     }
 
-    // Player window placement: full screen on a display the DM window isn't on
+    // Player window placement: full screen on a display the GM window isn't on
     {
       const { pickPlayerDisplay, centredIn } = placementLib;
       const display = (id, x, width, height) => ({
@@ -1809,11 +1809,11 @@ app.whenReady().then(async () => {
         pickPlayerDisplay([monitor, laptop, tv], 1, 3) === monitor,
       );
       check(
-        'but never on the DM window’s display, nor on one no longer connected',
+        'but never on the GM window’s display, nor on one no longer connected',
         pickPlayerDisplay([laptop, tv], 1, 1) === tv && pickPlayerDisplay([laptop, tv], 1, 3) === tv,
       );
       check(
-        'with the DM window gone, any display will do',
+        'with the GM window gone, any display will do',
         pickPlayerDisplay([laptop], null, null) === laptop,
       );
       const placed = centredIn(tv.workArea);
@@ -1845,9 +1845,9 @@ app.whenReady().then(async () => {
         JSON.stringify(listed[2]),
       );
       check(
-        'the DM window’s screen is marked, and the one the player window would open on ticked',
-        listed[1].dm &&
-          !listed[2].dm &&
+        'the GM window’s screen is marked, and the one the player window would open on ticked',
+        listed[1].gm &&
+          !listed[2].gm &&
           listed
             .filter((option) => option.current)
             .map((o) => o.id)
@@ -1857,9 +1857,9 @@ app.whenReady().then(async () => {
         'an open player window is ticked where it is',
         screenOptions([tv, laptop, monitor], 1, 3, 2).find((option) => option.current)?.id === 3,
       );
-      check('on a single screen it is the DM window’s', screenOptions([laptop], 1, null, null)[0].current);
+      check('on a single screen it is the GM window’s', screenOptions([laptop], 1, null, null)[0].current);
       check(
-        'the player window is full screen on another screen, in a window on the DM window’s',
+        'the player window is full screen on another screen, in a window on the GM window’s',
         placementOn(tv, 1).fullscreen && !placementOn(laptop, 1).fullscreen,
       );
     }
@@ -2710,7 +2710,7 @@ app.whenReady().then(async () => {
       JSON.stringify(fromFork),
     );
     check(
-      'what it doesn’t understand is counted for the DM',
+      'what it doesn’t understand is counted for the GM',
       fromFork.skipped === 2 &&
         fromFork.areasLeftOut === 1 &&
         fromFork.areasRestyled === 1 &&
@@ -3262,7 +3262,7 @@ app.whenReady().then(async () => {
         JSON.stringify(torchLight),
       );
 
-      // A door opened in the DM window, and a scene sent with junk in it
+      // A door opened in the GM window, and a scene sent with junk in it
       const opened = { ...scene, doors: scene.doors.map((door) => ({ ...door, open: true })) };
       check('a changed scene is saved', (await lib.saveMapScene(uvtt.id, opened)) === true);
       const reloaded = await lib.loadMapScene(uvtt.id);
@@ -3385,7 +3385,7 @@ app.whenReady().then(async () => {
     check('and one not shown stays off', (await lib.loadSnapshot()).settings.showGrid === 'off');
     check(
       'Show grid takes only its three modes',
-      (await lib.saveSettings({ showGrid: 'dm' })) === false &&
+      (await lib.saveSettings({ showGrid: 'gm' })) === false &&
         (await lib.saveSettings({ showGrid: true })) === false &&
         (await lib.saveSettings({ showGrid: 'both' })) === true &&
         (await lib.loadSnapshot()).settings.showGrid === 'both',
@@ -3449,7 +3449,7 @@ app.whenReady().then(async () => {
       `${fallen.maps.length} of ${mapsBefore} maps, grid ${fallen.settings.gridSize}`,
     );
     check(
-      'and the DM window is told so, once',
+      'and the GM window is told so, once',
       lib.takeIndexDamage() === 'restored' && lib.takeIndexDamage() === null,
     );
     await lib.saveSettings({ gridSize: 9 });
@@ -3513,7 +3513,7 @@ app.whenReady().then(async () => {
       f.startsWith('index.json.corrupt-'),
     );
     check('the corrupt index is backed up, not discarded', backups.length === 1, backups.join(', '));
-    check('the DM window is told the library was lost', lib.takeIndexDamage() === 'lost');
+    check('the GM window is told the library was lost', lib.takeIndexDamage() === 'lost');
     // The next save writes a valid index listing none of the old maps; their
     // folders must still survive the next start's clean-up
     await lib.saveSettings({ gridSize: 10 });

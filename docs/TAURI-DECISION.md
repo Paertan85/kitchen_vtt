@@ -88,7 +88,7 @@ The difference is about one full-size decode of the image (18,900 × 16,800 × 4
 | Main process             | 126 to 138 MB     | 304 MB          |
 | GPU process              | 2.7 GB            | 2.7 GB          |
 | Player window            | 1.34 to 1.42 GB   | 1.34 GB         |
-| DM window                | 580 to 660 MB     | 580 MB          |
+| GM window                | 580 to 660 MB     | 580 MB          |
 
 Only the main process changed, holding the file. The memory is the GPU's copy of the map in each window (about 1.27 GB each) and the full-size decode in the player window, and neither depends on how the file arrives. The code stays as it is; the idea is under **Decided against** in `ROADMAP.md`.
 

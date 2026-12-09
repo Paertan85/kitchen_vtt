@@ -1,4 +1,4 @@
-// A map's own grid (measured by the DM, or read from its file name) and
+// A map's own grid (measured by the GM, or read from its file name) and
 // measuring on it. Spell areas placed on the grid are in areas.ts.
 //
 // Pure functions with no DOM access: the main process uses the validators for
@@ -101,7 +101,7 @@ export function cellFromNames(names: readonly string[], width: number, height: n
 
 // ─── Grids that fit the image size ────────────────────────────────────────────
 // As Mini Gridder does: most battle maps are a whole number of squares across
-// and down, so the square sizes that fit both ways are few, and the DM steps
+// and down, so the square sizes that fit both ways are few, and the GM steps
 // through them until the grid lines up, instead of measuring.
 
 /** A grid of whole squares across and down an image, starting at its top-left corner. */
@@ -161,7 +161,7 @@ export function nearestFit(fits: readonly GridFit[], cell: number): number {
 export const gridFromFit = (fit: GridFit, feetPerCell: number): MapGrid | null =>
   normalizeGrid({ cell: fit.cell, offsetX: 0, offsetY: 0, feetPerCell });
 
-/** A square size as the DM typed it: squares across the map, or pixels per square. */
+/** A square size as the GM typed it: squares across the map, or pixels per square. */
 export interface TypedSize {
   field: 'across' | 'cell';
   value: string;
@@ -173,7 +173,7 @@ export const typedCell = (typed: TypedSize, width: number) =>
 
 /**
  * The grid a typed square size gives: `cell` pixels per square, lined up on
- * `corner` (a corner of a square the DM clicked), or on the map's top-left
+ * `corner` (a corner of a square the GM clicked), or on the map's top-left
  * corner. Null when the size or the feet aren't valid.
  */
 export const gridFromSize = (cell: number, corner: Point | null, feetPerCell: number): MapGrid | null =>

@@ -1,9 +1,9 @@
-// Fog rooms: rectangles the DM marks out on a map ahead of time, to reveal
-// or cover in one click. Only the DM sees them; players see only the fog a
+// Fog rooms: rectangles the GM marks out on a map ahead of time, to reveal
+// or cover in one click. Only the GM sees them; players see only the fog a
 // room changes. Their geometry (drawing, moving, resizing) is lib/rect.ts's.
 //
 // Pure functions with no DOM access: the main process validates with them
-// everything that arrives over IPC or from a project file, and the DM window
+// everything that arrives over IPC or from a project file, and the GM window
 // edits rooms and works out their status with them.
 
 import type { FogRoom } from '../types/map';

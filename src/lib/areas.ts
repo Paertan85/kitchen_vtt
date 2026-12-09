@@ -3,7 +3,7 @@
 //
 // Pure functions with no DOM access: the main process uses the validators for
 // everything that arrives over IPC or from a project file, both windows use
-// the geometry, and the DM window the editing steps. All coordinates are map
+// the geometry, and the GM window the editing steps. All coordinates are map
 // natural pixels, unrotated; angles are degrees in map space (0 points along
 // +x).
 
@@ -72,7 +72,7 @@ export const clampRadius = (radiusFt: number) =>
 export const nearestStep = (feet: number) =>
   clampRadius(Math.max(AREA_STEP_FT, Math.round(feet / AREA_STEP_FT) * AREA_STEP_FT));
 
-/** What `normalizeAreas` changed, so an import can tell the DM. */
+/** What `normalizeAreas` changed, so an import can tell the GM. */
 export interface AreaReport {
   /** Left out: a shape this version doesn't have, damaged, or over MAX_AREAS */
   leftOut: number;
@@ -144,7 +144,7 @@ export function normalizeDrawnAreas(value: unknown): DrawnArea[] {
  * Where a template's point snaps: a square so its edges follow the grid
  * lines, an emanation to the middle of a square (the creature's), a circle,
  * cone or line to the nearest grid corner (the point of origin the 2024
- * Dungeon Master's Guide uses on a grid).
+ * rules use on a grid).
  */
 export function snapArea(point: Point, area: SpellArea, grid: MapGrid): Point {
   if (area.shape === 'emanation') return snapToCell(point, grid);
@@ -298,7 +298,7 @@ const SQUARE_SAMPLES = 8;
 
 /**
  * The grid squares a spell area covers, or null when it spans more than
- * MAX_AREA_SQUARES. As the 2024 Dungeon Master's Guide has it, an area
+ * MAX_AREA_SQUARES. As the 2024 rules have it, an area
  * covers a square when it covers at least half of it; that goes for
  * spheres (circles, wherever their point of origin is), cubes, cones and
  * lines.

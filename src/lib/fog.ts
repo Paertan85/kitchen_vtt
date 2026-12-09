@@ -1,7 +1,7 @@
-// Fog-of-war mask helpers shared by the DM window and the player screen.
+// Fog-of-war mask helpers shared by the GM window and the player screen.
 //
 // The mask is a BINARY canvas: opaque where fog exists, transparent where the
-// map is revealed. The DM window shows it as a translucent tint (CSS opacity);
+// map is revealed. The GM window shows it as a translucent tint (CSS opacity);
 // the player screen recolours it solid black. Keeping the mask binary makes
 // reveal and cover strokes exactly symmetric, with no alpha build-up.
 

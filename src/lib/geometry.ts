@@ -1,4 +1,4 @@
-// Small geometry helpers shared by the DM window components.
+// Small geometry helpers shared by the GM window components.
 
 import type { MapGrid } from '../types/map';
 import { snapToCorner } from './grid';

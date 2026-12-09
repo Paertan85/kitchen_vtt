@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Changed
+
+- **GM, not DM.** The app and its documents call the person running the game
+  the GM (game master), a term that isn't tied to one game: the **GM
+  window**, the **GM view** zoom, and the screen list's **GM window** hint.
+  Saved maps, projects and settings are unchanged.
+
 ## 1.9.1 - 2026-12-08
 
 ### Added
@@ -110,7 +117,7 @@ All notable changes to this project are documented here. The format is based on
   others), added like any map. The image is decoded straight into the
   library, without holding the file's text or a second copy in memory (a
   210 MB file takes under half a second), and the grid comes from the file.
-  Walls, doors and windows show in the DM window only; a click on a door's handle in
+  Walls, doors and windows show in the GM window only; a click on a door's handle in
   the View tool opens or closes it, kept for each map. A portal the file
   marks as not closed, which is how Dungeondraft writes a window, comes in as
   a window. The fog
@@ -147,20 +154,20 @@ All notable changes to this project are documented here. The format is based on
   map is where no light reaches, from daylight to pitch black. Right-click
   removes a wall, door or light; undo and redo work as in the other tools.
 - **Choose the player screen:** an arrow beside **Player screen** lists the
-  computer's screens, with their size and which one the DM window is on, and
+  computer's screens, with their size and which one the GM window is on, and
   puts the player screen on the one picked, moving it there if it is open.
   The choice is kept, so with three or more screens the player screen no
   longer opens on the wrong one at first.
 - **Hold the player screen** (H, or **Hold** in the toolbar): the players
-  keep the map they see, as it is, while the DM loads the next one, frames
-  it, covers it and reveals its first room. H again shows them the DM's map.
+  keep the map they see, as it is, while the GM loads the next one, frames
+  it, covers it and reveals its first room. H again shows them the GM's map.
   Handouts, the blackout, the slideshow and the kill screen still reach the
   players while it is held. It uses no more memory: each window still holds
   one map.
 - **Ping**, in the View tool's bar: with **Circle** on, a click on the map
   pulses a ring on that spot; with **Dot** on, a dot follows the mouse while
   the left button is held and leaves a short trail behind it. Both show on
-  the player screen and in the DM window, in red, yellow, cyan, green,
+  the player screen and in the GM window, in red, yellow, cyan, green,
   magenta or white (red at first). P turns on Circle and D turns on Dot, from
   any tool. While one is on, the frame isn't dragged; Esc, V, or the same key
   or button again turns it off. The dot's trail is drawn only
@@ -169,7 +176,7 @@ All notable changes to this project are documented here. The format is based on
   screenshot, is added to the library tab that is open, as a handout or a
   map. A pasted handout is selected, ready to show; a pasted map is loaded
   only when no map is, so the players' map doesn't change under them.
-- **Settings → Mouse wheel zooms your view:** the wheel zooms the DM's own
+- **Settings → Mouse wheel zooms your view:** the wheel zooms the GM's own
   view and Ctrl + wheel over the frame the player view, the other way round
   from the default. The wheel still sizes brushes, circles, markers and
   spell areas.
@@ -219,7 +226,7 @@ All notable changes to this project are documented here. The format is based on
   1.6.0, and its complete example has every field again.
 - A library whose `index.json` was edited by hand is read with the same
   checks as a project file. A handout turned by something other than a
-  quarter turn stopped the player screen from following the DM while it was
+  quarter turn stopped the player screen from following the GM while it was
   picked; it is now shown unturned. A map's zoom or view position that isn't
   a number now falls back to its default.
 - Picking another map and then, before it had loaded, the map already on
@@ -233,9 +240,9 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - **Slideshow** (P): pictures in place of the map on the player screen, for
-  the players to look at while the DM gets the next map ready or the group
+  the players to look at while the GM gets the next map ready or the group
   takes a break: character art, the world map, whatever the group likes. The
-  DM can load the next map, frame it and reveal its first room meanwhile; P
+  GM can load the next map, frame it and reveal its first room meanwhile; P
   again, or **Slideshow** in the toolbar, shows it. The pictures come from the `slideshow` folder in the library folder
   (**Settings → Slideshow → Open folder**), or another one chosen with
   **Choose folder…** there, in name order (2 before 10). The folder
@@ -256,7 +263,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
-- **A new layout for the DM window**, following image editors and other
+- **A new layout for the GM window**, following image editors and other
   VTTs, so the toolbar no longer holds everything at once:
   - The **tools** are in a rail down the left edge of the map, each with an
     icon and its name.
@@ -317,7 +324,7 @@ All notable changes to this project are documented here. The format is based on
   crimson and sky blue. A colour picked before stays as it is. Teal is a
   greener teal now, so a teal frame is told apart from the light blue ruler
   and handles.
-- The **DM view's zoom** is always shown at the bottom right of the map, also
+- The **GM view's zoom** is always shown at the bottom right of the map, also
   when the whole map fits (100%). Zoomed in, a click on it still fits the map
   again.
 
@@ -346,7 +353,7 @@ All notable changes to this project are documented here. The format is based on
   maps damaged, and Mini VTT then started with an empty library and said
   nothing. The list is now on the disk before it replaces the old one, and
   the one before it is kept: a damaged list goes back to that copy, and the
-  DM is told either way.
+  GM is told either way.
 - The squares drawn in the player view frame sat 2 pixels right of and below
   where they should be, inside the frame's border. A frame snapped to the
   map's grid with Ctrl at true scale looked slightly off the map's squares.
@@ -356,17 +363,17 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
-- **Markers** (K): round markers on the map that only the DM sees, to plan
+- **Markers** (K): round markers on the map that only the GM sees, to plan
   where enemies will appear or mark something invisible. They come in red,
   blue, green and yellow, the app's own crimson, sky blue, poison green and
   gold, and show over the fog in every tool. On a map with a grid a marker
   covers whole squares (1 for a Medium creature, 2 Large, 3 Huge,
   4 Gargantuan) and keeps to them; without one its size is in pixels of the
   map, like the fog brush, so it zooms with the map. Each shows a large
-  capital letter, so the DM can keep track of what it stands for: a new
+  capital letter, so the GM can keep track of what it stands for: a new
   marker gets the first letter not yet on the map (A, B, C…), and the
   **Letter** field changes the selected one's. The letter reads upright in
-  the DM window however the map is turned or mirrored. Click to put a marker
+  the GM window however the map is turned or mirrored. Click to put a marker
   down, drag to move it, right-click (or Del) to remove it, and turn the
   mouse wheel to resize the selected one, wherever the pointer is (with none
   selected: the one under the pointer, else the next one); **Clear** removes
@@ -374,7 +381,7 @@ All notable changes to this project are documented here. The format is based on
   markers, so one removed or moved by mistake comes straight back; resizing
   one notch by notch is one step. Markers are saved with each map and travel
   in project files.
-- A zoomed-in DM view also pans with a **right-button drag**, wherever the
+- A zoomed-in GM view also pans with a **right-button drag**, wherever the
   right button doesn't paint: the View, Spells, Measure and Markers tools,
   and the Fog tool's Rooms. A right-click that comes up without the mouse
   moving still does what it did, such as removing a marker or covering a
@@ -397,11 +404,11 @@ All notable changes to this project are documented here. The format is based on
 
 - **Settings** has three sliders for how strongly **Markers**, **Painted
   effects** and **Spell areas** show, from 10 to 100 %. Effects and spell
-  areas change on the player screen too; markers are only ever the DM's.
+  areas change on the player screen too; markers are only ever the GM's.
   The change shows while the slider moves and is saved when it is let go.
 
 - The player screen marks each spell area's point of origin with a small
-  dot in the area's colour, like the one the DM drags, so players see where
+  dot in the area's colour, like the one the GM drags, so players see where
   a cone or line starts and which creature an emanation comes from. Like
   the areas, it stays under the fog.
 
@@ -410,7 +417,7 @@ All notable changes to this project are documented here. The format is based on
 - A spell area **Circle** is now always a sphere: it covers the squares it
   covers at least half of, also when centred in a square, where it used to
   count as an emanation. Ctrl + drag snaps it to a grid corner, its point of
-  origin on a grid in the 2024 Dungeon Master's Guide. Use **Emanation**
+  origin on a grid in the 2024 rules. Use **Emanation**
   for an area that comes from a creature.
 
 - The Spells tool's **Square** is now **Cube**, as spells call it, and its
@@ -420,7 +427,7 @@ All notable changes to this project are documented here. The format is based on
   (35 %, was 55 %) and spell areas (35 %, was 40 %) less, so the map shows
   through. The new sliders in **Settings** change them.
 
-- A spell area's dot in the DM window is smaller (12 px, was 16), so it
+- A spell area's dot in the GM window is smaller (12 px, was 16), so it
   covers less of the map. It is as easy to grab as before.
 
 ### Fixed
@@ -440,8 +447,8 @@ All notable changes to this project are documented here. The format is based on
 
 - **Squares** in the Spells tool outlines the squares each spell area
   covers, in the area's colour and on the player screen too, so it is plain
-  which minis are caught. It starts off. As in the 2024 Dungeon Master's
-  Guide, an area covers a square when it covers at least half of it: a
+  which minis are caught. It starts off. As in the 2024 rules, an area
+  covers a square when it covers at least half of it: a
   sphere (a circle centred on a grid line or intersection), a square, a
   cone or a line. A circle centred in a square is an emanation, such as
   Spirit Guardians, from a creature in that square: it covers the squares
@@ -468,7 +475,7 @@ All notable changes to this project are documented here. The format is based on
   as portrait handouts. Press Ctrl+K again to fade back to the map.
 
 - **Ctrl+Shift+B** hides the toolbar and the maps and handouts panel, so
-  the map fills the DM window on a small screen such as the Steam Deck's.
+  the map fills the GM window on a small screen such as the Steam Deck's.
   Press it again, or Ctrl+B, to bring them back. The app always starts
   with them showing.
 
@@ -576,8 +583,8 @@ All notable changes to this project are documented here. The format is based on
   macOS 11 and 12. React (19), Vite (8) and Tailwind CSS (4) are up to date
   too; the app looks and works as before.
 
-- For contributors: the DM window's state and actions live in one hook,
-  `useDmController`, apart from its layout in `App.tsx`. The toolbar and the
+- For contributors: the GM window's state and actions live in one hook,
+  `useGmController`, apart from its layout in `App.tsx`. The toolbar and the
   library panel take a few groups from it (tools, player view, player
   screen, settings, library) instead of about 50 separate props, so a new
   layout or interface needs no change to how the app works.
@@ -660,7 +667,7 @@ All notable changes to this project are documented here. The format is based on
   squares, from the middle of one to the middle of another, with diagonals
   alternating 5/10 ft; **Settings → Movement: every square** counts every
   square the same instead, and is remembered. **Straight line** measures as
-  the crow flies, and Ctrl snaps its ends to square centres. Only the DM
+  the crow flies, and Ctrl snaps its ends to square centres. Only the GM
   sees the ruler until **Show players** puts it on the player screen too,
   large enough to read across the table. A map without a grid offers to
   measure it first.
@@ -681,7 +688,7 @@ All notable changes to this project are documented here. The format is based on
   too.
 - New maps and handouts that are taller than wide are turned left as they
   are added, so they lie along a landscape screen on the table, the way
-  most groups play with the DM at one end. Player screen setup can turn
+  most groups play with the GM at one end. Player screen setup can turn
   them right instead, or not at all. Square and wide images are never
   turned, and nothing already in the library changes.
 - [docs/project-format.md](docs/project-format.md) explains how to make a
@@ -768,16 +775,16 @@ All notable changes to this project are documented here. The format is based on
   dropped map instead of the one that was loaded. Dropping maps now leaves
   the loaded map alone; with none loaded, it loads the first dropped one,
   as Add maps… does.
-- The DM window no longer pauses for a moment when an effects stroke ends:
+- The GM window no longer pauses for a moment when an effects stroke ends:
   effects are encoded in the background, as fog has been since 1.2.0.
   Removing the loaded map now also frees its fog mask and undo steps.
-- Reloading the player screen (Ctrl+R on it) left it blank until the DM
+- Reloading the player screen (Ctrl+R on it) left it blank until the GM
   moved or zoomed the player view. It now shows the map, its fog and its
-  effects straight away. A player screen opened just as the DM switched
+  effects straight away. A player screen opened just as the GM switched
   maps could also show the previous map's painted effects for a moment.
 - Pressing Shift shows the fog brush straight away, where the pointer is,
   instead of on the next mouse move.
-- With the DM view zoomed in far, some lines of the teal grid in the
+- With the GM view zoomed in far, some lines of the teal grid in the
   player frame, and of the gold grid while measuring one, disappeared.
 - A video map could fill with garbled blocks, or keep jumping back to its
   start every few seconds, after it had looped or when switching back to
@@ -790,7 +797,7 @@ All notable changes to this project are documented here. The format is based on
   requests had been turned down before, on measurements of the broken
   behaviour.)
 - WebP, GIF and BMP handouts were refused, and maps in those formats were
-  added without a size or a thumbnail. The DM window now draws their
+  added without a size or a thumbnail. The GM window now draws their
   thumbnails (once; they are kept), as the main process can't decode those
   formats.
 - A JPEG stored on its side with an EXIF orientation (as cameras and
@@ -827,7 +834,7 @@ All notable changes to this project are documented here. The format is based on
   as another map is loaded, dragging an area sends nothing to the player
   screen until it is dropped, and loading a map no longer re-encodes its
   saved fog.
-- Smoother: the DM window does about a third of the work it did while the
+- Smoother: the GM window does about a third of the work it did while the
   player frame or an area is dragged (the library and toolbar no longer
   redraw on every frame), and it no longer freezes for a moment when a fog
   stroke ends; the fog is encoded in the background.
@@ -838,7 +845,7 @@ All notable changes to this project are documented here. The format is based on
 
 - Linux builds as an AppImage, for desktops and the Steam Deck's desktop
   mode (CI tests on Linux and builds it for version tags and manual runs).
-- The DM window opens sized to fit small screens, such as the Steam Deck's.
+- The GM window opens sized to fit small screens, such as the Steam Deck's.
 - CI also tests on macOS, and builds an unsigned .dmg for version tags and
   manual runs.
 - Spell areas: besides circles, the Effects tool's **Area** menu places
@@ -875,15 +882,15 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
-- Zoom the DM view with Alt + mouse wheel in any tool, for example to see
+- Zoom the GM view with Alt + mouse wheel in any tool, for example to see
   squares while painting; drag with the middle mouse button to pan. Players
   are unaffected, and the zoom badge fits the map again.
-- Settings menu: Full screen, Reload, Developer tools and Quit. The DM
+- Settings menu: Full screen, Reload, Developer tools and Quit. The GM
   window's menu bar is gone, so Alt no longer opens it.
 - Aura circles: soft discs sized in feet for auras and spell areas (Effects
   tool, then Circle). Drag the centre dot to move it freely (Alt snaps to
   square centres), scroll over it to resize in 5 ft steps (Shift: 1
-  ft), duplicate, recolour or delete. The DM sees the radius; players see
+  ft), duplicate, recolour or delete. The GM sees the radius; players see
   only the disc, under the fog. Saved per map and in project files.
 - Measure map grid (Settings): click two corners of a grid square, or of a
   block of squares, and check the previewed grid. Stored per map, so feet
@@ -912,11 +919,11 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
-- Players see fog changes when the DM releases the mouse, not while the brush
+- Players see fog changes when the GM releases the mouse, not while the brush
   moves, so a room is revealed all at once. A dragged circle likewise appears
   where it is dropped. This also removes the per-move fog messages.
 - New look: warm stone colours, gold for the active tool, crimson for what
-  players can see, a teal player frame and indigo fog on the DM side. IBM
+  players can see, a teal player frame and indigo fog on the GM side. IBM
   Plex Sans and Cinzel are bundled, so the app stays fully offline.
 - One-row toolbar with a compact zoom control, player screen status and a
   settings menu. "Reveal entire map" asks for confirmation.
@@ -955,7 +962,7 @@ All notable changes to this project are documented here. The format is based on
 ### Changed
 
 - Importing large maps no longer reads the whole file into memory twice.
-- Closing the DM window also closes the player screen.
+- Closing the GM window also closes the player screen.
 - Moved the project to the repository root; added a README, contributing
   guide, CI workflow and working test suites (`npm test`, `npm run test:app`).
 

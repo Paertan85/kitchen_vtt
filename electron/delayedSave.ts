@@ -1,6 +1,6 @@
 // Saving a map's fog mask or effect layer a short while after it changes.
 //
-// The DM window sends a snapshot after every change. Saving it after a short
+// The GM window sends a snapshot after every change. Saving it after a short
 // pause turns a burst of strokes into one write. A waiting save is written
 // (never dropped) when another map's snapshot arrives, and whenever a caller
 // flushes: before the map's layer is read back, the map is removed, the

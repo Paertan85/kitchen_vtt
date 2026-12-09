@@ -8,7 +8,7 @@ requests are all welcome.
 Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues) using one of the
 templates. For bugs, the most useful things to include are your operating
 system, the app version, the steps to reproduce, and whether the problem is in
-the DM window or on the player screen.
+the GM window or on the player screen.
 
 For a feature, have a look at [ROADMAP.md](ROADMAP.md) first: it may already be
 planned or listed as an idea, or have been decided against, with the reason.
@@ -74,15 +74,15 @@ after each step (garbage collected first). Memory that keeps rising from round
 to round is a leak. It uses plain grey test maps, or your own:
 `npm run memory -- <folder> --rounds 3 --csv report.csv` (files in a folder
 named `Handouts` become handouts). `--no-player` leaves out the player window,
-`--fullscreen` puts the DM window full screen on the main display and the
+`--fullscreen` puts the GM window full screen on the main display and the
 player window full screen on another (a TV), `--cpu` adds the CPU each
 process uses over two seconds at every step (100 is one core busy), `--peak`
 adds the highest memory while each map loads, and `--switch name=value` tries
 a Chromium switch. Your real library is untouched.
 
 For changes that affect CPU, `npm run cpu -- <folder or files>` loads each map
-and does what a DM does with it: moves the mouse, drags the player frame,
-zooms and pans the DM view, paints fog and effects and measures, with real
+and does what a GM does with it: moves the mouse, drags the player frame,
+zooms and pans the GM view, paints fog and effects and measures, with real
 mouse and key input, and prints the CPU each process uses during each action
 (100 is one core busy). `--fullscreen` works as for `npm run memory`, and
 `--seconds 5` makes each action longer. The mouse moves without a pause, so
@@ -121,8 +121,8 @@ electron/
   slideshow.ts      The slideshow folder: listing its pictures, and which ones may be served
   delayedSave.ts    Saving fog and effects a moment after each change
 src/
-  App.tsx                      DM window layout: library panel, toolbar, tool rail, map area, dialogs
-  hooks/useDmController.ts     DM window state and actions: library, loaded map, player window, shortcuts
+  App.tsx                      GM window layout: library panel, toolbar, tool rail, map area, dialogs
+  hooks/useGmController.ts     GM window state and actions: library, loaded map, player window, shortcuts
   hooks/useLoadedMap.ts        The loaded map's state, replaced whole on load and unload
   hooks/useFog.ts              Fog mask and painting
   hooks/useFogShapeDrag.ts     Drawing a lasso or rectangle of fog
@@ -132,12 +132,12 @@ src/
   hooks/useEffectLayer.ts      Painted effects
   hooks/useLayerHistory.ts     Undo, redo and sync, shared by fog and effects
   hooks/useAreas.ts            Spell areas: the list, the selection and every edit
-  hooks/useSettings.ts         The DM's settings, saved as they change
+  hooks/useSettings.ts         The GM's settings, saved as they change
   hooks/usePlayerOverlays.ts   Blackout, slideshow, kill screen and rule hints: what covers the map
   components/MapStage.tsx      Map, fog canvas, player frame and brush
   components/AreaHandles.tsx   Spell areas' handles and toolbar
-  components/FogRoomsLayer.tsx Fog rooms: outlines, and in Rooms marking out and changing them (DM only)
-  components/MarkersLayer.tsx  Markers: drawn over the fog, and put down and changed in the Markers tool (DM only)
+  components/FogRoomsLayer.tsx Fog rooms: outlines, and in Rooms marking out and changing them (GM only)
+  components/MarkersLayer.tsx  Markers: drawn over the fog, and put down and changed in the Markers tool (GM only)
   components/Toolbar.tsx       The current tool's options, the player controls and the menu (☰)
   components/ToolRail.tsx      The tools, down the left edge of the map
   components/PlayerControls.tsx The player screen, Blackout, Slideshow, True scale, Fill screen and the player view's zoom
@@ -154,7 +154,7 @@ src/
 scripts/            Tests and the Windows icon patch used by electron-builder
 ```
 
-Both windows load the same page; the player screen is opened with `?mode=view`. The DM window owns all state and pushes it to the player screen over IPC. Fog strokes are painted in the DM window only; at the end of each stroke the DM window encodes the mask once, in a worker so the window never waits, and the main process relays that snapshot to the player screen and saves it to disk. Players therefore see a whole stroke appear at once, never the brush moving. Each fog or effects snapshot names its map and is shown only while that map is on screen, and a player window that opens or reloads gets everything it shows from the main process in one request.
+Both windows load the same page; the player screen is opened with `?mode=view`. The GM window owns all state and pushes it to the player screen over IPC. Fog strokes are painted in the GM window only; at the end of each stroke the GM window encodes the mask once, in a worker so the window never waits, and the main process relays that snapshot to the player screen and saves it to disk. Players therefore see a whole stroke appear at once, never the brush moving. Each fog or effects snapshot names its map and is shown only while that map is on screen, and a player window that opens or reloads gets everything it shows from the main process in one request.
 
 Why the app stays on Electron rather than moving to Tauri is in
 [docs/TAURI-DECISION.md](docs/TAURI-DECISION.md).

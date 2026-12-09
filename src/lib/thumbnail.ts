@@ -1,5 +1,5 @@
 // Thumbnails the main process can't make. It decodes only PNG and JPEG, so
-// GIF, WebP and BMP maps and handouts get theirs drawn here, in the DM
+// GIF, WebP and BMP maps and handouts get theirs drawn here, in the GM
 // window, once: the main process keeps the result next to the image.
 
 import { encodePng } from './png';

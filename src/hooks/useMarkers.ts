@@ -1,7 +1,7 @@
-// The DM's markers on the loaded map, and the Markers tool's colour, size,
+// The GM's markers on the loaded map, and the Markers tool's colour, size,
 // selection and undo history. The markers are part of the loaded map
 // (useLoadedMap), so they are replaced whole when another map loads; the
-// editing steps are lib/markers.ts's. useDmController saves them with the
+// editing steps are lib/markers.ts's. useGmController saves them with the
 // map's view, a moment after each change.
 //
 // Selecting a marker makes its colour and size the tool's, so the toolbar

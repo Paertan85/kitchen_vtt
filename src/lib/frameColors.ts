@@ -1,4 +1,4 @@
-// The colours the DM can give the player view frame and its grid (Settings →
+// The colours the GM can give the player view frame and its grid (Settings →
 // Player screen), in the order Settings shows them: white (the default), teal,
 // magenta, gold, crimson and sky blue, so one stands out on any map. The
 // effect colours are left out, as are the fog's indigo and the interface's

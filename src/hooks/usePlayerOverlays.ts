@@ -1,7 +1,7 @@
 // What players can see in place of the map, or over it: the blackout, the
 // slideshow (pictures from a folder) and the kill screen, and the rule hint
 // along the bottom of the blackout and the slideshow. None of it depends on
-// the map, so it lives here rather than in useDmController, which sends it
+// the map, so it lives here rather than in useGmController, which sends it
 // to the player screen with the rest of the player state.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,9 +15,9 @@ export type OverlayState = Pick<MapState, 'blackout' | 'killScreen' | 'slideshow
 
 export interface PlayerOverlays {
   /**
-   * What the player state carries of them, for the DM window to send; the
+   * What the player state carries of them, for the GM window to send; the
    * same object until one of them changes. A new overlay goes in here and
-   * reaches the player state without a change to useDmController.
+   * reaches the player state without a change to useGmController.
    */
   sent: OverlayState;
   blackout: boolean;

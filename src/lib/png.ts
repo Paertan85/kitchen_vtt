@@ -1,4 +1,4 @@
-// PNG encoding for the DM window, done in a worker (png.worker.ts says why):
+// PNG encoding for the GM window, done in a worker (png.worker.ts says why):
 // fog masks and effect layers once per change, and the thumbnails the main
 // process can't make.
 //

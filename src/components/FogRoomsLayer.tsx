@@ -1,4 +1,4 @@
-// Fog rooms in the DM window's Fog tool. Their dashed outlines show in every
+// Fog rooms in the GM window's Fog tool. Their dashed outlines show in every
 // Fog mode; in Rooms they can also be marked out and changed:
 //
 //   drag on the map           marks out a new room
@@ -263,7 +263,7 @@ export function FogRoomsLayer({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => setDrag(null)}
-      // A right-drag pans the DM view, which takes the mouse: no click then
+      // A right-drag pans the GM view, which takes the mouse: no click then
       onLostPointerCapture={() => setDrag(null)}
       onPointerLeave={() => (pointerRef.current = null)}
       onContextMenu={(event) => event.preventDefault()}

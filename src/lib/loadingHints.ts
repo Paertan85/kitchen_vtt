@@ -1,5 +1,5 @@
 // Loading hints: short D&D 5e (2024 rules) reminders the player screen can show
-// along the bottom of the slideshow or blackout while the DM gets the next map
+// along the bottom of the slideshow or blackout while the GM gets the next map
 // ready. Like the kill screen, the main process only lets these lines through,
 // so the player screen never shows text from anywhere else.
 //

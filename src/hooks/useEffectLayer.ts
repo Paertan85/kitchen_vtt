@@ -1,4 +1,4 @@
-// The DM window's painted effect layer (fire, poison, magic): the canvases and
+// The GM window's painted effect layer (fire, poison, magic): the canvases and
 // painting them. Undo, redo and keeping the player screen in sync are
 // useLayerHistory's, as for the fog: when a change is finished the layer is
 // encoded once in the background and sent as a snapshot, which the main

@@ -1,4 +1,4 @@
-// Encodes images to PNG off the DM window's thread; png.ts is its page side.
+// Encodes images to PNG off the GM window's thread; png.ts is its page side.
 //
 // In a page, Chromium encodes a canvas (toBlob, convertToBlob) only in idle
 // time, and since Electron 42 that can take a second to come, so a revealed

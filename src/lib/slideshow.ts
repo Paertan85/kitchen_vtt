@@ -1,5 +1,5 @@
 // The slideshow: pictures from a folder, shown on the player screen one after
-// another while the DM gets the next map ready. The main process lists the
+// another while the GM gets the next map ready. The main process lists the
 // folder and serves each picture by number; this is what both sides share.
 //
 // Pure functions with no DOM or Node access, like grid.ts.
