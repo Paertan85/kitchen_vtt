@@ -216,6 +216,28 @@ app.whenReady().then(async () => {
       check('saves are written in order, never two at once', writes.join() === 'm1:a,m1:b' && !overlapped);
       check('and the saver is idle once they are done', saver.isBusy() === false);
     }
+    {
+      // A fog change on one map, then on another within the delay (a quick
+      // map switch): the first map's change is written, not dropped
+      const writes = [];
+      const saver = saveLib.delayedMapSave(
+        'test',
+        async (mapId, value) => {
+          writes.push(`${mapId}:${value}`);
+          return true;
+        },
+        60_000,
+      );
+      saver.schedule('m1', 'a');
+      saver.schedule('m2', 'b');
+      saver.schedule('m2', 'c');
+      await saver.flush();
+      check(
+        'a waiting save is written when another map’s change arrives; the later map keeps only its last',
+        writes.join() === 'm1:a,m2:c',
+        writes.join(),
+      );
+    }
 
     // ── View state ───────────────────────────────────────────────────────────
     await lib.saveMapView(a.id, {
