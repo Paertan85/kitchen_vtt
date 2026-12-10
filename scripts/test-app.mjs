@@ -1154,6 +1154,14 @@ app.whenReady().then(async () => {
     const fogAlphaAt = (fx, fy) =>
       js(`(() => { const c = document.querySelector('canvas[aria-label="Fog of war"]');
         return c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}), 1, 1).data[3]; })()`);
+    // The same point of the player screen's fog: mask-sized, never mirrored
+    // itself (a mirrored map turns the whole stage)
+    const playerFogAt = (fx, fy) =>
+      js(
+        `(() => { const c = document.querySelector('canvas[data-layer="fog"]');
+        return c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}), 1, 1).data[3]; })()`,
+        player,
+      );
     await press('l');
     await sleep(200);
     check(
@@ -1196,6 +1204,24 @@ app.whenReady().then(async () => {
     check(
       'players see the revealed area',
       (await waitFor(async () => (await playerFog()) !== playerBeforeShape)) === true,
+    );
+    // Off the middle, so fog drawn mirrored or in the wrong place shows
+    check(
+      'players see it where it is, and the rest stays fogged',
+      (await waitFor(async () => (await playerFogAt(0.75, 0.75)) === 0)) === true &&
+        (await playerFogAt(0.25, 0.75)) > 0 &&
+        (await playerFogAt(0.95, 0.95)) > 0,
+    );
+    check(
+      'and the fog is over everything else on the map, fully shown',
+      await js(
+        `(() => { const fog = document.querySelector('canvas[data-layer="fog"]');
+          const style = getComputedStyle(fog);
+          const layers = [...fog.parentElement.children];
+          return layers.at(-1) === fog && style.visibility === 'visible' && style.display !== 'none' &&
+            style.opacity === '1' && layers.every((layer) => getComputedStyle(layer).zIndex === 'auto'); })()`,
+        player,
+      ),
     );
     await press('z', { ctrlKey: true });
     check(
@@ -1785,6 +1811,12 @@ app.whenReady().then(async () => {
           (await playerEffectsWidth()) > 0 &&
           (await js(`document.querySelector('canvas[data-layer="fog"]').width > 0`, player)),
       ),
+    );
+    check(
+      'and the fog it gets back shows what was revealed',
+      (await fogAlphaAt(0.5, 0.5)) === 0 &&
+        (await waitFor(async () => (await playerFogAt(0.5, 0.5)) === 0)) === true &&
+        (await playerFogAt(0.95, 0.95)) > 0,
     );
     check('effects leave the fog alone', fogHash() === fogAfter);
     await press('z', { ctrlKey: true });
