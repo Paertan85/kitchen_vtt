@@ -851,6 +851,12 @@ export function useGmController(): GmController {
     saveView,
   ]);
 
+  // Before the window closes or the app quits, the main process waits for this
+  useEffect(
+    () => api?.onSettleSaves(() => void settleSaves().finally(() => api.savesSettled())),
+    [api, settleSaves],
+  );
+
   useEffect(() => {
     window.addEventListener('beforeunload', flushViewSave);
     return () => window.removeEventListener('beforeunload', flushViewSave);
@@ -2273,10 +2279,8 @@ export function useGmController(): GmController {
       api?.reloadWindow();
     },
     toggleDevTools: () => api?.toggleDevTools(),
-    quit: async () => {
-      await settleSaves();
-      api?.quitApp();
-    },
+    // The main process has the window send its saves first
+    quit: () => api?.quitApp(),
   });
 
   const dialogActions = useHandlers({

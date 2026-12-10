@@ -4089,31 +4089,55 @@ app.whenReady().then(async () => {
       await sleep(600);
     }
 
-    // Last, as it ends the app: a change made just before the GM window closes
-    // reaches the disk before the app exits. The index is read the moment the
+    // Last, as it ends the app: changes made just before the GM window closes
+    // reach the disk before the app exits. The files are read the moment the
     // process would exit (will-quit), and the exit is held off for the summary.
     {
       const loadedId = readIndex().settings.currentMapId;
       const loaded = readIndex().maps.find((m) => m.id === loadedId);
+      const fogFile = path.join(libraryDir, loadedId, 'fog.png');
+      const fogFileHash = () => {
+        try {
+          return crypto.createHash('sha1').update(fs.readFileSync(fogFile)).digest('hex');
+        } catch {
+          return null;
+        }
+      };
+      let fogAtExit = 'unread';
       const atExit = new Promise((resolve) =>
         app.once('will-quit', (event) => {
           event.preventDefault();
+          fogAtExit = fogFileHash();
           resolve(readIndex().maps.find((m) => m.id === loadedId)?.rotation);
         }),
       );
+      const fogBeforeStroke = fogFileHash();
+      await press('f');
+      await sleep(200);
+      await clickText('Brush');
+      await sleep(100);
+      // A large mask on a slow laptop: the stroke is still being encoded when
+      // the window closes, and must not be lost
+      await js(`(() => { const real = window.createImageBitmap;
+        window.createImageBitmap = (...args) => new Promise((r) => setTimeout(r, 1500)).then(() => real.apply(window, args)); })()`);
+      await drag(await centerOf('canvas[aria-label="Fog of war"]'), 40, 0);
       await click(`[aria-label="Options for ${loaded.name}"]`);
       await sleep(200);
       await clickText('Rotate right');
-      // A Mac app stays open with no windows: quit it, as Cmd+Q would, once
-      // the window is gone, when other systems quit by themselves
-      if (process.platform === 'darwin') main.once('closed', () => app.quit());
-      main.close();
+      // A Mac app stays open with no windows: quit it as Cmd+Q does. Other
+      // systems close the window, and the app quits by itself
+      if (process.platform === 'darwin') app.quit();
+      else main.close();
       // A quit that never comes fails the check instead of hanging the run
       const rotation = await Promise.race([atExit, sleep(20000).then(() => 'no quit within 20 s')]);
       check(
         'a change made as the GM window closes is saved before the app quits',
         rotation === (loaded.rotation + 90) % 360,
         `${loaded.rotation} → ${rotation}`,
+      );
+      check(
+        'and so is a fog stroke still being encoded',
+        !!fogBeforeStroke && !!fogAtExit && fogAtExit !== 'unread' && fogAtExit !== fogBeforeStroke,
       );
     }
   } catch (err) {

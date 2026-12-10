@@ -191,6 +191,9 @@ const api = {
     subscribe('window:fullScreenChanged', callback),
   /** The bare Alt key was released; the main process keeps that keyup from the page. */
   onAltReleased: (callback: () => void) => subscribe('window:altReleased', callback),
+  /** Before the GM window closes or the app quits: send everything still on its way, then answer. */
+  onSettleSaves: (callback: () => void) => subscribe('window:settleSaves', callback),
+  savesSettled: (): void => ipcRenderer.send('window:savesSettled'),
   reloadWindow: (): void => ipcRenderer.send('window:reload'),
   toggleDevTools: (): void => ipcRenderer.send('window:toggleDevTools'),
   quitApp: (): void => ipcRenderer.send('app:quit'),

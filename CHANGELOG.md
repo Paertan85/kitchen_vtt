@@ -35,6 +35,11 @@ All notable changes to this project are documented here. The format is based on
   an empty library, and the next start deleted every map. It now goes back
   to the copy from before the last change, as it already did for a damaged
   list, and tells you so.
+- **Closing the window no longer loses the last fog or effects change.**
+  On a slow laptop a large map's fog takes a moment to save after a stroke.
+  Closing the GM window with its close button, or quitting with Cmd+Q or
+  Alt+F4, within that moment lost the stroke; only **Menu → Quit** waited
+  for it. Every way of closing now waits for it, up to five seconds.
 
 ## 1.9.1 - 2026-12-08
 

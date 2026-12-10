@@ -184,12 +184,58 @@ function createGmWindow() {
   // On a screen smaller than the preferred size, use all of it
   if (tooSmall) gmWindow.maximize();
   lockDownNavigation(gmWindow);
+  gmSettled = false;
+  afterGmSettled = null;
+  gmWindow.on('close', (event) => {
+    if (gmSettled) return;
+    event.preventDefault();
+    settleGmWindow('close');
+  });
   gmWindow.on('closed', () => {
     gmWindow = null;
     // A player screen without its controlling window is a dead end
     if (isOpen(playerWindow)) playerWindow.close();
   });
   loadPage(gmWindow);
+}
+
+// The GM window encodes a fog or effects change before sending it here, and
+// a window that closes mid-encode loses it. So before it closes, by its close
+// button, the system's quit (Cmd+Q, the dock) or the app's own Quit, it is
+// asked to send what it still has, and closes once it has answered.
+
+/** How long a GM window that doesn't answer may hold up closing. */
+const GM_SETTLE_TIMEOUT_MS = 5000;
+
+/** Set once the GM window has sent everything it had: it may then close. */
+let gmSettled = false;
+/** What to do once it has: close it, or quit the app. Null while not asked. */
+let afterGmSettled: 'close' | 'quit' | null = null;
+let gmSettleTimer: NodeJS.Timeout | null = null;
+
+function settleGmWindow(then: 'close' | 'quit') {
+  const asked = afterGmSettled !== null;
+  // A quit asked for while closing still quits
+  if (afterGmSettled !== 'quit') afterGmSettled = then;
+  if (asked) return;
+  // A page still loading, or one that has crashed, has nothing to send
+  if (!isOpen(gmWindow) || gmWindow.webContents.isLoading() || gmWindow.webContents.isCrashed()) {
+    gmWindowSettled();
+    return;
+  }
+  gmWindow.webContents.send('window:settleSaves');
+  gmSettleTimer = setTimeout(gmWindowSettled, GM_SETTLE_TIMEOUT_MS);
+}
+
+function gmWindowSettled() {
+  if (afterGmSettled === null) return;
+  if (gmSettleTimer) clearTimeout(gmSettleTimer);
+  gmSettleTimer = null;
+  gmSettled = true;
+  const then = afterGmSettled;
+  afterGmSettled = null;
+  if (then === 'quit') app.quit();
+  else if (isOpen(gmWindow)) gmWindow.close();
 }
 
 /** The display the GM window is on, or null when it is closed. */
@@ -696,6 +742,9 @@ ipcMain.handle('window:isFullScreen', async (event) => {
 ipcMain.on('window:reload', (event) => event.sender.reload());
 ipcMain.on('window:toggleDevTools', (event) => event.sender.toggleDevTools());
 ipcMain.on('app:quit', () => app.quit());
+ipcMain.on('window:savesSettled', (event) => {
+  if (isOpen(gmWindow) && event.sender === gmWindow.webContents) gmWindowSettled();
+});
 
 // ─── Library ──────────────────────────────────────────────────────────────────
 
@@ -959,6 +1008,12 @@ app.on('activate', () => {
 // index write, such as the view save the GM window sends as it closes.
 let quitAfterFlush = false;
 app.on('before-quit', (event) => {
+  // First the GM window sends what it is still encoding; then quit again
+  if (isOpen(gmWindow) && !gmSettled) {
+    event.preventDefault();
+    settleGmWindow('quit');
+    return;
+  }
   if (quitAfterFlush || (!fogSaves.isBusy() && !effectSaves.isBusy() && !library.isIndexBusy())) return;
   event.preventDefault();
   quitAfterFlush = true;
