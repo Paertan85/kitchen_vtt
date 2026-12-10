@@ -16,6 +16,7 @@ import {
   CircleHelp,
   CloudFog,
   Flame,
+  Grid3x3,
   MapPin,
   PanelLeftClose,
   PanelLeftOpen,
@@ -76,6 +77,13 @@ const TOOLS: ToolDef[] = [
     icon: MapPin,
     title:
       'Markers (K): put down round markers only you see, such as where enemies will appear or something invisible stands.',
+  },
+  {
+    tool: 'grid',
+    label: 'Grid',
+    icon: Grid3x3,
+    title:
+      'Grid (G): show the map\u2019s grid to the players, and choose its colour, opacity and line width. Set grid measures it.',
   },
   {
     tool: 'walls',

@@ -5,7 +5,15 @@
 // everything that arrives over IPC or from a project file, and both windows
 // use the geometry. All coordinates are map natural pixels, unrotated.
 
-import type { DiagonalRule, GridShown, MapGrid, MovementRule, Point } from '../types/map';
+import type {
+  DiagonalRule,
+  GridColor,
+  GridShown,
+  GridStyle,
+  MapGrid,
+  MovementRule,
+  Point,
+} from '../types/map';
 
 export const DEFAULT_FEET_PER_CELL = 5;
 
@@ -13,12 +21,46 @@ export const DEFAULT_FEET_PER_CELL = 5;
 export const GRID_SHOWN_MODES: readonly GridShown[] = ['off', 'players', 'both'];
 export const isGridShown = (value: unknown): value is GridShown =>
   GRID_SHOWN_MODES.includes(value as GridShown);
-/** What each mode shows, for the button and Settings */
-export const GRID_SHOWN_LABELS: Record<GridShown, string> = {
-  off: 'Off',
-  players: 'Players',
-  both: 'Players and you',
+
+// ─── How the grid is drawn ────────────────────────────────────────────────────
+// Mini Gridder's line styles: black, white or grey lines, or Invert, a white
+// line blended with `difference`, so each pixel under it moves toward its
+// opposite colour by the opacity. Invert suits maps that change brightness
+// from room to room, but fades on mid-grey floors.
+
+/** The grid colours, in the order Settings shows them */
+export const GRID_COLORS: readonly GridColor[] = ['white', 'black', 'gray', 'invert'];
+export const isGridColor = (value: unknown): value is GridColor => GRID_COLORS.includes(value as GridColor);
+export const GRID_COLOR_LABELS: Record<GridColor, string> = {
+  white: 'White',
+  black: 'Black',
+  gray: 'Gray',
+  invert: 'Invert',
 };
+
+/** The grid's line widths, in screen pixels: past 4 the map starts to look like a spreadsheet */
+export const GRID_WIDTHS: readonly number[] = [1, 2, 3, 4];
+export const isGridWidth = (value: unknown): value is number => GRID_WIDTHS.includes(value as number);
+
+const GRID_RGB: Record<GridColor, string> = {
+  white: '255 255 255',
+  black: '0 0 0',
+  gray: '128 128 128',
+  invert: '255 255 255',
+};
+
+/** The SVG stroke colour a grid style draws with, and the blend mode its lines need. */
+export const gridStroke = (style: GridStyle) => ({
+  stroke: `rgb(${GRID_RGB[style.color]} / ${style.opacity})`,
+  blend: style.color === 'invert' ? ('difference' as const) : undefined,
+});
+
+/**
+ * The path of one pattern tile's lines, `width` units wide along its top and
+ * left edges: the line starts on the grid line and runs right and down, as a
+ * 1 px line always has. One path, so the corner where they cross isn't drawn twice.
+ */
+export const gridTilePath = (cell: number, width: number) => `M0 ${width / 2}H${cell}M${width / 2} 0V${cell}`;
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 

@@ -7,7 +7,7 @@
 // Pure functions with no DOM or Node access, like grid.ts.
 
 import type { LibrarySettings, OptionalTool } from '../types/map';
-import { DEFAULT_MOVEMENT_RULE, isGridShown, isMovementRule } from './grid';
+import { DEFAULT_MOVEMENT_RULE, isGridColor, isGridShown, isGridWidth, isMovementRule } from './grid';
 import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
 import { DEFAULT_PING_COLOR, isPingColor } from './ping';
 import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
@@ -57,7 +57,14 @@ const positive = (value: unknown): number | undefined => {
 const boolean = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
 
 /** The tools Settings can hide, in the tool rail's order. */
-export const OPTIONAL_TOOLS: readonly OptionalTool[] = ['effect', 'shapes', 'measure', 'markers', 'walls'];
+export const OPTIONAL_TOOLS: readonly OptionalTool[] = [
+  'effect',
+  'shapes',
+  'measure',
+  'markers',
+  'grid',
+  'walls',
+];
 
 const isOptionalTool = (value: unknown): value is OptionalTool =>
   OPTIONAL_TOOLS.includes(value as OptionalTool);
@@ -104,6 +111,10 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   },
   showRulerToPlayers: { default: false, parse: boolean },
   showGrid: { default: 'off', parse: (value) => (isGridShown(value) ? value : undefined) },
+  // As the grid was always drawn: thin white lines that show on dark and light maps
+  gridColor: { default: 'white', parse: (value) => (isGridColor(value) ? value : undefined) },
+  gridOpacity: { default: 0.35, parse: parseOpacity },
+  gridWidth: { default: 1, parse: (value) => (isGridWidth(value) ? value : undefined) },
   lockZoom: { default: false, parse: boolean },
   moveViewOnRelease: { default: false, parse: boolean },
   frameColor: { default: DEFAULT_FRAME_COLOR, parse: (value) => (isFrameColor(value) ? value : undefined) },

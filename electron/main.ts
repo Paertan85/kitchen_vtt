@@ -7,12 +7,13 @@ import { fileURLToPath } from 'node:url';
 import * as library from './library.js';
 import { delayedMapSave } from './delayedSave.js';
 import { pickPlayerDisplay, placementOn, PLAYER_WINDOW, screenOptions } from './playerPlacement.js';
-import { MAX_RULER_POINTS, isMovementRule } from '../src/lib/grid';
+import { MAX_RULER_POINTS, isGridColor, isGridWidth, isMovementRule } from '../src/lib/grid';
 import { normalizeDrawnAreas } from '../src/lib/areas';
 import type {
   AreaGrid,
   EffectSnapshot,
   FogSnapshot,
+  GridStyle,
   ImportResult,
   KillScreen,
   LoadingHint,
@@ -333,6 +334,7 @@ function normalizeMapState(value: unknown): MapState | null {
     hint: blackout || slideshow ? normalizeLoadingHint(state.hint) : null,
     areas: normalizeDrawnAreas(state.areas),
     grid: normalizePlayerGrid(state.grid),
+    gridStyle: normalizeGridStyle(state.gridStyle),
     areaGrid: normalizeAreaGrid(state.areaGrid),
     areaSquaresOnly: state.areaSquaresOnly === true,
     effectOpacity: parseOpacity(state.effectOpacity) ?? DEFAULT_SETTINGS.effectOpacity,
@@ -377,6 +379,19 @@ function normalizePlayerGrid(value: unknown): PlayerGrid | null {
   if (!isFiniteNumber(offsetX) || !isFiniteNumber(offsetY)) return null;
   // Within one square, as the GM window keeps them
   return { cell, offsetX: ((offsetX % cell) + cell) % cell, offsetY: ((offsetY % cell) + cell) % cell };
+}
+
+/** How the grid is drawn; each part that isn't valid takes the setting's default. */
+function normalizeGridStyle(value: unknown): GridStyle {
+  const { color, opacity, width } = (value && typeof value === 'object' ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    color: isGridColor(color) ? color : DEFAULT_SETTINGS.gridColor,
+    opacity: parseOpacity(opacity) ?? DEFAULT_SETTINGS.gridOpacity,
+    width: isGridWidth(width) ? width : DEFAULT_SETTINGS.gridWidth,
+  };
 }
 
 /** A grid to show the spell areas' squares on, with how circles count diagonals, or null. */
@@ -472,6 +487,8 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   mirrorVertical: 'held',
   areas: 'held',
   grid: 'held',
+  // How the grid looks is a setting, not part of the held map
+  gridStyle: 'live',
   areaGrid: 'held',
   areaSquaresOnly: 'held',
   timeOfDay: 'held',

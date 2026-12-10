@@ -36,6 +36,7 @@ const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {
     'Add a spell area with the buttons above. Drag its dot to move it; the mouse wheel over it resizes it.',
   measure:
     'Drag, or click point by point for a path. Double-click or Enter finishes; right-click takes back a point.',
+  grid: 'Choose how the map’s grid looks above; your window shows it while this tool is on.',
   markers:
     'Click to put down a marker only you see. Drag to move it, right-click to remove it; the mouse wheel sizes it.',
 };

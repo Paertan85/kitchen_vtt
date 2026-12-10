@@ -14,11 +14,12 @@ export type HelpTopicId =
   | 'shapes'
   | 'measure'
   | 'markers'
+  | 'grid'
   | 'walls'
   | 'player'
   | 'maps'
   | 'handouts'
-  | 'grid';
+  | 'gridSetup';
 
 export interface HelpTopic {
   title: string;
@@ -170,6 +171,28 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
     ],
   },
+  grid: {
+    title: 'Grid tool (G)',
+    intro:
+      'Show the map’s grid to the players, and choose how it looks. While this tool is on, your window shows the grid too, so you can see the look you choose.',
+    items: [
+      [
+        'Show grid',
+        'A click steps through off, the player screen, and the player screen and your window too. The View tool has the same button.',
+      ],
+      [
+        'Colour',
+        'White, black or gray lines, or Invert, which turns each pixel under a line toward its opposite colour: for maps that change from light to dark from room to room. Invert fades on mid-gray floors.',
+      ],
+      ['Opacity', 'How strongly the lines show, from faint to solid.'],
+      ['Width', 'The lines’ width, 1 to 4 pixels of the screen, at any zoom.'],
+      [
+        'Set grid',
+        'Measure the map’s squares, or change them (also Menu (☰) → Set map grid…). A map needs its grid before one can be shown.',
+      ],
+      ['Both windows', 'The colour, opacity and width are the same for every map, and for both windows.'],
+    ],
+  },
   walls: {
     title: 'Walls tool (W)',
     intro:
@@ -275,7 +298,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ['⋯ menu', 'Show or hide, rename, rotate or remove a handout.'],
     ],
   },
-  grid: {
+  gridSetup: {
     title: 'Setting the grid',
     intro:
       'Tell Kitchen VTT how big the map’s squares are. Spell areas, the Measure tool and True scale need it. Pick one of three ways at the left of the bar, then Offset to line it up if it needs it.',

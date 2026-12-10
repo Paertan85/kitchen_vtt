@@ -1573,7 +1573,8 @@ app.whenReady().then(async () => {
     await closeSettings();
     check(
       'the Walls tool leaves the rail, and being in it goes back to the View tool',
-      (await railTools()) === 'View,Fog,Effects,Spells,Measure,Markers' && (await currentTool()) === 'View',
+      (await railTools()) === 'View,Fog,Effects,Spells,Measure,Markers,Grid' &&
+        (await currentTool()) === 'View',
       `${await railTools()}, ${await currentTool()}`,
     );
     await press('w');
@@ -2637,6 +2638,97 @@ app.whenReady().then(async () => {
       String(await playerGridCell()),
     );
 
+    // The Grid tool (G): Show grid, and how the grid looks in both windows
+    const gridLook = (target) =>
+      js(
+        `(() => {
+          const svg = document.querySelector(${JSON.stringify(target ? '[aria-label="Grid"]' : 'main [data-layer="grid"]')});
+          const path = svg?.querySelector('pattern path');
+          return path ? { stroke: path.getAttribute('stroke'), width: Number(path.getAttribute('stroke-width')), blend: svg.style.mixBlendMode } : null;
+        })()`,
+        target,
+      );
+    const toolNow = () =>
+      js(`document.querySelector('[aria-label="Tool"] button[aria-pressed="true"]')?.textContent.trim()`);
+    await press('g');
+    await sleep(200);
+    check(
+      'G picks the Grid tool, which shows the grid in the GM window even with Show grid off',
+      (await toolNow()) === 'Grid' && (await waitFor(gmGrid)) && (await playerGridCell()) === null,
+      String(await toolNow()),
+    );
+    await clickText('Show grid');
+    await waitFor(async () => (await playerGridCell()) !== null);
+    const thinLook = await gridLook(player);
+    check(
+      'its Show grid shows players the grid: thin white lines at 35 % until changed',
+      thinLook?.stroke === 'rgb(255 255 255 / 0.35)' &&
+        !thinLook.blend &&
+        (await gridLook())?.stroke === 'rgb(255 255 255 / 0.35)' &&
+        (await gridLook())?.width === 1,
+      JSON.stringify(thinLook),
+    );
+    await click('[aria-label="Grid colour"] [aria-label="Invert"]');
+    await click('[aria-label="Grid line width"] [aria-label="3 px"]');
+    await js(`(() => {
+      const input = document.querySelector('input[aria-label="Grid opacity"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '60');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    check(
+      'the colour, width and opacity it sets are saved',
+      await waitFor(() => {
+        const { gridColor, gridWidth, gridOpacity } = readIndex().settings;
+        return gridColor === 'invert' && gridWidth === 3 && gridOpacity === 0.6;
+      }),
+      JSON.stringify(readIndex().settings),
+    );
+    const invertLook = await gridLook(player);
+    check(
+      'and players see them: Invert blends white lines, three times as wide at the same zoom',
+      (await waitFor(async () => (await gridLook(player))?.blend === 'difference')) &&
+        (await gridLook(player)).stroke === 'rgb(255 255 255 / 0.6)' &&
+        Math.abs((await gridLook(player)).width - 3 * thinLook.width) < 1e-6,
+      JSON.stringify(invertLook),
+    );
+    check(
+      'and so does the GM window',
+      JSON.stringify(await gridLook()) ===
+        JSON.stringify({ stroke: 'rgb(255 255 255 / 0.6)', width: 3, blend: 'difference' }),
+      JSON.stringify(await gridLook()),
+    );
+    await click('[aria-label="Grid colour"] [aria-label="Black"]');
+    check(
+      'Black draws black lines, without blending',
+      await waitFor(async () => {
+        const look = await gridLook(player);
+        return look?.stroke === 'rgb(0 0 0 / 0.6)' && !look.blend;
+      }),
+      JSON.stringify(await gridLook(player)),
+    );
+    // Back as it was, and out of the tool: the grid leaves the GM window
+    await click('[aria-label="Grid colour"] [aria-label="White"]');
+    await click('[aria-label="Grid line width"] [aria-label="1 px"]');
+    await js(`(() => {
+      const input = document.querySelector('input[aria-label="Grid opacity"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '35');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await clickText('Show grid');
+    await clickText('Show grid');
+    await waitFor(() => {
+      const { gridColor, gridWidth, gridOpacity, showGrid } = readIndex().settings;
+      return gridColor === 'white' && gridWidth === 1 && gridOpacity === 0.35 && showGrid === 'off';
+    });
+    await press('v');
+    await sleep(200);
+    check(
+      'leaving the Grid tool with Show grid off takes the grid away again',
+      (await waitFor(async () => !(await gmGrid()))) && (await playerGridCell()) === null,
+    );
+
     // The Measure tool: a drag shows the distance in feet. Movement counts
     // diagonals 5/10 until the settings menu says otherwise, and players only
     // see the ruler when it is shown to them
@@ -2683,27 +2775,6 @@ app.whenReady().then(async () => {
       (await distance()) === `${3 * feetPerCell} ft`,
     );
     check('that is saved', (await waitFor(() => readIndex().settings.diagonalRule === 'uniform')) === true);
-    // The same setting, from the Settings dialog
-    const pickGridShown = (label) =>
-      js(
-        `[...document.querySelectorAll('[role="dialog"] [aria-label="Show the map’s grid"] button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click()`,
-      );
-    check('players see no grid until it is shown to them', (await playerGridCell()) === null);
-    await pickGridShown('Players');
-    check(
-      'Settings draws the map’s grid on the player screen',
-      (await waitFor(async () => (await playerGridCell()) !== null)) &&
-        Math.abs(Number(await playerGridCell()) - measureCell) < 0.01,
-      String(await playerGridCell()),
-    );
-    check('that is saved too', await waitFor(() => readIndex().settings.showGrid === 'players'));
-    await pickGridShown('Off');
-    check(
-      'and takes it away again',
-      (await waitFor(async () => (await playerGridCell()) === null)) &&
-        (await waitFor(() => readIndex().settings.showGrid === 'off')),
-      String(await playerGridCell()),
-    );
     // Whether new maps start fully fogged; the main process applies it as a map is added
     check(
       'new maps start without fog until Settings says otherwise',

@@ -50,6 +50,8 @@ export interface MapState {
   areaGrid: AreaGrid | null;
   /** The squares alone, without the areas' shapes (with an area grid only) */
   areaSquaresOnly: boolean;
+  /** How the map's grid is drawn: its colour, opacity and line width (Settings) */
+  gridStyle: GridStyle;
   /** How strongly the painted effects show (the Effects opacity setting) */
   effectOpacity: number;
   /** How strongly spell areas are filled (the Spell areas opacity setting) */
@@ -127,6 +129,18 @@ export type AreaSquaresMode = 'off' | 'over' | 'only';
 
 /** Show grid: the map's grid drawn nowhere, on the player screen, or there and in the GM window too. */
 export type GridShown = 'off' | 'players' | 'both';
+
+/** The map grid's colour: white, black or grey lines, or Invert, which turns each pixel under a line toward its opposite. */
+export type GridColor = 'white' | 'black' | 'gray' | 'invert';
+
+/** How the map's grid is drawn, in both windows. */
+export interface GridStyle {
+  color: GridColor;
+  /** OPACITY_MIN to 1 */
+  opacity: number;
+  /** Line width in screen pixels, 1 to 4 */
+  width: number;
+}
 
 /** An area template as the player screen draws it: map pixels, already converted from feet. */
 export interface DrawnArea {
@@ -323,7 +337,7 @@ export interface HandoutMeta {
 }
 
 /** The tools Settings can hide: all but View and Fog. */
-export type OptionalTool = 'effect' | 'shapes' | 'measure' | 'markers' | 'walls';
+export type OptionalTool = 'effect' | 'shapes' | 'measure' | 'markers' | 'grid' | 'walls';
 
 /** App-level settings that are not per map. */
 export interface LibrarySettings {
@@ -360,6 +374,10 @@ export interface LibrarySettings {
   diagonalRule: MovementRule;
   /** Where the map's grid is drawn: nowhere, on the player screen, or there and in the GM window */
   showGrid: GridShown;
+  /** The map grid's colour, opacity (OPACITY_MIN to 1) and line width (1 to 4 screen pixels), in both windows */
+  gridColor: GridColor;
+  gridOpacity: number;
+  gridWidth: number;
   /** Whether the Measure tool's ruler is also shown on the player screen */
   showRulerToPlayers: boolean;
   /** Whether the player view zoom is locked, so a stray wheel or key can't change it */

@@ -40,6 +40,7 @@ export type Command =
   | 'shapesTool'
   | 'measureTool'
   | 'markersTool'
+  | 'gridTool'
   | 'blackout'
   | 'slideshow'
   | 'pingCircle'
@@ -107,6 +108,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'measureTool', key: 'm', label: 'M' },
   // K for marKers: M is the Measure tool
   { command: 'markersTool', key: 'k', label: 'K' },
+  { command: 'gridTool', key: 'g', label: 'G' },
   { command: 'blackout', key: 'b', shift: false, label: 'B' },
   // Blackout's neighbour, which it swaps with: pictures in place of black
   { command: 'slideshow', key: 'b', shift: true, label: 'Shift+B' },
@@ -176,6 +178,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Effects tool', [keys('effectsTool')]],
       ['Spells tool', [keys('shapesTool')]],
       ['Markers tool', [keys('markersTool')]],
+      ['Grid tool', [keys('gridTool')]],
       ['Walls tool', [keys('wallsTool')]],
       ['Blackout the player screen', [keys('blackout')]],
       [

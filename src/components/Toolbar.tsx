@@ -6,7 +6,8 @@
 //   middle  the current tool's options (Photoshop's options bar): brush size,
 //           the fog's ways of drawing and the whole-map menu, the effect
 //           colours and Clear, the spell areas to add, how the Measure tool
-//           counts, or the markers' colour, size, letter and Clear
+//           counts, the markers' colour, size, letter and Clear, or how
+//           the map's grid is shown and looks
 //   right   always the same: what the players see (PlayerControls), and the
 //           menu (☰): Settings, the welcome screen, shortcuts, project files
 //           and the window, as GNOME's guidelines put them in an app's one
@@ -23,14 +24,15 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react';
-import { Button, ButtonGroup, Divider, inputClass } from '../ui/controls';
+import { Button, ButtonGroup, Divider, Slider, inputClass } from '../ui/controls';
 import { Menu } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { PlayerControls } from './PlayerControls';
 import type { FogShape, WallMode } from './MapStage';
 import { DARKNESS_LEVELS, darknessLabel, LIGHT_PRESETS, type LightStyle } from '../lib/sceneLights';
-import type { AreaShape, AreaSquaresMode, EffectKind, GridShown } from '../types/map';
-import { MOVEMENT_TITLES } from '../lib/grid';
+import type { AreaShape, AreaSquaresMode, EffectKind, GridColor, GridShown } from '../types/map';
+import { GRID_COLOR_LABELS, GRID_COLORS, GRID_WIDTHS, MOVEMENT_TITLES } from '../lib/grid';
+import { OPACITY_MAX, OPACITY_MIN } from '../lib/settings';
 import { AREA_LABELS, AREA_SHAPES, DEFAULT_AREA_FT, MAX_AREAS } from '../lib/areas';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
 import { PING_COLORS, PING_COLOR_STYLES, type PingTool } from '../lib/ping';
@@ -170,6 +172,113 @@ const GRID_SHOWN_TONES: Record<GridShown, 'plain' | 'on' | 'active'> = {
   players: 'on',
   both: 'active',
 };
+
+/** What each grid colour is for, and its swatch: Invert's half white, half black */
+const GRID_COLOR_TITLES: Record<GridColor, string> = {
+  white: 'White lines, for dark maps',
+  black: 'Black lines, for light maps',
+  gray: 'Gray lines, for maps both light and dark',
+  invert:
+    'Invert: each pixel under a line turns toward its opposite colour, for maps that change from light to dark from room to room. Fades on mid-gray floors.',
+};
+const GRID_SWATCHES: Record<GridColor, string> = {
+  white: 'rgb(255 255 255)',
+  black: 'rgb(0 0 0)',
+  gray: 'rgb(128 128 128)',
+  invert: 'linear-gradient(90deg, rgb(255 255 255) 50%, rgb(0 0 0) 50%)',
+};
+
+/** Show grid, in the View and Grid tools: steps through its three modes, grey when off, outlined on the player screen, filled there and here too */
+function ShowGridButton({ settings }: { settings: GmSettings }) {
+  return (
+    <Button
+      tone={GRID_SHOWN_TONES[settings.showGrid]}
+      aria-label={`Show grid: ${GRID_SHOWN_NAMES[settings.showGrid]}`}
+      onClick={settings.stepShowGrid}
+      title={`Show grid: ${GRID_SHOWN_NAMES[settings.showGrid]}. A click steps through off, the player screen, and the player screen and your window. The Grid tool sets how it looks.`}
+    >
+      Show grid
+    </Button>
+  );
+}
+
+/** The Grid tool's options: whether the map's grid shows, and how it looks in both windows. */
+function GridControls({ tools, settings }: { tools: GmTools; settings: GmSettings }) {
+  if (tools.measureNeedsGrid) {
+    return (
+      <span className="flex items-center gap-2 text-[13px] text-muted">
+        This map has no grid yet.
+        <Button onClick={tools.measureGrid}>Set grid</Button>
+      </span>
+    );
+  }
+  const percent = Math.round(settings.gridOpacity * 100);
+  return (
+    <>
+      <ShowGridButton settings={settings} />
+      <ButtonGroup track label="Grid colour">
+        {GRID_COLORS.map((color) => (
+          <Button
+            key={color}
+            square
+            tone={settings.gridColor === color ? 'on' : 'plain'}
+            aria-pressed={settings.gridColor === color}
+            aria-label={GRID_COLOR_LABELS[color]}
+            onClick={() => settings.setGridColor(color)}
+            title={GRID_COLOR_TITLES[color]}
+          >
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 rounded-full border border-line"
+              style={{ background: GRID_SWATCHES[color] }}
+            />
+          </Button>
+        ))}
+      </ButtonGroup>
+      <label
+        className="flex items-center gap-2 pl-1 text-[13px] text-muted"
+        title="Opacity: how strongly the grid's lines show"
+      >
+        Opacity
+        <Slider
+          label="Grid opacity"
+          value={percent}
+          min={OPACITY_MIN * 100}
+          max={OPACITY_MAX * 100}
+          step={5}
+          onChange={(value, done) => settings.setOpacity('gridOpacity', value / 100, done)}
+          className="w-20"
+        />
+        <span className="w-9 text-right tabular-nums text-ink">{percent} %</span>
+      </label>
+      <span className="flex items-center gap-2 pl-1 text-[13px] text-muted">
+        Width
+        <ButtonGroup track label="Grid line width">
+          {GRID_WIDTHS.map((width) => (
+            <Button
+              key={width}
+              square
+              tone={settings.gridWidth === width ? 'on' : 'plain'}
+              aria-pressed={settings.gridWidth === width}
+              aria-label={`${width} px`}
+              onClick={() => settings.setGridWidth(width)}
+              title={`Lines ${width} pixel${width === 1 ? '' : 's'} of the screen wide, at any zoom`}
+            >
+              {width}
+            </Button>
+          ))}
+        </ButtonGroup>
+      </span>
+      <Button
+        tone="plain"
+        onClick={tools.measureGrid}
+        title="Set grid: measure the map's squares again, or line them up (also Menu (☰) → Set map grid…)"
+      >
+        Set grid
+      </Button>
+    </>
+  );
+}
 
 /** Reaches the Light controls offer, in feet */
 const LIGHT_REACHES = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
@@ -476,6 +585,7 @@ export const Toolbar = memo(function Toolbar({
                 </Button>
               </>
             ))}
+          {tool === 'grid' && <GridControls tools={tools} settings={settings} />}
           {tool === 'walls' && <WallControls tools={tools} />}
           {(tool === 'view' || tool === 'fog') && (
             <>
@@ -548,18 +658,7 @@ export const Toolbar = memo(function Toolbar({
                   </Button>
                 )}
               />
-              {tool === 'view' && (
-                // Steps through its three modes: grey when off, outlined on the
-                // player screen, filled there and here too
-                <Button
-                  tone={GRID_SHOWN_TONES[settings.showGrid]}
-                  aria-label={`Show grid: ${GRID_SHOWN_NAMES[settings.showGrid]}`}
-                  onClick={settings.stepShowGrid}
-                  title={`Show grid: ${GRID_SHOWN_NAMES[settings.showGrid]}. A click steps through off, the player screen, and the player screen and your window. Also in Settings.`}
-                >
-                  Show grid
-                </Button>
-              )}
+              {tool === 'view' && <ShowGridButton settings={settings} />}
             </>
           )}
         </div>

@@ -14,7 +14,9 @@ import type {
   AreaGrid,
   AreaShape,
   AreaSquaresMode,
+  GridColor,
   GridShown,
+  GridStyle,
   EffectKind,
   HandoutMeta,
   ImportResult,
@@ -274,7 +276,13 @@ export interface GmSettings {
   showGrid: GridShown;
   /** Off, then the player screen, then both windows, then off again */
   stepShowGrid: () => void;
-  setShowGrid: (mode: GridShown) => void;
+  /** How the map's grid is drawn in both windows (Grid tool); its opacity is set with setOpacity */
+  gridColor: GridColor;
+  setGridColor: (color: GridColor) => void;
+  gridOpacity: number;
+  /** Line width in screen pixels, 1 to 4 */
+  gridWidth: number;
+  setGridWidth: (width: number) => void;
   /** Whether the squares each spell area covers are shown, over the areas or alone, for players too (Spells tool: Affected squares) */
   areaSquares: AreaSquaresMode;
   /** Off, then the squares over the areas, then the squares alone, then off again */
@@ -333,7 +341,8 @@ export interface GmSettings {
 }
 
 /** The layers with an opacity setting. */
-export type OpacityLayer = 'markerOpacity' | 'effectOpacity' | 'areaOpacity' | 'squareOpacity';
+export type OpacityLayer =
+  'markerOpacity' | 'effectOpacity' | 'areaOpacity' | 'squareOpacity' | 'gridOpacity';
 
 /** Commands for the app as a whole: dialogs, project files and the window. */
 export interface GmApp {
@@ -543,6 +552,10 @@ export function useGmController(): GmController {
     showRulerToPlayers,
     // The map's own grid can be drawn on the player screen, and in the GM window too
     showGrid,
+    // How it is drawn, in both windows
+    gridColor,
+    gridOpacity,
+    gridWidth,
     showToolHints,
     wheelZoomsView,
     // The squares each spell area covers, over the areas or alone, in both windows
@@ -1292,6 +1305,10 @@ export function useGmController(): GmController {
       showGrid !== 'off' && grid ? { cell: grid.cell, offsetX: grid.offsetX, offsetY: grid.offsetY } : null,
     [showGrid, grid],
   );
+  const gridStyle = useMemo<GridStyle>(
+    () => ({ color: gridColor, opacity: gridOpacity, width: gridWidth }),
+    [gridColor, gridOpacity, gridWidth],
+  );
   // Both windows outline the areas' squares on this; the same object until it changes
   const areaGrid = useMemo<AreaGrid | null>(
     () =>
@@ -1322,6 +1339,7 @@ export function useGmController(): GmController {
       ...overlayState,
       areas: playerAreas,
       grid: playerGrid,
+      gridStyle,
       areaGrid,
       areaSquaresOnly,
       effectOpacity,
@@ -1342,6 +1360,7 @@ export function useGmController(): GmController {
     activeHandout,
     playerAreas,
     playerGrid,
+    gridStyle,
     areaGrid,
     areaSquaresOnly,
     effectOpacity,
@@ -1897,6 +1916,7 @@ export function useGmController(): GmController {
     shapesTool: () => hasMap && toolShown('shapes') && changeTool('shapes'),
     measureTool: () => hasMap && toolShown('measure') && changeTool('measure'),
     markersTool: () => hasMap && toolShown('markers') && changeTool('markers'),
+    gridTool: () => hasMap && toolShown('grid') && changeTool('grid'),
     blackout: () => overlays.toggleBlackout(),
     // A held H toggles once
     hold: (event) => {
@@ -2153,7 +2173,8 @@ export function useGmController(): GmController {
     toggleInterface: handleToggleInterface,
     toggleToolShown: handleToggleToolShown,
     stepShowGrid: handleStepShowGrid,
-    setShowGrid: (mode: GridShown) => updateSettings({ showGrid: mode }),
+    setGridColor: (color: GridColor) => updateSettings({ gridColor: color }),
+    setGridWidth: (width: number) => updateSettings({ gridWidth: width }),
     toggleFogNewMaps: handleToggleFogNewMaps,
     toggleToolHints: handleToggleToolHints,
     toggleWheelZoomsView: handleToggleWheelZoomsView,
@@ -2178,6 +2199,9 @@ export function useGmController(): GmController {
       interfaceHidden,
       hiddenTools,
       showGrid,
+      gridColor,
+      gridOpacity,
+      gridWidth,
       showToolHints,
       wheelZoomsView,
       moveViewOnRelease,
@@ -2205,6 +2229,9 @@ export function useGmController(): GmController {
       interfaceHidden,
       hiddenTools,
       showGrid,
+      gridColor,
+      gridOpacity,
+      gridWidth,
       showToolHints,
       wheelZoomsView,
       moveViewOnRelease,
@@ -2336,8 +2363,10 @@ export function useGmController(): GmController {
     diagonalRule: measureStraight ? 'straight' : movementRule,
     onRulerChange: handleRulerChange,
     gridPreview: calibrationPreview,
-    // While the grid is set, its preview is drawn instead
-    shownGrid: showGrid === 'both' && !calibration ? grid : null,
+    // While the grid is set, its preview is drawn instead; the Grid tool
+    // shows it here too, so the GM sees the look they choose
+    shownGrid: (showGrid === 'both' || tool === 'grid') && !calibration ? grid : null,
+    gridStyle,
     areas,
     areaGrid,
     areaSquaresOnly,

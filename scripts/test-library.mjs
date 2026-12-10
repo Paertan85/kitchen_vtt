@@ -374,6 +374,21 @@ app.whenReady().then(async () => {
         (await lib.saveSettings({ pingColor: 'red' })) === true,
     );
     check(
+      'the map grid starts thin, white and 35 %, and only the offered colours, opacities and widths are taken',
+      (await lib.loadSnapshot()).settings.gridColor === 'white' &&
+        (await lib.loadSnapshot()).settings.gridOpacity === 0.35 &&
+        (await lib.loadSnapshot()).settings.gridWidth === 1 &&
+        (await lib.saveSettings({ gridColor: 'teal' })) === false &&
+        (await lib.saveSettings({ gridOpacity: 0 })) === false &&
+        (await lib.saveSettings({ gridWidth: 5 })) === false &&
+        (await lib.saveSettings({ gridWidth: 1.5 })) === false &&
+        (await lib.saveSettings({ gridColor: 'invert', gridOpacity: 0.6, gridWidth: 3 })) === true &&
+        (await lib.loadSnapshot()).settings.gridColor === 'invert' &&
+        (await lib.loadSnapshot()).settings.gridOpacity === 0.6 &&
+        (await lib.loadSnapshot()).settings.gridWidth === 3 &&
+        (await lib.saveSettings({ gridColor: 'white', gridOpacity: 0.35, gridWidth: 1 })) === true,
+    );
+    check(
       'a window can’t set the slideshow folder',
       (await lib.saveSettings({ slideshowFolder: tmp })) === false &&
         !('slideshowFolder' in (await lib.loadSnapshot()).settings),
@@ -875,6 +890,23 @@ app.whenReady().then(async () => {
       measured?.cell === 100 && measured.offsetX === 10 && measured.offsetY === 60,
       JSON.stringify(measured),
     );
+    {
+      const black = gridLib.gridStroke({ color: 'black', opacity: 0.2, width: 2 });
+      const invert = gridLib.gridStroke({ color: 'invert', opacity: 0.5, width: 1 });
+      check(
+        'grid lines take their colour and opacity, and Invert draws white lines blended by difference',
+        black.stroke === 'rgb(0 0 0 / 0.2)' &&
+          black.blend === undefined &&
+          invert.stroke === 'rgb(255 255 255 / 0.5)' &&
+          invert.blend === 'difference',
+        JSON.stringify({ black, invert }),
+      );
+      check(
+        'a wider grid line starts on the grid line and runs right and down',
+        gridLib.gridTilePath(50, 1) === 'M0 0.5H50M0.5 0V50' &&
+          gridLib.gridTilePath(50, 4) === 'M0 2H50M2 0V50',
+      );
+    }
     check(
       'a grid is measured from corners along one line',
       gridLib.gridFromCorners({ x: 0, y: 5 }, { x: 250, y: 8 }, 5, 5)?.cell === 50,

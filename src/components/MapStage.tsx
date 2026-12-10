@@ -52,6 +52,7 @@ import type {
   DiagonalRule,
   EffectKind,
   FogRoom,
+  GridStyle,
   MapGrid,
   MapMarker,
   MapPan,
@@ -95,8 +96,9 @@ import { PING_COLOR_STYLES, PingTrail, type PingColor, type PingTool } from '../
 import { ctrlHeld, keyLabel } from '../lib/platform';
 import { releaseVideo } from '../lib/video';
 import { FRAME_COLOR_STYLES, type FrameColor } from '../lib/frameColors';
+import { gridStroke, gridTilePath } from '../lib/grid';
 
-export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers' | 'walls';
+export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers' | 'grid' | 'walls';
 
 /**
  * How the Fog tool draws: a round brush, a freehand lasso, a rectangle, or
@@ -166,6 +168,8 @@ export interface MapStageProps {
   gridPreview: MapGrid | null;
   /** The map's grid, drawn for the GM too (View tool: Show grid, Players and you) */
   shownGrid: MapGrid | null;
+  /** How the map's grid is drawn (Settings) */
+  gridStyle: GridStyle;
   areas: SpellArea[];
   /** The grid to outline the squares each area covers on; null: not shown */
   areaGrid: AreaGrid | null;
@@ -981,7 +985,8 @@ export function MapStage(props: MapStageProps) {
             {props.shownGrid && props.shownGrid.cell * displayScale > 1 && (
               <GridLines
                 cell={props.shownGrid.cell * displayScale}
-                color="rgb(255 255 255 / 0.35)"
+                {...gridStroke(props.gridStyle)}
+                width={props.gridStyle.width}
                 offsetX={props.shownGrid.offsetX * displayScale}
                 offsetY={props.shownGrid.offsetY * displayScale}
                 className="z-10"
@@ -991,7 +996,7 @@ export function MapStage(props: MapStageProps) {
             {gridPreview && previewCell > 1 && (
               <GridLines
                 cell={previewCell}
-                color="rgb(95 208 224 / 0.8)"
+                stroke="rgb(95 208 224 / 0.8)"
                 offsetX={gridPreview.offsetX * displayScale}
                 offsetY={gridPreview.offsetY * displayScale}
                 className="z-10"
@@ -1114,7 +1119,7 @@ export function MapStage(props: MapStageProps) {
               {gridPx > 2 && (
                 <GridLines
                   cell={gridPx}
-                  color={`rgb(${frameRgb} / 0.35)`}
+                  stroke={`rgb(${frameRgb} / 0.35)`}
                   offsetX={-FRAME_BORDER_PX}
                   offsetY={-FRAME_BORDER_PX}
                 />
@@ -1251,21 +1256,27 @@ export function MapStage(props: MapStageProps) {
 }
 
 /**
- * Square grid lines, `cell` screen px apart, the first at (offsetX, offsetY).
- * An SVG pattern rather than a CSS gradient: Chromium samples a gradient's
- * colours at a limited resolution, so a 1px line in a square hundreds of
- * pixels wide (a GM view zoomed far in) falls between samples and vanishes.
+ * Square grid lines, `cell` screen px apart, the first at (offsetX, offsetY),
+ * `width` screen px wide. An SVG pattern rather than a CSS gradient: Chromium
+ * samples a gradient's colours at a limited resolution, so a 1px line in a
+ * square hundreds of pixels wide (a GM view zoomed far in) falls between
+ * samples and vanishes. A blend mode (the grid's Invert) blends the lines
+ * with the map under them.
  */
 function GridLines({
   cell,
-  color,
+  stroke,
+  blend,
+  width = 1,
   offsetX = 0,
   offsetY = 0,
   className = '',
   layer,
 }: {
   cell: number;
-  color: string;
+  stroke: string;
+  blend?: 'difference';
+  width?: number;
   offsetX?: number;
   offsetY?: number;
   className?: string;
@@ -1279,13 +1290,14 @@ function GridLines({
       aria-hidden="true"
       data-layer={layer}
       className={`pointer-events-none absolute inset-0 h-full w-full ${className}`}
+      style={blend && { mixBlendMode: blend }}
     >
       <defs>
         <pattern id={id} patternUnits="userSpaceOnUse" x={offsetX} y={offsetY} width={cell} height={cell}>
           <path
-            d={`M0 0.5H${cell}M0.5 0V${cell}`}
-            stroke={color}
-            strokeWidth={1}
+            d={gridTilePath(cell, width)}
+            stroke={stroke}
+            strokeWidth={width}
             shapeRendering="crispEdges"
           />
         </pattern>

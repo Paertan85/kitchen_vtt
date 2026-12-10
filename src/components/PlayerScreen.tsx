@@ -20,6 +20,7 @@ import type {
   KillScreen,
   LoadingHint,
   MapState,
+  GridStyle,
   PlayerGrid,
   PlayerLighting,
   Point,
@@ -30,6 +31,7 @@ import { mediaUrlOf } from '../lib/media';
 import { drawSnapshot, fillMask, fogMaskSize, loadImage } from '../lib/fog';
 import { showLayer } from '../lib/effects';
 import { DEFAULT_SETTINGS } from '../lib/settings';
+import { gridStroke, gridTilePath } from '../lib/grid';
 import { DrawnAreas } from './DrawnAreas';
 import { RulerGraphic } from './MeasureLayer';
 import { clamp, mapToOriented, wheelPixels, type Size } from '../lib/geometry';
@@ -73,6 +75,11 @@ const INITIAL_STATE: MapState = {
   grid: null,
   areaGrid: null,
   areaSquaresOnly: false,
+  gridStyle: {
+    color: DEFAULT_SETTINGS.gridColor,
+    opacity: DEFAULT_SETTINGS.gridOpacity,
+    width: DEFAULT_SETTINGS.gridWidth,
+  },
   effectOpacity: DEFAULT_SETTINGS.effectOpacity,
   areaOpacity: DEFAULT_SETTINGS.areaOpacity,
   squareOpacity: DEFAULT_SETTINGS.squareOpacity,
@@ -631,7 +638,7 @@ export function PlayerScreen() {
               // The same size at any zoom as the GM's dot
               originRadius={ORIGIN_DOT_PX / 2 / state.zoom}
             />
-            {state.grid && <MapGridLines grid={state.grid} zoom={state.zoom} />}
+            {state.grid && <MapGridLines grid={state.grid} style={state.gridStyle} zoom={state.zoom} />}
             <canvas
               ref={fogCanvasRef}
               data-layer="fog"
@@ -1086,14 +1093,20 @@ function Handout({ url, rotation, controlsVisible, closeClass }: HandoutProps) {
 
 /**
  * The map's measured grid, in map pixels inside the zoomed and turned map, so
- * it follows the map; lines stay one screen pixel wide at any zoom. An SVG
- * pattern: the browser draws it once, and again only when the view changes.
+ * it follows the map; lines keep their width in screen pixels at any zoom. An
+ * SVG pattern: the browser draws it once, and again only when the view
+ * changes. Invert blends it with the map, effects and areas under it.
  */
-function MapGridLines({ grid, zoom }: { grid: PlayerGrid; zoom: number }) {
+function MapGridLines({ grid, style, zoom }: { grid: PlayerGrid; style: GridStyle; zoom: number }) {
   const { cell, offsetX, offsetY } = grid;
-  const width = 1 / zoom;
+  const width = style.width / zoom;
+  const { stroke, blend } = gridStroke(style);
   return (
-    <svg aria-label="Grid" className="pointer-events-none absolute inset-0 h-full w-full">
+    <svg
+      aria-label="Grid"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      style={blend && { mixBlendMode: blend }}
+    >
       <defs>
         <pattern
           id="player-grid"
@@ -1103,11 +1116,7 @@ function MapGridLines({ grid, zoom }: { grid: PlayerGrid; zoom: number }) {
           width={cell}
           height={cell}
         >
-          <path
-            d={`M0 ${width / 2}H${cell}M${width / 2} 0V${cell}`}
-            stroke="rgb(255 255 255 / 0.35)"
-            strokeWidth={width}
-          />
+          <path d={gridTilePath(cell, width)} stroke={stroke} strokeWidth={width} />
         </pattern>
       </defs>
       <rect width="100%" height="100%" fill="url(#player-grid)" />

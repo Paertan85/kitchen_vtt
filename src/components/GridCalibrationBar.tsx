@@ -319,7 +319,7 @@ export function GridCalibrationBar({
         </ButtonGroup>
         {controls}
         <span className="flex-1" aria-hidden="true" />
-        <HelpButton topic="grid" />
+        <HelpButton topic="gridSetup" />
         {hasGrid && (
           <Button tone="quiet" className="h-7" onClick={onRemove}>
             Remove grid

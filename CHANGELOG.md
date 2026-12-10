@@ -6,7 +6,21 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Added
+
+- **Grid tool (G).** A tool in the rail, just above Walls, for the map's
+  grid: **Show grid**, and how the grid looks in both windows, taken from
+  Mini Gridder: white, black or gray lines, or **Invert**, which turns each
+  pixel under a line toward its opposite colour, for maps that change from
+  light to dark from room to room; an **Opacity** slider; and a line
+  **Width** of 1 to 4 screen pixels. While the tool is on, the GM window
+  shows the grid too. **Set grid** measures the map's grid. The grid starts
+  as it always was, thin white lines at 35%.
+
 ### Changed
+
+- **Show the map's grid** has left the Settings dialog for the Grid tool.
+  The View tool keeps its **Show grid** button.
 
 - **GM, not DM.** The app and its documents call the person running the game
   the GM (game master), a term that isn't tied to one game: the **GM
