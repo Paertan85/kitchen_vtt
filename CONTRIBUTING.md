@@ -58,9 +58,10 @@ npm test
 npm run test:app
 ```
 
-`npm run check` runs all five in order and stops at the first failure. On
-Linux without a display, prefix the test commands with `xvfb-run -a` (or run
-`xvfb-run -a npm run check`).
+`npm run check` runs all five: the first four side by side, each one's output
+printed in turn when it ends, then the app test alone, only once they all
+pass. On Linux without a display, prefix the test commands with `xvfb-run -a`
+(or run `xvfb-run -a npm run check`).
 
 On Linux, VS Code's built-in terminal sets `ELECTRON_RUN_AS_NODE=1`, which
 makes Electron start as plain Node: the tests then fail with "does not provide
