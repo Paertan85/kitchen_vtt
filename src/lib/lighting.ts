@@ -259,6 +259,18 @@ function wallsLeaving(x: number, y: number, segments: ArrayLike<number>): number
 }
 
 /**
+ * The ways the walls and closed doors at (x, y) leave it, each once, in
+ * order: fewer than two when it is on none, or at the free end of one.
+ */
+function wallSides(x: number, y: number, segments: ArrayLike<number>): number[] {
+  const directions = wallsLeaving(x, y, segments).sort((a, b) => a - b);
+  // Walls running the same way (a door in line with its wall) count once
+  const unique = directions.filter((angle, index) => index === 0 || angle - directions[index - 1] > 1e-9);
+  if (unique.length >= 2 && unique[unique.length - 1] - unique[0] > Math.PI * 2 - 1e-9) unique.pop();
+  return unique;
+}
+
+/**
  * Where a light at (x, y) shines from, and the area it lights. A light on a
  * wall or closed door (a torch hung there) would light both sides of it, so
  * it shines from just off the wall (OFF_WALL), on the side where it reaches
@@ -272,10 +284,7 @@ export function lightOrigin(
   range: number,
   segments: ArrayLike<number>,
 ): { origin: Point; polygon: number[] } {
-  const directions = wallsLeaving(x, y, segments).sort((a, b) => a - b);
-  // Walls running the same way (a door in line with its wall) count once
-  const unique = directions.filter((angle, index) => index === 0 || angle - directions[index - 1] > 1e-9);
-  if (unique.length >= 2 && unique[unique.length - 1] - unique[0] > Math.PI * 2 - 1e-9) unique.pop();
+  const unique = wallSides(x, y, segments);
   // On no wall, or at the free end of one: every way out is open
   if (unique.length < 2) return { origin: { x, y }, polygon: visibilityPolygon(x, y, range, segments) };
   let best = { origin: { x, y }, polygon: [] as number[] };
@@ -303,6 +312,9 @@ export function lightOrigin(
  * kept where they shine from.
  */
 export function placeOffWalls<T extends SceneLight>(light: T, segments: ArrayLike<number>): T {
+  // A light on no wall stays put, without working out the area it lights:
+  // with thousands of walls and a long reach that takes seconds
+  if (wallSides(light.x, light.y, segments).length < 2) return light;
   const { origin } = lightOrigin(light.x, light.y, light.range, segments);
   return origin.x === light.x && origin.y === light.y ? light : { ...light, x: origin.x, y: origin.y };
 }

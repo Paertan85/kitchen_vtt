@@ -40,6 +40,10 @@ All notable changes to this project are documented here. The format is based on
   Closing the GM window with its close button, or quitting with Cmd+Q or
   Alt+F4, within that moment lost the stroke; only **Menu → Quit** waited
   for it. Every way of closing now waits for it, up to five seconds.
+- **Universal VTT files with many walls add quickly.** A file with thousands
+  of walls and lights that reach far could hold the app still for seconds
+  while it was added (9 seconds for 10,000 walls and three lights). It now
+  takes a fraction of a second.
 
 ## 1.9.1 - 2026-12-08
 

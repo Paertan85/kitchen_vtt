@@ -3191,6 +3191,52 @@ app.whenReady().then(async () => {
         'a file without an image, not JSON, or with an image that isn’t one is skipped, leaving no folder',
         noImage === null && notJson === null && notImage === null && (await folderCount()) === before,
       );
+      const tooMuch = await lib.addMap(
+        await fixture(
+          'Too much.dd2vtt',
+          uvttJson({ resolution: dungeon.resolution, notes: 'x'.repeat(16 * 1024 * 1024 + 1) }),
+        ),
+      );
+      check(
+        'a file with more than 16 MB besides its image is skipped',
+        tooMuch === null && (await folderCount()) === before,
+      );
+
+      // A small file can still hold many walls and lights that reach far.
+      // The lights are put off the walls they sit on as the file is added,
+      // in the main process, so working that out must not hold it up
+      {
+        let seed = 3;
+        const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const walls = Array.from({ length: 10000 }, () => {
+          const x = random() * 2;
+          const y = random();
+          return [
+            { x, y },
+            { x: x + 0.01, y: y + 0.01 },
+          ];
+        });
+        const lights = [0, 1, 2].map(() => ({
+          position: { x: random() * 2, y: random() },
+          range: 1000,
+          intensity: 1,
+          color: 'ffffffff',
+        }));
+        const started = performance.now();
+        const many = await lib.addMap(
+          await fixture(
+            'Many walls.dd2vtt',
+            uvttJson({ resolution: dungeon.resolution, line_of_sight: walls, lights }),
+          ),
+        );
+        const ms = performance.now() - started;
+        check(
+          'a file with 10,000 walls and lights that reach far is added within a second',
+          (await lib.loadMapScene(many?.id))?.lights.length === 3 && ms < 1000,
+          `${ms.toFixed(0)} ms`,
+        );
+        if (many) await lib.removeMap(many.id);
+      }
 
       // Image text written in unusual ways: escaped, broken into lines or
       // pieces, or the image given twice
