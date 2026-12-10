@@ -178,8 +178,11 @@ async function readIndex(): Promise<IndexRead> {
       raw = await fs.readFile(INDEX_FILE(), 'utf8');
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      // No index yet (first run): start with an empty library
-      if (code === 'ENOENT') return { index: emptyIndex(), sound: true };
+      // No index: a first run, unless the copy from before the last save is
+      // there. Then something outside the app removed index.json, and an empty
+      // library would be saved over it and removeLeftovers would delete every
+      // map folder, so the copy is used instead
+      if (code === 'ENOENT') return (await previousIndex()) ?? { index: emptyIndex(), sound: true };
       // Anything else must never look like an empty library: the next save
       // would write it, and removeLeftovers would then delete every folder.
       // A virus scanner or backup holds a file for a moment: try again first.
@@ -217,6 +220,22 @@ async function readIndex(): Promise<IndexRead> {
     );
     return { index: previous ?? emptyIndex(), sound: false };
   }
+}
+
+/**
+ * The index from before the last save, when index.json is gone, or null when
+ * there is no usable copy. Not sound, so the next save leaves the copy alone.
+ */
+async function previousIndex(): Promise<IndexRead | null> {
+  let previous: IndexShape;
+  try {
+    previous = parseIndex(await fs.readFile(PREVIOUS_INDEX(), 'utf8'));
+  } catch {
+    return null;
+  }
+  indexDamage = 'restored';
+  console.error('Library index is missing; the one before the last save is used instead');
+  return { index: previous, sound: false };
 }
 
 /** The index in `raw`, checked and tidied; throws when it isn't JSON. */

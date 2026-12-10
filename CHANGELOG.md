@@ -27,6 +27,15 @@ All notable changes to this project are documented here. The format is based on
   window**, the **GM view** zoom, and the screen list's **GM window** hint.
   Saved maps, projects and settings are unchanged.
 
+### Fixed
+
+- **A missing library list no longer empties the library.** If the
+  library's list of maps (`index.json`) was removed by something outside
+  Kitchen VTT, such as a sync tool or a virus scanner, the app started with
+  an empty library, and the next start deleted every map. It now goes back
+  to the copy from before the last change, as it already did for a damaged
+  list, and tells you so.
+
 ## 1.9.1 - 2026-12-08
 
 ### Added

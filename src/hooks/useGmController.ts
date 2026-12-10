@@ -673,7 +673,7 @@ export function useGmController(): GmController {
     if (!snapshot) return null;
     if (snapshot.indexDamage === 'restored') {
       notify(
-        'The library’s list of maps was damaged. Kitchen VTT went back to the copy from before the last change, so that change may be missing.',
+        'The library’s list of maps was damaged or missing. Kitchen VTT went back to the copy from before the last change, so that change may be missing.',
         'error',
       );
     } else if (snapshot.indexDamage === 'lost') {

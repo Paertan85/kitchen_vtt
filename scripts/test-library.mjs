@@ -3491,6 +3491,37 @@ app.whenReady().then(async () => {
       afterFallback === 9 && JSON.parse(await fs.readFile(previousPath, 'utf8')).settings.gridSize === 7,
     );
     await dropBackups();
+    // An index removed by something outside the app (a sync tool, antivirus or
+    // a person) is not a first run while the copy before it is there: an empty
+    // library would be saved, and the next start would delete every map folder
+    {
+      const before = await lib.loadSnapshot();
+      const kept = JSON.parse(await fs.readFile(previousPath, 'utf8'));
+      lib.takeIndexDamage();
+      await fs.rm(indexPath);
+      const seen = await lib.loadSnapshot();
+      check(
+        'a missing index falls back on the one before the last save',
+        before.maps.length > 0 &&
+          seen.maps.length === kept.maps.length &&
+          seen.settings.gridSize === kept.settings.gridSize,
+        `${seen.maps.length} maps, ${kept.maps.length} in the copy`,
+      );
+      check('and the GM window is told so', lib.takeIndexDamage() === 'restored');
+      await lib.saveSettings({ gridSize: 10 });
+      lib.takeIndexDamage();
+      check(
+        'saving then writes the index again, and leaves the copy alone',
+        JSON.parse(await fs.readFile(indexPath, 'utf8')).maps.length === kept.maps.length &&
+          JSON.parse(await fs.readFile(previousPath, 'utf8')).settings.gridSize === kept.settings.gridSize,
+      );
+      await lib.saveSettings({ gridSize: before.settings.gridSize });
+      check(
+        'and once it is there again, it is read as before',
+        (await lib.loadSnapshot()).settings.gridSize === before.settings.gridSize &&
+          lib.takeIndexDamage() === null,
+      );
+    }
 
     // ── New project: every map and handout goes, the settings stay ───────────
     {
