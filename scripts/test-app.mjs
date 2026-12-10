@@ -179,11 +179,10 @@ const fogHash = () => {
 };
 
 app.whenReady().then(async () => {
-  await sleep(500);
+  while (!BrowserWindow.getAllWindows()[0]) await sleep(10);
   const main = BrowserWindow.getAllWindows()[0];
   if (main.webContents.isLoading())
     await new Promise((resolve) => main.webContents.once('did-finish-load', resolve));
-  await sleep(1500);
 
   const js = (code, target = main) => target.webContents.executeJavaScript(code);
   const zoomText = () => js(`document.querySelector('[aria-label="Zoom percentage"]').value`);
@@ -239,9 +238,15 @@ app.whenReady().then(async () => {
     for (;;) {
       const value = await condition();
       if (value || Date.now() > end) return value;
-      await sleep(100);
+      await sleep(25);
     }
   };
+  // The GM page is ready once it has drawn its toolbar
+  await waitFor(() => js(`!!document.querySelector('[aria-label="Zoom percentage"]')`));
+  // Two animation frames in the GM window: for the result of an event sent
+  // from the page itself to show. Input sent by the system takes a real pause
+  const settle = () =>
+    js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
   const drag = async (from, dx, dy, button = 'left', keys = []) => {
     mouse('mouseDown', from.x, from.y, button, keys);
     for (let i = 1; i <= 5; i++) {
@@ -365,7 +370,7 @@ app.whenReady().then(async () => {
       (await liveMark()).title,
     );
     await js(`${playerButton}.click()`);
-    await sleep(1500);
+    await waitFor(() => BrowserWindow.getAllWindows().length === 2);
     check('Player screen opens the player window', BrowserWindow.getAllWindows().length === 2);
     await js(`${playerButton}.click()`);
     check(
@@ -374,10 +379,16 @@ app.whenReady().then(async () => {
         (await waitFor(async () => (await js(`${playerButton}.title`)).startsWith('Open'))) === true,
     );
     await js(`${playerButton}.click()`);
-    await sleep(1500);
+    await waitFor(() => BrowserWindow.getAllWindows().length === 2);
+    {
+      const opened = BrowserWindow.getAllWindows().find((w) => w !== main);
+      if (opened.webContents.isLoading())
+        await new Promise((resolve) => opened.webContents.once('did-finish-load', resolve));
+    }
     // The True scale note's Open player screen only opens it, or brings it to the front
     await js('window.electronAPI.openPlayerWindow()');
-    await sleep(800);
+    // A pause, not a wait: a second window would be a failure
+    await sleep(200);
     const player = BrowserWindow.getAllWindows().find((w) => w !== main);
     check('opening it again reuses the player window', BrowserWindow.getAllWindows().length === 2);
     // With a second display it opens full screen there; on one screen, in a window
@@ -389,7 +400,9 @@ app.whenReady().then(async () => {
         another
           ? 'the player screen opens full screen on a display the GM window isn’t on'
           : 'on a single display the player screen opens in a window',
-        another ? player.isFullScreen() && playerDisplay !== gmDisplay : !player.isFullScreen(),
+        another
+          ? (await waitFor(() => player.isFullScreen())) && playerDisplay !== gmDisplay
+          : !player.isFullScreen(),
         `${displays.getAllDisplays().length} display(s), full screen: ${player.isFullScreen()}`,
       );
       // The rest of the test expects a player window in a window
@@ -753,7 +766,12 @@ app.whenReady().then(async () => {
       check('and the frame stayed where it was', (await frameBox()) === boxBefore);
       await js(`${pingButton('Circle')}.click()`);
       await press('h');
-      await sleep(300);
+      await waitFor(
+        async () =>
+          (await js(
+            `[...document.querySelectorAll('[aria-label="Player screen"] button')].find((b) => b.textContent.includes('Hold')).getAttribute('aria-pressed')`,
+          )) === 'true',
+      );
       mouse('mouseDown', at.x, at.y);
       mouse('mouseUp', at.x, at.y);
       await sleep(500);
@@ -795,10 +813,9 @@ app.whenReady().then(async () => {
       (await waitFor(() => readIndex().settings.showLibrary === false)) === true,
     );
     await press('b', { ctrlKey: true });
-    await sleep(600);
     check(
       'Ctrl+B shows the panel again',
-      (await panelShown()) === true &&
+      (await waitFor(panelShown)) === true &&
         (await waitFor(() => readIndex().settings.showLibrary === true)) === true,
     );
 
@@ -864,7 +881,11 @@ app.whenReady().then(async () => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       })()`);
-      await sleep(300);
+      await waitFor(() =>
+        js(
+          `!!document.querySelector('button[aria-label="${to}"]') && !document.querySelector('input[aria-label="Map name"]')`,
+        ),
+      );
     };
     const longName = 'Beta of the very long name that no panel has room for';
     await renameMap('Beta', longName);
@@ -928,7 +949,7 @@ app.whenReady().then(async () => {
       (await waitFor(async () => (await toolbarShown()) === true && (await panelShown()) === true)) === true,
     );
     await press('B', { ctrlKey: true, shiftKey: true });
-    await sleep(300);
+    await waitFor(async () => (await toolbarShown()) === false);
     await press('b', { ctrlKey: true });
     check(
       'with everything hidden, Ctrl+B brings it all back',
@@ -955,7 +976,10 @@ app.whenReady().then(async () => {
     check('player frame is shown', !!frame);
     if (frame) {
       await drag(frame, 40, 30);
-      await sleep(900);
+      await waitFor(() => {
+        const p = readIndex().maps.find((m) => m.id === 'm_alpha').pan;
+        return p.x !== 50 || p.y !== 40;
+      });
       const { pan } = readIndex().maps.find((m) => m.id === 'm_alpha');
       check('dragging the frame saves the pan', pan.x !== 50 || pan.y !== 40, JSON.stringify(pan));
       // This map has no grid yet: Ctrl, which keeps the frame to the grid, changes nothing
@@ -964,7 +988,10 @@ app.whenReady().then(async () => {
           return { x: r.x, y: r.y }; })()`);
       const beforeCtrl = await frameCorner();
       await drag(await centerOf('[aria-label="Player view"]'), 40, 30, 'left', ['control']);
-      await sleep(900);
+      await waitFor(async () => {
+        const c = await frameCorner();
+        return Math.abs(c.x - beforeCtrl.x - 40) < 1 && Math.abs(c.y - beforeCtrl.y - 30) < 1;
+      });
       const afterCtrl = await frameCorner();
       check(
         'without a grid, Ctrl + drag moves the frame just as a drag does',
@@ -1047,18 +1074,17 @@ app.whenReady().then(async () => {
       await press('-');
       await toggleRelease();
       await waitFor(() => readIndex().settings.moveViewOnRelease === false);
-      await sleep(600);
+      await waitFor(() => js(`!document.querySelector('[role="menu"]')`));
     }
 
     // Fog tool: paint, then undo restores the previous mask (on disk too)
-    await sleep(700);
     const fogBefore = fogHash();
     check('a fresh map is saved fully fogged', !!fogBefore);
     await press('f');
     await sleep(100);
     const canvas = await centerOf('canvas[aria-label="Fog of war"]');
     await drag({ x: canvas.x - 60, y: canvas.y }, 120, 0);
-    await sleep(900);
+    await waitFor(() => fogHash() !== fogBefore);
     const fogAfter = fogHash();
     check('painting changes the saved fog', fogAfter && fogAfter !== fogBefore);
     check(
@@ -1148,7 +1174,7 @@ app.whenReady().then(async () => {
       (await waitFor(async () => (await playerFog()) !== playerFogBefore)) === true,
     );
     await press('z', { ctrlKey: true });
-    await sleep(900);
+    await waitFor(() => fogHash() === fogAfter);
 
     // Lasso (L): draw around an area; its whole inside is revealed on release
     const fogAlphaAt = (fx, fy) =>
@@ -1356,7 +1382,9 @@ app.whenReady().then(async () => {
     // Back to the fog from before the rooms, exactly: later tests compare with it
     for (let i = 0; i < 3; i++) {
       await press('z', { ctrlKey: true });
-      await sleep(900);
+      // Each undo shows on the canvas: covered, revealed, covered
+      const covered = i !== 1;
+      await waitFor(async () => (await fogAlphaAt(0.75, 0.75)) > 0 === covered);
     }
     check('undo takes every room change back', (await waitFor(() => fogHash() === fogBeforeRoom)) === true);
 
@@ -1365,7 +1393,7 @@ app.whenReady().then(async () => {
     const beforeMove = savedRooms()[0];
     inside = await roomInside();
     await drag(inside, area.w * 0.05, 0);
-    await sleep(900);
+    await waitFor(() => savedRooms()[0].x !== beforeMove.x);
     const moved = savedRooms()[0];
     check(
       'dragging a room moves it',
@@ -1374,7 +1402,9 @@ app.whenReady().then(async () => {
     );
     const rightEdge = await centerOf('[data-room][data-side="1,0"]');
     await drag(rightEdge, area.w * 0.05, 0);
-    await sleep(900);
+    await waitFor(() => savedRooms()[0].width !== moved.width);
+    // A pause, not a wait: a wrong fog save would land 500 ms after the change
+    await sleep(600);
     const resized = savedRooms()[0];
     check(
       'dragging its right edge widens it',
@@ -1437,7 +1467,7 @@ app.whenReady().then(async () => {
     hover(pasteAt);
     await sleep(100);
     await press('v', { ctrlKey: true });
-    await sleep(900);
+    await waitFor(async () => savedRooms().length === 2 && !!(await roomBox(1)));
     const pastedBox = await roomBox(1);
     check(
       'back in Rooms after another tool, Ctrl+V pastes a copy of the same size, centred on the mouse pointer',
@@ -1455,7 +1485,7 @@ app.whenReady().then(async () => {
       JSON.stringify(savedRooms()),
     );
     await js(`${roomButton('Delete Room 2')}.click()`);
-    await sleep(900);
+    await waitFor(() => savedRooms().length === 1);
 
     await js(`${roomButton('Delete Throne room')}.click()`);
     check(
@@ -1489,7 +1519,7 @@ app.whenReady().then(async () => {
       })(),
     );
     await press('z', { ctrlKey: true });
-    await sleep(900);
+    await waitFor(() => fogHash() === fogBeforeCover);
 
     // Ctrl + wheel zooms the GM view only, around the pointer, in any tool
     const fogRect = () =>
@@ -1500,7 +1530,7 @@ app.whenReady().then(async () => {
     const playerZoomBefore = await zoomText();
     await js(`document.querySelector('canvas[aria-label="Fog of war"]').dispatchEvent(new WheelEvent('wheel',
       { deltaY: -400, ctrlKey: true, clientX: ${pointer.x}, clientY: ${pointer.y}, bubbles: true, cancelable: true }))`);
-    await sleep(300);
+    await settle();
     const zoomedRect = await fogRect();
     check('Ctrl + wheel zooms the GM view', zoomedRect.w > fitRect.w * 1.5, `${fitRect.w} → ${zoomedRect.w}`);
     check(
@@ -1512,7 +1542,7 @@ app.whenReady().then(async () => {
     await js(
       `[...document.querySelectorAll("button")].find((b) => b.title.startsWith("GM view only")).click()`,
     );
-    await sleep(300);
+    await settle();
     check('the zoom badge fits the map again', (await fogRect()).w === fitRect.w);
 
     // Fog tool: Ctrl + wheel (and pinch) zooms the GM view, the plain wheel
@@ -1523,32 +1553,32 @@ app.whenReady().then(async () => {
         { clientX: ${point.x}, clientY: ${point.y}, bubbles: true, cancelable: true, ...${JSON.stringify(init)} }))`);
     const brushBefore = await brush();
     await wheelAt(pointer, { deltaY: -400, ctrlKey: true });
-    await sleep(300);
+    await settle();
     check('Ctrl + wheel zooms the GM view', (await fogRect()).w > fitRect.w * 1.5);
     check('Ctrl + wheel leaves the brush alone', (await brush()) === brushBefore);
     await press('0', { ctrlKey: true });
-    await sleep(300);
+    await settle();
     check('Ctrl+0 fits the map', (await fogRect()).w === fitRect.w);
     await wheelAt(pointer, { deltaY: -100 });
-    await sleep(200);
+    await settle();
     check(
       'the plain wheel grows the brush',
       (await brush()) > brushBefore,
       `${brushBefore} → ${await brush()}`,
     );
     await press('[');
-    await sleep(200);
+    await settle();
     check('[ shrinks the brush', (await brush()) === brushBefore);
     await press('+');
-    await sleep(200);
+    await settle();
     check('+ zooms the player view', (await zoomText()) !== playerZoomBefore);
     await press('-');
-    await sleep(200);
+    await settle();
     check('− zooms it back', (await zoomText()) === playerZoomBefore);
 
     // Settings → Mouse wheel zooms your view swaps the wheel and Ctrl + wheel in the View tool
     await press('v');
-    await sleep(200);
+    await settle();
     await openSettings();
     await settingsCheck('Mouse wheel zooms your view');
     check(
@@ -1557,26 +1587,26 @@ app.whenReady().then(async () => {
     );
     await closeSettings();
     await wheelAt(await centerOf('[aria-label="Player view"]'), { deltaY: -400 });
-    await sleep(300);
+    await settle();
     check(
       'turned on, the wheel over the frame zooms the GM view, not the player view',
       (await fogRect()).w > fitRect.w * 1.5 && (await zoomText()) === playerZoomBefore,
       `${(await fogRect()).w} px, ${await zoomText()}`,
     );
     await press('0', { ctrlKey: true });
-    await sleep(300);
+    await settle();
     // Fitted in the View tool, whose toolbar can take another height than the Fog tool's
     const viewFitWidth = (await fogRect()).w;
     const swappedFrame = await centerOf('[aria-label="Player view"]');
     await wheelAt(swappedFrame, { deltaY: -100, ctrlKey: true });
-    await sleep(300);
+    await settle();
     check(
       'and Ctrl + wheel over the frame zooms the player view, not the GM view',
       (await zoomText()) !== playerZoomBefore && (await fogRect()).w === viewFitWidth,
       `${(await fogRect()).w} px, ${await zoomText()}`,
     );
     await wheelAt(swappedFrame, { deltaY: 100, ctrlKey: true });
-    await sleep(300);
+    await settle();
     await openSettings();
     await settingsCheck('Mouse wheel zooms your view');
     await waitFor(() => readIndex().settings.wheelZoomsView === false);
@@ -1589,7 +1619,7 @@ app.whenReady().then(async () => {
         `[...document.querySelectorAll('[aria-label="Tool"] button')].map((b) => b.textContent.trim()).join(',')`,
       );
     await press('w');
-    await sleep(200);
+    await settle();
     await openSettings();
     await settingsCheck('Walls');
     check(
@@ -1604,21 +1634,21 @@ app.whenReady().then(async () => {
       `${await railTools()}, ${await currentTool()}`,
     );
     await press('w');
-    await sleep(200);
+    await settle();
     check('W does nothing while the Walls tool is hidden', (await currentTool()) === 'View');
     await openSettings();
     await settingsCheck('Walls');
     await waitFor(() => readIndex().settings.hiddenTools.length === 0);
     await closeSettings();
     await press('w');
-    await sleep(200);
+    await settle();
     check('ticked again, it is back, with its key', (await currentTool()) === 'Walls', await currentTool());
     await press('f');
-    await sleep(200);
+    await settle();
 
     // Middle-drag pans a zoomed GM view
     await wheelAt(pointer, { deltaY: -400, ctrlKey: true });
-    await sleep(300);
+    await settle();
     const zoomedStart = await fogRect();
     await drag(pointer, 80, 0, 'middle');
     await sleep(300);
@@ -1637,30 +1667,30 @@ app.whenReady().then(async () => {
     await press('f');
     await sleep(100);
     await press('0', { ctrlKey: true });
-    await sleep(300);
+    await settle();
 
     // View tool: the wheel over the player frame zooms the player view
     await press('v');
     await sleep(100);
     const frameCenter = await centerOf('[aria-label="Player view"]');
     await wheelAt(frameCenter, { deltaY: -100 });
-    await sleep(200);
+    await settle();
     check('the wheel over the frame zooms the player view', (await zoomText()) !== playerZoomBefore);
     await press('-');
-    await sleep(200);
+    await settle();
 
     // Alt + wheel zooms the player view in 1% steps, and never the GM view
     const percent = Number(await zoomText());
     const gmViewWidth = (await fogRect()).w;
     await wheelAt(frameCenter, { deltaY: -100, altKey: true });
-    await sleep(200);
+    await settle();
     check(
       'Alt + wheel zooms the player view by 1%',
       Number(await zoomText()) === percent + 1,
       `${percent} → ${await zoomText()}`,
     );
     await wheelAt(frameCenter, { deltaY: 100, altKey: true });
-    await sleep(200);
+    await settle();
     check(
       'and back, leaving the GM view alone',
       Number(await zoomText()) === percent && (await fogRect()).w === gmViewWidth,
@@ -1668,12 +1698,12 @@ app.whenReady().then(async () => {
 
     // Locking the zoom (Space): the wheel over the frame and the + key leave it alone
     await press(' ');
-    await sleep(200);
+    await settle();
     const lockedZoom = await zoomText();
     await wheelAt(frameCenter, { deltaY: -100 });
     await wheelAt(frameCenter, { deltaY: -100, altKey: true });
     await press('+');
-    await sleep(200);
+    await settle();
     check('a locked zoom ignores the wheel, Alt + wheel and the + key', (await zoomText()) === lockedZoom);
     check(
       'the frame shows a padlock',
@@ -1695,7 +1725,7 @@ app.whenReady().then(async () => {
     // Fog tool, GM view zoomed in: Alt + drag moves the player frame, not
     // the view, and paints nothing
     await wheelAt(await centerOf('[aria-label="Player view"]'), { deltaY: -200, ctrlKey: true });
-    await sleep(300);
+    await settle();
     const viewBeforeAlt = await fogRect();
     const panBeforeAlt = readIndex().maps.find((m) => m.id === 'm_alpha').pan;
     // Real key and mouse input, with Alt held throughout, as a person does it
@@ -1725,8 +1755,10 @@ app.whenReady().then(async () => {
     altMouse('mouseUp', -30, -20);
     await sleep(50);
     main.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Alt' });
-    // A pause, not a wait: the pan read next is saved a moment after the drag
-    await sleep(900);
+    await waitFor(() => {
+      const p = readIndex().maps.find((m) => m.id === 'm_alpha').pan;
+      return p.x !== panBeforeAlt.x || p.y !== panBeforeAlt.y;
+    });
     check(
       'and letting go of Alt brings the Fog tool back',
       !(await js(`document.querySelector('[aria-label="Player view"]').className`)).includes('cursor-move'),
@@ -1739,7 +1771,7 @@ app.whenReady().then(async () => {
     );
     check('and leaves the zoomed GM view where it was', (await fogRect()).x === viewBeforeAlt.x);
     await press('0', { ctrlKey: true });
-    await sleep(300);
+    await settle();
 
     // A bare Alt press and release leaves the hidden menu alone: the next
     // key still reaches the page
@@ -2129,7 +2161,7 @@ app.whenReady().then(async () => {
     await press('d', { ctrlKey: true });
     check('Ctrl+D duplicates the circle', (await waitFor(() => alpha().circles.length === 2)) === true);
     await press('Delete');
-    await sleep(900);
+    await waitFor(() => alpha().circles.length === 1);
     const altFrom = await centerOf('button[aria-label^="Circle,"]');
     // Alt held throughout, as a real Alt + drag is, the release too
     mouse('mouseDown', altFrom.x, altFrom.y, 'left', ['alt']);
@@ -2176,8 +2208,10 @@ app.whenReady().then(async () => {
       `${playerStates - statesBeforeMoves} updates`,
     );
     mouse('mouseUp', handle.x + 150, handle.y);
-    await sleep(400);
-    check('players see the circle where it is dropped', (await playerCircleX()) !== circleXBefore);
+    check(
+      'players see the circle where it is dropped',
+      (await waitFor(async () => (await playerCircleX()) !== circleXBefore)) === true,
+    );
     await press('Delete');
     check('Delete removes the selected circle', (await waitFor(() => alpha().circles.length === 0)) === true);
     check(
@@ -2198,8 +2232,7 @@ app.whenReady().then(async () => {
       { deltaY: -800, ctrlKey: true, clientX: ${cornerRect.x}, clientY: ${cornerRect.y}, bubbles: true, cancelable: true }))`);
     await sleep(300);
     await addArea('Circle');
-    await sleep(900);
-    const newDot = await centerOf('button[aria-label^="Circle,"]');
+    const newDot = await waitFor(() => centerOf('button[aria-label^="Circle,"]'));
     check(
       'a shape added in a zoomed-in GM view appears in view',
       !!newDot &&
@@ -2210,13 +2243,13 @@ app.whenReady().then(async () => {
       JSON.stringify({ dot: newDot, stage: stageRect }),
     );
     await press('Delete');
-    await sleep(600);
+    await waitFor(async () => !(await centerOf('button[aria-label^="Circle,"]')));
     await press('0', { ctrlKey: true });
     await sleep(300);
 
     // Cones aim and stretch with the handle at their tip; a line's width follows the wheel
     await addArea('Cone');
-    await sleep(900);
+    await waitFor(() => alpha().circles.length === 1 && alpha().circles[0].shape === 'cone');
     const cone = alpha().circles[0];
     check(
       'a 15 ft cone is added, pointing right',
@@ -2238,17 +2271,17 @@ app.whenReady().then(async () => {
       await sleep(30);
     }
     mouse('mouseUp', coneDot.x, coneDot.y + 2 * (aimFrom.x - coneDot.x));
-    await sleep(900);
+    await waitFor(() => Math.abs(alpha().circles[0]?.angle - 90) < 1 && alpha().circles[0].radiusFt === 30);
     const aimed = alpha().circles[0];
     check('dragging the tip aims the cone', Math.abs(aimed.angle - 90) < 1, `${aimed.angle}°`);
     check('and sets its length in 5 ft steps', aimed.radiusFt === 30, `${aimed.radiusFt} ft`);
     // Aimed freely by default; with Ctrl held it keeps to 45° steps. A fresh
     // cone, so its tip is near the dot and on screen in a small window too
     await press('Delete');
-    await sleep(300);
+    await waitFor(async () => !(await centerOf('button[aria-label^="Cone,"]')));
     await addArea('Cone');
-    await sleep(900);
-    const aimAt = async (degrees, modifiers) => {
+    await waitFor(() => centerOf('button[aria-label="Aim the cone"]'));
+    const aimAt = async (degrees, modifiers, expected) => {
       const from = await centerOf('button[aria-label="Aim the cone"]');
       const dot = await centerOf('button[aria-label^="Cone,"]');
       const reach = Math.hypot(from.x - dot.x, from.y - dot.y);
@@ -2271,21 +2304,20 @@ app.whenReady().then(async () => {
         await sleep(30);
       }
       send('mouseUp', to.x, to.y);
-      await sleep(900);
+      await waitFor(() => Math.abs(alpha().circles[0]?.angle - expected) < 2);
       return alpha().circles[0].angle;
     };
-    const freeAngle = await aimAt(65, []);
+    const freeAngle = await aimAt(65, [], 65);
     check('without Ctrl a cone aims anywhere', Math.abs(freeAngle - 65) < 2, `${freeAngle}°`);
-    const snappedAngle = await aimAt(110, ['control']);
+    const snappedAngle = await aimAt(110, ['control'], 90);
     check('with Ctrl it turns in 45° steps', snappedAngle === 90, `${snappedAngle}°`);
     await press('Delete');
-    await sleep(300);
+    await waitFor(async () => !(await centerOf('button[aria-label^="Cone,"]')));
     await addArea('Line');
-    await sleep(600);
-    const lineDot = await centerOf('button[aria-label^="Line,"]');
+    const lineDot = await waitFor(() => centerOf('button[aria-label^="Line,"]'));
     await js(`document.querySelector('canvas[aria-label="Fog of war"]').dispatchEvent(new WheelEvent('wheel',
       { deltaY: -100, clientX: ${lineDot.x + 20}, clientY: ${lineDot.y}, bubbles: true, cancelable: true }))`);
-    await sleep(900);
+    await waitFor(() => alpha().circles[0]?.shape === 'line' && alpha().circles[0].widthFt === 10);
     const line = alpha().circles[0];
     check(
       'the wheel over a line widens it',
@@ -2298,10 +2330,10 @@ app.whenReady().then(async () => {
         'Line, 30 × 10 ft',
     );
     await press('Delete');
-    await sleep(600);
+    await waitFor(async () => !(await centerOf('button[aria-label^="Line,"]')));
     await addArea('Cube');
-    await sleep(600);
-    const turnSquare = async (dx, dy) => {
+    await waitFor(() => centerOf('button[aria-label="Turn the cube"]'));
+    const turnSquare = async (dx, dy, expected) => {
       const from = await centerOf('button[aria-label="Turn the cube"]');
       const centre = await centerOf('button[aria-label^="Cube,"]');
       // dx, dy in handle distances from the centre, so (1, 0) keeps the size
@@ -2313,21 +2345,25 @@ app.whenReady().then(async () => {
         await sleep(30);
       }
       mouse('mouseUp', to.x, to.y);
-      await sleep(900);
+      await waitFor(() => alpha().circles[0]?.shape === 'square' && expected(alpha().circles[0]));
       return alpha().circles[0];
     };
-    const turned = await turnSquare(Math.SQRT1_2, Math.SQRT1_2);
+    const turned = await turnSquare(
+      Math.SQRT1_2,
+      Math.SQRT1_2,
+      (area) => Math.abs(area.angle - 45) < 1 && area.radiusFt === 10,
+    );
     check(
       'dragging the handle turns the square, keeping its size',
       turned?.shape === 'square' && Math.abs(turned.angle - 45) < 1 && turned.radiusFt === 10,
       JSON.stringify(turned),
     );
-    const settled = await turnSquare(1, 0.05);
+    const settled = await turnSquare(1, 0.05, (area) => area.angle === 0);
     check('near a right angle the square settles onto the grid', settled?.angle === 0, `${settled?.angle}°`);
-    const grown = await turnSquare(2, 0);
+    const grown = await turnSquare(2, 0, (area) => area.radiusFt === 20);
     check('dragging the handle away doubles the square', grown?.radiusFt === 20, JSON.stringify(grown));
     await press('Delete');
-    await sleep(600);
+    await waitFor(async () => !(await centerOf('button[aria-label^="Cube,"]')));
 
     // An emanation comes from a creature's square: it stays in the middle of one, even when dragged off it
     {
@@ -2339,7 +2375,7 @@ app.whenReady().then(async () => {
         );
       };
       await addArea('Emanation');
-      await sleep(900);
+      await waitFor(() => alpha().circles.length === 1 && alpha().circles[0].shape === 'emanation');
       const added = alpha().circles[0];
       check(
         'an emanation is added 15 ft, in the middle of a square',
@@ -2360,11 +2396,11 @@ app.whenReady().then(async () => {
         await sleep(30);
       }
       mouse('mouseUp', dot.x + 35, dot.y + 25);
-      await sleep(900);
+      await waitFor(() => alpha().circles[0]?.x !== added.x || alpha().circles[0]?.y !== added.y);
       const dragged = alpha().circles[0];
       check('dragged, it lands in the middle of a square', inMiddle(dragged), JSON.stringify(dragged));
       await press('ArrowRight', { shiftKey: true });
-      await sleep(900);
+      await waitFor(() => alpha().circles[0]?.x !== dragged.x);
       const nudged = alpha().circles[0];
       check(
         'Shift + arrow moves it a whole square, not 1 ft',
@@ -2372,13 +2408,17 @@ app.whenReady().then(async () => {
         JSON.stringify({ dragged, nudged }),
       );
       await press('Delete');
-      await sleep(600);
+      await waitFor(async () => !(await centerOf('button[aria-label^="Emanation,"]')));
     }
 
     // A shape added twice lands beside the first, far enough away to grab each
     await addArea('Circle');
     await addArea('Circle');
-    await sleep(900);
+    await waitFor(
+      async () =>
+        alpha().circles.length === 2 &&
+        (await js(`document.querySelectorAll('button[aria-label^="Circle,"]').length`)) === 2,
+    );
     const [firstCircle, secondCircle] = alpha().circles;
     const circleDots = await js(`[...document.querySelectorAll('button[aria-label^="Circle,"]')].map((b) => {
       const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })`);
@@ -2392,7 +2432,9 @@ app.whenReady().then(async () => {
       JSON.stringify({ circles: alpha().circles, circleDots }),
     );
     await press('Delete');
-    await sleep(300);
+    await waitFor(
+      async () => (await js(`document.querySelectorAll('button[aria-label^="Circle,"]').length`)) === 1,
+    );
     mouse('mouseDown', circleDots[0].x, circleDots[0].y);
     mouse('mouseUp', circleDots[0].x, circleDots[0].y);
     await sleep(200);
@@ -2406,8 +2448,9 @@ app.whenReady().then(async () => {
     // On a map with a grid, Ctrl + drag keeps the player frame's corner on its corners
     await press('v');
     await sleep(200);
+    const panBeforeCtrl = JSON.stringify(alpha().pan);
     await drag(await centerOf('[aria-label="Player view"]'), 37, 23, 'left', ['control']);
-    await sleep(900);
+    await waitFor(() => JSON.stringify(alpha().pan) !== panBeforeCtrl);
     {
       const { pan: gridPan, grid: frameGrid } = alpha();
       const onLine = (value, offset) => {
@@ -3168,7 +3211,23 @@ app.whenReady().then(async () => {
       (await waitFor(async () => (await playerMap()) === 'map-media://m_beta')) === true &&
         (await js(`!!document.querySelector('[aria-label="Slideshow"]')`, player)) === true,
     );
-    // The shortest picture time, to see it change
+    // The shortest picture time, to see it change. The player screen's first
+    // 10 s timer is let through at once, and the delay it asked for is kept
+    await js(
+      `(() => {
+        const real = window.setTimeout;
+        window.__pictureTime = null;
+        window.setTimeout = function (fn, ms, ...rest) {
+          if (ms === 10000) {
+            window.setTimeout = real;
+            window.__pictureTime = ms;
+            return real.call(window, fn, 50, ...rest);
+          }
+          return real.call(window, fn, ms, ...rest);
+        };
+      })()`,
+      player,
+    );
     await openSettings();
     await clickText('10 seconds');
     check(
@@ -3182,8 +3241,10 @@ app.whenReady().then(async () => {
     }, 15000);
     check(
       'the next picture comes after the picture time, not turned',
-      !!nextSlide && nextSlide.find((slide) => isPicture(slide, 1)).transform.includes('rotate(0deg)'),
-      JSON.stringify(nextSlide),
+      !!nextSlide &&
+        nextSlide.find((slide) => isPicture(slide, 1)).transform.includes('rotate(0deg)') &&
+        (await js('window.__pictureTime', player)) === 10000,
+      JSON.stringify({ nextSlide, pictureTime: await js('window.__pictureTime', player) }),
     );
     check(
       'and the one before is let go once it has faded in',
@@ -3251,8 +3312,15 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 3; i++) await press('-');
     check('zoom steps down to 150%', (await zoomText()) === '150', `${await zoomText()}%`);
     await loadMap('Beta');
-    // A pause, not a wait: the zoom shows before the map has loaded, which what follows needs
-    await sleep(1200);
+    // The zoom shows before the map has loaded, which what follows needs: wait
+    // for its image, and for its fog, which is emptied on a switch and sized
+    // for the map that comes
+    const gmShows = (id) =>
+      js(`(() => { const img = document.querySelector('main img');
+        const fog = document.querySelector('canvas[aria-label="Fog of war"]');
+        return img?.getAttribute('src') === 'map-media://${id}' && img.complete && img.naturalWidth > 0 &&
+          fog?.width > 0; })()`);
+    await waitFor(() => gmShows('m_beta'));
     check("switching maps applies that map's zoom", (await zoomText()) === '100', `${await zoomText()}%`);
     // True scale: the map's squares come out at the set grid size on the
     // player screen (27 inches diagonal, 1-inch squares here)
@@ -3290,7 +3358,10 @@ app.whenReady().then(async () => {
       await sleep(150);
     }
     await clickText('Save grid');
-    await sleep(900);
+    await waitFor(() => {
+      const saved = readIndex().maps.find((m) => m.id === 'm_beta');
+      return !!saved.grid && Math.abs(saved.zoom / (pixelsPerInch / saved.grid.cell) - 1) < 1e-6;
+    });
     const beta = readIndex().maps.find((m) => m.id === 'm_beta');
     check(
       'and zooms to true scale once the grid is saved',
@@ -3340,7 +3411,7 @@ app.whenReady().then(async () => {
       await sleep(100);
     }
     await loadMap('Alpha');
-    await sleep(1200);
+    await waitFor(() => gmShows('m_alpha'));
     check('switching back restores the latest zoom', (await zoomText()) === '150', `${await zoomText()}%`);
     const diskZoom = readIndex().maps.find((m) => m.id === 'm_alpha').zoom;
     check('the change was flushed to disk on switch', Math.abs(diskZoom - 1.5) < 0.01, String(diskZoom));
@@ -3428,7 +3499,9 @@ app.whenReady().then(async () => {
     // True scale on a map with a grid applies straight away
     const trueZoom = pixelsPerInch / readIndex().maps.find((m) => m.id === 'm_alpha').grid.cell;
     await clickText('True scale');
-    await sleep(900);
+    await waitFor(
+      () => Math.abs(readIndex().maps.find((m) => m.id === 'm_alpha').zoom / trueZoom - 1) < 1e-6,
+    );
     const scaledZoom = readIndex().maps.find((m) => m.id === 'm_alpha').zoom;
     check(
       'True scale zooms so one map square is one inch on the player screen',
