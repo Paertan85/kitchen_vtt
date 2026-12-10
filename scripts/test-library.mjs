@@ -552,7 +552,38 @@ app.whenReady().then(async () => {
     const stuckDir = path.join(tmp, 'library', stuck.id);
     const blocker = path.join(tmp, 'library', `.removed-${stuck.id}`);
     await fs.mkdir(path.join(blocker, 'in-the-way'), { recursive: true });
-    check('removeMap reports a folder it can’t move', (await lib.removeMap(stuck.id)) === false);
+    // Retries wait no real time here. Windows reads the blocker as "in use"
+    // and retries; elsewhere it fails at once
+    const pauses = [];
+    lib.setAsidePauseForTests(async (attempt) => {
+      pauses.push(attempt);
+    });
+    check(
+      'removeMap reports a folder it can’t move',
+      (await lib.removeMap(stuck.id)) === false && pauses.length === (process.platform === 'win32' ? 7 : 0),
+      pauses.join(','),
+    );
+    if (process.platform === 'win32') {
+      // A folder that frees up while removal waits (the windows let go of a video) is removed
+      const retried = await lib.addMap(await fixture('retried.png', makePng()));
+      const retriedDir = path.join(tmp, 'library', retried.id);
+      const retriedBlocker = path.join(tmp, 'library', `.removed-${retried.id}`);
+      await fs.mkdir(path.join(retriedBlocker, 'in-the-way'), { recursive: true });
+      lib.setAsidePauseForTests(async (attempt) => {
+        if (attempt === 2) await fs.rm(retriedBlocker, { recursive: true });
+      });
+      try {
+        check(
+          'a folder that frees up while removal retries is removed',
+          (await lib.removeMap(retried.id)) === true && !(await exists(retriedDir)),
+        );
+      } finally {
+        // Gone either way, so what follows sees the library it expects
+        lib.setAsidePauseForTests(async () => {});
+        await fs.rm(retriedBlocker, { recursive: true, force: true });
+        if ((await lib.loadSnapshot()).maps.some((m) => m.id === retried.id)) await lib.removeMap(retried.id);
+      }
+    }
     check(
       'and leaves that map listed, with its files',
       (await lib.loadSnapshot()).maps.some((m) => m.id === stuck.id) &&

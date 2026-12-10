@@ -204,6 +204,14 @@ async function removeEntry(
 
 const SET_ASIDE_ATTEMPTS = 8;
 
+/** The wait before set-aside attempt `attempt + 1`: about 3 s in all. */
+let setAsidePause = (attempt: number) => new Promise<void>((resolve) => setTimeout(resolve, attempt * 100));
+
+/** For the library test only: wait with `pause` instead, so its retries take no real time. */
+export const setAsidePauseForTests = (pause: (attempt: number) => Promise<void>) => {
+  setAsidePause = pause;
+};
+
 /** Rename `dir` aside for deletion; null while a file in it stays in use. */
 async function setAside(dir: string): Promise<{ moved: string | null } | null> {
   const target = path.join(path.dirname(dir), `${REMOVED_PREFIX}${path.basename(dir)}`);
@@ -218,8 +226,7 @@ async function setAside(dir: string): Promise<{ moved: string | null } | null> {
         console.error(`Couldn’t set ${dir} aside for deletion:`, err);
         return null;
       }
-      // About 3 s in all
-      await new Promise((resolve) => setTimeout(resolve, attempt * 100));
+      await setAsidePause(attempt);
     }
   }
 }
