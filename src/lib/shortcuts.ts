@@ -303,8 +303,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ],
       ['Move a token', ['Drag it'], 'On a grid, onto its squares while Snap is on; Ctrl does the opposite'],
       ['Remove a token', ['Right-click it', keys('deleteArea')], 'Del removes the selected one'],
-      ['Resize the selected token', ['Wheel'], 'Anywhere; a creature size at a time on a grid'],
-      ['Resize another token', ['Wheel over it']],
+      ['Resize the selected token', ['The Size slider in the toolbar']],
       ['Undo a change, such as a token moved', [keys('undo')]],
       ['Deselect', [keys('cancel')]],
     ],
@@ -386,6 +385,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       ['Load a map', ['Double-click', keys('loadSelectedMap')]],
       ['Show or hide a handout', ['Double-click']],
+      [
+        'Remove the selected map, handout or token picture',
+        [keys('deleteArea')],
+        'In the library, after clicking it; it asks first',
+      ],
       ['Add maps', [keys('addMaps')]],
       [
         'Paste a picture as a map or handout',

@@ -206,7 +206,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         'Mouse',
-        'Drag a token to move it, click it to select it, right-click it to remove it. Delete removes the selected token. Scroll over a token to resize it.',
+        'Drag a token to move it, click it to select it, right-click it to remove it. Delete removes the selected token. The wheel zooms your view.',
       ],
       [
         'Players',
@@ -316,7 +316,10 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'Load',
         'Double-click a map, or select it and press Enter. While the player screen is open, Live marks the map the players see.',
       ],
-      ['⋯ menu', 'Rename, set the grid, rotate, mirror or remove a map.'],
+      [
+        '⋯ menu',
+        'Rename, set the grid, rotate, mirror or remove a map. Delete removes the selected map too.',
+      ],
       ['Order', 'Drag a map up or down the list.'],
       [
         'Grid',
@@ -338,7 +341,10 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'On the player screen',
         'Drag the handout or use the arrow keys to move it. Scroll or pinch to zoom. Esc closes it.',
       ],
-      ['⋯ menu', 'Show or hide, rename, rotate or remove a handout.'],
+      [
+        '⋯ menu',
+        'Show or hide, rename, rotate or remove a handout. Delete removes the selected handout too.',
+      ],
     ],
   },
   tokenLibrary: {
@@ -355,7 +361,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         '⋯ menu',
-        'Rename or remove a token. Removing it leaves tokens of it on maps, as plain tokens with its name.',
+        'Rename or remove a token. Delete removes the selected one too. Removing it leaves tokens of it on maps, as plain tokens with its name.',
       ],
     ],
   },

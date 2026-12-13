@@ -40,7 +40,7 @@ const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {
   markers:
     'Click to put down a marker only you see. Drag to move it, right-click to remove it; the mouse wheel sizes it.',
   tokens:
-    'Drag a token from the Tokens tab onto the map. Drag to move it, right-click to remove it; the mouse wheel sizes it.',
+    'Drag a token from the Tokens tab onto the map. Drag to move it, right-click to remove it; size it in the toolbar.',
 };
 
 /** The View tool's hint with Settings → Mouse wheel zooms your view on */

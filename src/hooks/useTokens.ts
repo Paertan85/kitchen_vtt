@@ -13,7 +13,7 @@
 // Every change goes through `commit`, which keeps the list from before it for
 // undo: at most MAX_HISTORY steps, each a copy of at most MAX_TOKENS small
 // objects, dropped when another map loads. Resizing or renaming one token
-// again and again (wheel notches, typing its name) is one step.
+// again and again (the size slider, typing its name) is one step.
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { MapGrid, MapToken, Point, TokenColor, TokenMeta } from '../types/map';
@@ -22,7 +22,7 @@ import {
   changeToken,
   clampTokenSize,
   cleanTokenRotation,
-  DEFAULT_PLAIN_COLOR,
+  DEFAULT_TOKEN_COLOR,
   DEFAULT_TOKEN_RADIUS,
   DEFAULT_TOKEN_SQUARES,
   MAX_TOKEN_NAME,
@@ -33,7 +33,6 @@ import {
   removeToken,
   resizeToken,
   sameTokens,
-  stepTokenSize,
   tokenRadius,
   tokenSize,
   withFlag,
@@ -57,10 +56,6 @@ export interface TokenEdits {
   remove: (id: string) => void;
   /** Its colour and size become the tool's; null deselects */
   select: (id: string | null) => void;
-  /** Wheel notches over a token: it is selected and resized, a creature size (or 10 px) per notch */
-  resize: (id: string, notches: number) => void;
-  /** Wheel notches away from the tokens: the size of the next plain token */
-  stepSize: (notches: number) => void;
   /** The tool's colour, and the selected token's ring (or disc) */
   setColor: (color: TokenColor) => void;
   /** The tool's size, and the selected token's */
@@ -102,7 +97,7 @@ export function useTokens(
   /** Keep the size a token of a library picture was given, for the next one */
   rememberSize: (pictureId: string, size: number, onGrid: boolean) => void,
 ) {
-  const [color, setColorState] = useState<TokenColor>(DEFAULT_PLAIN_COLOR);
+  const [color, setColorState] = useState<TokenColor>(DEFAULT_TOKEN_COLOR);
   // Kept apart, so a map with a grid and one without each keep their own
   const [squares, setSquares] = useState(DEFAULT_TOKEN_SQUARES);
   const [radiusPx, setRadiusPx] = useState(DEFAULT_TOKEN_RADIUS);
@@ -201,8 +196,7 @@ export function useTokens(
           ...placeToken(point, radius, mapGrid, snapping),
           radius,
           name: nextTokenName(current, picture?.name ?? ''),
-          // A picture shows as it is until the GM gives it a ring
-          color: picture ? 'none' : chosen,
+          color: chosen,
           rotation: 0,
         };
         commit((list) => addToken(list, token));
@@ -214,20 +208,6 @@ export function useTokens(
         commit((current) => changeToken(current, id, (token) => ({ ...token, ...center }))),
       remove: (id) => commit((current) => removeToken(current, id)),
       select,
-      resize: (id, notches) => {
-        const { tokens: current, grid: mapGrid } = latest.current;
-        const token = current.find((entry) => entry.id === id);
-        if (!token) return;
-        const next = stepTokenSize(tokenSize(token, mapGrid), notches, mapGrid);
-        setChosenId(id);
-        setColorState(token.color);
-        setSizeState(next, mapGrid);
-        resizeTo(id, next);
-      },
-      stepSize: (notches) => {
-        const { size: current, grid: mapGrid } = latest.current;
-        setSizeState(stepTokenSize(current, notches, mapGrid), mapGrid);
-      },
       setColor: (next) => {
         setColorState(next);
         changeSelected((token) => ({ ...token, color: next }));

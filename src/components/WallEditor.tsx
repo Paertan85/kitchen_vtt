@@ -57,7 +57,7 @@ import {
   type Skip,
 } from '../lib/sceneEdits';
 import type { LightStyle } from '../lib/sceneLights';
-import { ctrlHeld, shortcutsPaused } from '../lib/platform';
+import { ctrlHeld, deletesInLibrary, shortcutsPaused } from '../lib/platform';
 import type { SceneEdits } from '../hooks/useScene';
 import type { WallMode } from './MapStage';
 import { CLOSED_DOOR_COLOR, WALL_COLOR, WINDOW_COLOR } from './SceneLayer';
@@ -240,7 +240,7 @@ export const WallEditor = memo(function WallEditor({
   useEffect(() => {
     if (!drawing && !hasSelection) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (shortcutsPaused(event.target)) return;
+      if (shortcutsPaused(event.target) || deletesInLibrary(event)) return;
       const undoKey = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z';
       if (chainRef.current) {
         if (event.key === 'Enter') finish(false);

@@ -30,12 +30,10 @@
 //                       circle (5 ft per notch), else in the Markers tool
 //                       the selected marker, or the one under the pointer,
 //                       or the next one (a square or 10 px per notch), else
-//                       in the Tokens tool the selected token, or the one
-//                       under the pointer, or the next plain one (a creature
-//                       size or 10 px per notch), else the brush (Fog and
-//                       Effects tools, or while Shift is held), else the player
-//                       view when over the frame (View tool, unless its zoom
-//                       is locked)
+//                       the brush (Fog and Effects tools, or while Shift is
+//                       held), else the player view when over the frame (View
+//                       tool, unless its zoom is locked); in the Tokens tool
+//                       it zooms the GM view
 //         swapped       with Settings → Mouse wheel zooms your view
 //                       (wheelZoomsView), Ctrl + wheel over the frame zooms
 //                       the player view (View tool), and the plain wheel
@@ -84,7 +82,6 @@ import { EFFECT_STYLES } from '../lib/effects';
 import { areaContains, toDrawnAreas } from '../lib/areas';
 import { rectCorners } from '../lib/rect';
 import { markerAt, markerMinRadius } from '../lib/markers';
-import { tokenAt, tokenMinRadius } from '../lib/tokens';
 import { AreaHandles } from './AreaHandles';
 import { DrawnAreas } from './DrawnAreas';
 import { FogRoomsLayer } from './FogRoomsLayer';
@@ -660,18 +657,9 @@ export function MapStage(props: MapStageProps) {
         else current.markerEdits.stepSize(notches);
         return;
       }
-      // The Tokens tool: the selected token, wherever the pointer is; else
-      // the token under the pointer; else the next plain one
-      if (current.tool === 'tokens' && !current.shiftHeld && !event.shiftKey && surface) {
-        event.preventDefault();
-        const notches = notchesFrom(brushWheelRef);
-        if (notches === 0) return;
-        const { toMapPoint: toMap, displayScale: scale } = geometry.current;
-        const pointer = toMap(event.clientX, event.clientY);
-        const under = pointer && tokenAt(current.tokens, pointer, 2 / scale, tokenMinRadius(scale));
-        const target = current.selectedTokenId ?? under?.id;
-        if (target) current.tokenEdits.resize(target, notches);
-        else current.tokenEdits.stepSize(notches);
+      // The Tokens tool sizes nothing with the wheel: it zooms the GM view
+      if (current.tool === 'tokens' && !current.shiftHeld && !event.shiftKey) {
+        zoomGmView();
         return;
       }
       // Painting tools (or Shift, which paints fog from any tool): brush size.

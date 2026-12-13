@@ -48,8 +48,8 @@ const MAX_SAVED_RADIUS = 1_000_000;
 const TOKEN_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export const TOKEN_COLORS: readonly TokenColor[] = ['none', 'white', 'red', 'blue', 'green', 'yellow'];
-/** A plain token's colour unless the GM picks another; a picture's ring is none */
-export const DEFAULT_PLAIN_COLOR: TokenColor = 'red';
+/** A new token's colour (a picture's ring) unless the GM picks another */
+export const DEFAULT_TOKEN_COLOR: TokenColor = 'white';
 
 /**
  * Label, and the colour as space-separated RGB: the markers' colours, white,
@@ -153,13 +153,6 @@ export const clampTokenSize = (size: number, grid: MapGrid | null) =>
   grid
     ? nearestSquares(size)
     : clamp(Math.round(size / TOKEN_RADIUS_STEP) * TOKEN_RADIUS_STEP, MIN_TOKEN_RADIUS, MAX_TOKEN_RADIUS);
-
-/** One size step (a creature size, or TOKEN_RADIUS_STEP pixels) per wheel notch; positive grows. */
-export function stepTokenSize(size: number, notches: number, grid: MapGrid | null): number {
-  if (!grid) return clampTokenSize(size + notches * TOKEN_RADIUS_STEP, null);
-  const index = SQUARES.indexOf(nearestSquares(size));
-  return SQUARES[clamp(index + notches, 0, SQUARES.length - 1)];
-}
 
 /** A token's radius in map pixels for a size as clampTokenSize gives it. */
 export const tokenRadius = (size: number, grid: MapGrid | null) => (grid ? (size * grid.cell) / 2 : size);

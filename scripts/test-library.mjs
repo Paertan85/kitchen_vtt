@@ -2566,14 +2566,8 @@ app.whenReady().then(async () => {
         at(place(1, false), 70, 70) && at(tokensLib.placeToken({ x: 70.5, y: 71 }, 40, null, true), 70.5, 71),
       );
       check(
-        'sizes step through Tiny to Gargantuan on a grid, and 10 px at a time in the brush’s range without',
-        tokensLib.stepTokenSize(1, 1, grid) === 2 &&
-          tokensLib.stepTokenSize(1, -1, grid) === 0.5 &&
-          tokensLib.stepTokenSize(0.5, -3, grid) === 0.5 &&
-          tokensLib.stepTokenSize(4, 1, grid) === 4 &&
-          tokensLib.stepTokenSize(40, 1, null) === 50 &&
-          tokensLib.stepTokenSize(40, -10, null) === tokensLib.MIN_TOKEN_RADIUS &&
-          tokensLib.clampTokenSize(10_000, null) === tokensLib.MAX_TOKEN_RADIUS &&
+        'sizes are Tiny to Gargantuan on a grid, and in the brush’s range and steps without',
+        tokensLib.clampTokenSize(10_000, null) === tokensLib.MAX_TOKEN_RADIUS &&
           tokensLib.clampTokenSize(2.4, grid) === 2 &&
           tokensLib.tokenSize({ radius: 50 }, grid) === 2 &&
           tokensLib.tokenSizeLabel(3) === 'Huge',

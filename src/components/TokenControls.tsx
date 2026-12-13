@@ -20,9 +20,9 @@ import { keyLabel } from '../lib/platform';
 import type { GmTokens } from '../hooks/useGmController';
 
 const SIZE_TITLE_GRID =
-  'Token size: Tiny, Medium (a square), Large, Huge or Gargantuan. Mouse wheel: over a token sizes it, elsewhere the next plain one.';
+  'Token size: Tiny, Medium (a square), Large, Huge or Gargantuan, for the selected token and the next plain one.';
 const SIZE_TITLE_FREE =
-  'Token size, in pixels of the map like the fog brush, so it zooms with the map. Mouse wheel: over a token sizes it, elsewhere the next plain one.';
+  'Token size, in pixels of the map like the fog brush, so it zooms with the map; for the selected token and the next plain one.';
 
 export function TokenControls({ tokens }: { tokens: GmTokens }) {
   const { selected, hasGrid } = tokens;
@@ -66,13 +66,13 @@ export function TokenControls({ tokens }: { tokens: GmTokens }) {
             onClick={() => tokens.setColor(color)}
             title={
               color === 'none'
-                ? 'None: a picture shows whole, with no ring; a plain token is grey'
+                ? 'None: a picture shows whole, square, with no ring; a plain token is grey'
                 : `${TOKEN_STYLES[color].label}: the ring round the selected picture, or the colour of a plain token`
             }
           >
             <span
               aria-hidden="true"
-              className={`h-4 w-4 rounded-full border ${color === 'none' ? 'border-dashed border-muted' : 'border-black/40'}`}
+              className={`h-4 w-4 border ${color === 'none' ? 'border-dashed border-muted' : 'rounded-full border-black/40'}`}
               style={color === 'none' ? undefined : { backgroundColor: `rgb(${TOKEN_STYLES[color].rgb})` }}
             />
           </Button>

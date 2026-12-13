@@ -21,6 +21,15 @@ const isTypingTarget = (target: EventTarget | null) =>
 export const shortcutsPaused = (target: EventTarget | null) =>
   isTypingTarget(target) || document.querySelector('[aria-modal="true"]') !== null;
 
+/**
+ * Delete or Backspace pressed in the library panel: it removes the panel's
+ * selected entry (MapLibraryPanel), so the map's tools leave it alone.
+ */
+export const deletesInLibrary = (event: KeyboardEvent) =>
+  (event.key === 'Delete' || event.key === 'Backspace') &&
+  event.target instanceof Element &&
+  event.target.closest('#library-panel') !== null;
+
 /** A shortcut written for Windows, as a Mac user would press it. */
 export function keyLabel(text: string): string {
   if (!IS_MAC) return text;

@@ -12,8 +12,8 @@
 //   click the map           deselects
 //
 // New tokens come from the library (dragged onto the map, or double-clicked)
-// and the toolbar's Plain token. The wheel (sizes) and Delete are handled
-// with the stage's other wheel and keys.
+// and the toolbar's Plain token; the toolbar sizes them. Delete is handled
+// with the stage's other keys, and the wheel zooms the GM view.
 //
 // A static SVG in map coordinates inside the rotated map container, so it
 // turns with the map. A picture is mirrored back when the map is, so its art
@@ -81,6 +81,8 @@ function TokenShape({
   const ringed = !picture || token.color !== 'none';
   const { rgb } = TOKEN_STYLES[token.color];
   const inside = nameInside(token, !picture);
+  // Dark on a white disc, else white edged in black
+  const darkName = inside && token.color === 'white';
   const fontSize = Math.max(radius * (inside ? 0.9 : 0.42), minNamePx / scale);
   const box = { x: token.x - radius, y: token.y - radius, width: radius * 2, height: radius * 2 };
   return (
@@ -144,8 +146,9 @@ function TokenShape({
           dominantBaseline={inside ? 'central' : 'hanging'}
           fontSize={fontSize}
           fontWeight={600}
-          className="pointer-events-none fill-white font-sans select-none"
-          stroke="rgb(0 0 0 / 0.75)"
+          className="pointer-events-none font-sans select-none"
+          fill={darkName ? 'rgb(24 24 27)' : 'white'}
+          stroke={darkName ? 'rgb(255 255 255 / 0.6)' : 'rgb(0 0 0 / 0.75)'}
           strokeWidth={fontSize * (inside ? 0.08 : 0.14)}
           strokeLinejoin="round"
           paintOrder="stroke"

@@ -2,7 +2,8 @@
 // third while the Tokens tool is shown. Cards show a thumbnail, the name and
 // whether players can see it; everything else lives in the card's menu, so the
 // list stays calm. Files dropped on it, or pictures pasted in the window
-// (Ctrl+V), go to the open tab.
+// (Ctrl+V), go to the open tab. Delete (or Backspace) in the panel removes the
+// open tab's selected entry, after asking, instead of what is selected on the map.
 
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
@@ -148,6 +149,23 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
         }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFilesOver(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+          // Not while a name is renamed
+          if (event.target instanceof HTMLInputElement) return;
+          const id = isMaps
+            ? library.selectedMapId
+            : tab === 'tokens'
+              ? tokens.selectedPictureId
+              : library.selectedHandoutId;
+          // Kept from the window's shortcuts, which would remove what is selected on the map
+          event.preventDefault();
+          event.stopPropagation();
+          if (!id) return;
+          if (isMaps) library.removeMap(id);
+          else if (tab === 'tokens') tokens.removePicture(id);
+          else library.removeHandout(id);
         }}
         onDrop={(event) => {
           if (!hasFiles(event)) return;

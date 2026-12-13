@@ -2724,10 +2724,10 @@ app.whenReady().then(async () => {
 
       await clickText('Plain token');
       check(
-        'Plain token puts down a one-square red token numbered 1, in the middle of a square',
+        'Plain token puts down a one-square white token numbered 1, in the middle of a square',
         (await waitFor(() => savedTokens().length === 1)) &&
           savedTokens()[0].name === '1' &&
-          savedTokens()[0].color === 'red' &&
+          savedTokens()[0].color === 'white' &&
           near(savedTokens()[0].radius, cell / 2) &&
           inSquare(savedTokens()[0].x, gx) &&
           inSquare(savedTokens()[0].y, gy),
@@ -2896,10 +2896,20 @@ app.whenReady().then(async () => {
         'Rotate turns the selected picture an eighth of a turn',
         (await waitFor(() => savedTokens()[1]?.rotation === 45)) === true,
       );
-      await click(`[aria-label="Options for Grey token"]`);
-      await sleep(200);
-      await clickText('Remove…');
+      // Delete in the library removes the picture selected there, not the token selected on the map
+      await js(`(() => {
+        const card = document.querySelector('button[aria-label="Grey token"]');
+        card.click();
+        card.focus();
+        card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+      })()`);
       await sleep(300);
+      check(
+        'Delete in the library asks before removing the selected token picture',
+        (await js(
+          `!!document.querySelector('[role="dialog"]')?.textContent.includes('Remove “Grey token”')`,
+        )) === true && savedTokens().length === 2,
+      );
       await js(
         `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
       );
@@ -4024,14 +4034,21 @@ app.whenReady().then(async () => {
       );
       // Removed again, so the maps later steps count on are the seeded ones
       if (pastedMap) {
-        await click(`[aria-label="Options for ${pastedMap.name}"]`);
-        await sleep(200);
-        await clickText('Remove…');
+        // With Delete, which removes the map selected in the library
+        await js(`(() => {
+          const card = document.querySelector('button[aria-label="${pastedMap.name}"]');
+          card.click();
+          card.focus();
+          card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+        })()`);
         await sleep(300);
         await js(
           `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
         );
-        await waitFor(() => !readIndex().maps.some((entry) => entry.id === pastedMap.id));
+        check(
+          'Delete in the library removes the selected map, after asking',
+          (await waitFor(() => !readIndex().maps.some((entry) => entry.id === pastedMap.id))) === true,
+        );
       }
       await tab('Handouts');
       await sleep(300);

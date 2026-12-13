@@ -24,10 +24,11 @@ All notable changes to this project are documented here. The format is based on
     while **Snap** is on (Ctrl does the opposite for one drag); without a
     grid it goes where it is dropped.
   - Sizes from Tiny to Gargantuan on a map with a grid, in map pixels
-    without one; the mouse wheel resizes. A token from the Tokens tab starts
-    at the size you last gave one of it.
-  - A ring in white, red, blue, green or yellow, or none, which shows the
-    picture whole instead of cut round.
+    without one, set in the toolbar; in the Tokens tool the mouse wheel
+    zooms your view. A token from the Tokens tab starts at the size you last
+    gave one of it.
+  - A ring in white (the default), red, blue, green or yellow, or none,
+    which shows the picture whole, square, instead of cut round.
   - A name you always see and players see when you choose (**Players see
     name**). A second token of a picture is numbered: Goblin 2, Goblin 3.
   - **Hidden** keeps a token from the players, such as an ambush placed
@@ -54,6 +55,11 @@ All notable changes to this project are documented here. The format is based on
   as it always was, thin white lines at 35%.
 
 ### Changed
+
+- **Delete in the library.** With a map, handout or token picture selected
+  in the library, Delete (or Backspace) removes it, after asking, as its
+  **⋯** menu's **Remove…** does. Delete still removes what is selected on
+  the map when the library doesn't have the keyboard.
 
 - **Show the map's grid** has left the Settings dialog for the Grid tool.
   The View tool keeps its **Show grid** button.
