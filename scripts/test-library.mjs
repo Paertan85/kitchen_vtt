@@ -2625,6 +2625,28 @@ app.whenReady().then(async () => {
         at(grown, 110, 100) && grown.radius === 50 && at(back, 85, 75) && back.radius === 25,
         JSON.stringify({ grown, back }),
       );
+      // Every size to every other and back, again and again. A Tiny token's
+      // quarter can't be kept by a bigger size: it may move once, within half
+      // a square, and never again
+      const sizes = [0.5, 1, 2, 3, 4];
+      const drifts = [];
+      const roundTrip = (token, to, from) =>
+        tokensLib.resizeToken(tokensLib.resizeToken(token, to, grid, true), from, grid, true);
+      for (const from of sizes) {
+        const start = tokensLib.resizeToken({ ...one, x: 213, y: 187 }, from, grid, true);
+        for (const to of sizes) {
+          const once = roundTrip(start, to, from);
+          const thrice = roundTrip(roundTrip(once, to, from), to, from);
+          const moved = Math.max(Math.abs(once.x - start.x), Math.abs(once.y - start.y));
+          const kept = from < 1 ? moved <= 25 : moved === 0;
+          if (!kept || !at(thrice, once.x, once.y)) drifts.push(`${from}→${to}: ${once.x},${once.y}`);
+        }
+      }
+      check(
+        'resized to any size and back, Tiny included, a token goes back where it was, and never drifts',
+        drifts.length === 0,
+        drifts.join('; '),
+      );
       check(
         'resized with Snap off it stays where it is',
         at(tokensLib.resizeToken(one, 2, grid, false), 85, 75),

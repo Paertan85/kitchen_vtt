@@ -253,12 +253,18 @@ export function withFlag(token: MapToken, flag: 'hidden' | 'defeated' | 'nameSho
  * A token made `size` (as clampTokenSize gives it). Snapped, it keeps to the
  * squares it covers: between an odd and an even number of squares it moves
  * half a square, to an even size always down and right, back to an odd size
- * always up and left, so shrinking it again puts it back where it was.
+ * always up and left. Made Tiny, it goes in the quarter down and right of
+ * its middle, and from Tiny back onto the square or corner that quarter is
+ * in. So any size and back again puts it where it was, Tiny or not.
  */
 export function resizeToken(token: MapToken, size: number, grid: MapGrid | null, snap: boolean): MapToken {
   const clean = clampTokenSize(size, grid);
   const radius = tokenRadius(clean, grid);
-  const nudge = grid && snap && clean >= 1 ? (clean % 2 === 0 ? grid.cell : -grid.cell) / 4 : 0;
+  if (!grid || !snap) return { ...token, radius };
+  const quarter = grid.cell / 4;
+  // Each nudge leaves the point inside a square (or a quarter), never on the
+  // line between two, so the snap after it can't go either way
+  const nudge = tokenSize(token, grid) < 1 ? 0 : clean < 1 ? quarter : clean % 2 === 0 ? quarter : -quarter;
   return { ...token, ...placeToken({ x: token.x + nudge, y: token.y + nudge }, radius, grid, snap), radius };
 }
 
