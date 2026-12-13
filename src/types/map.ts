@@ -46,6 +46,8 @@ export interface MapState {
   areas: DrawnArea[];
   /** The tokens players may see, drawn under the fog (src/lib/tokens.ts) */
   tokens: PlayerToken[];
+  /** Tokens of one size on one spot share it, each shrunk into its own part: on a map with a grid */
+  tokensShare: boolean;
   /** The map's grid, drawn under the fog when the GM shows it to players; null: no grid */
   grid: PlayerGrid | null;
   /** The grid the squares each spell area covers are shown on; null: not shown */

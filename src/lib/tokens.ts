@@ -178,6 +178,86 @@ export function placeToken(point: Point, radius: number, grid: MapGrid | null, s
   return squares % 2 === 1 ? snapToCell(point, grid) : snapToCorner(point, grid);
 }
 
+// ─── Shared squares ───────────────────────────────────────────────────────────
+
+/** A token as it is drawn: where, and how big, once it shares its spot */
+export interface ShownToken<T> {
+  token: T;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** Two tokens are on the same spot when their centres are this close, as a part of their radius */
+const SAME_SPOT = 0.02;
+/** Two at the most that fit, corner to corner: each 2 − √2 of the space across */
+const PAIR = 2 - Math.SQRT2;
+/**
+ * Where tokens sharing a spot go, for two, three and four: the centre's
+ * offset and the radius, as parts of the token's own radius. Two go corner
+ * to corner, three two above and one below, four one in each quarter.
+ */
+const SHARED_LAYOUTS: readonly (readonly [number, number, number][])[] = [
+  [
+    [PAIR - 1, PAIR - 1, PAIR],
+    [1 - PAIR, 1 - PAIR, PAIR],
+  ],
+  [
+    [-0.5, -0.5, 0.5],
+    [0.5, -0.5, 0.5],
+    [0, 0.5, 0.5],
+  ],
+  [
+    [-0.5, -0.5, 0.5],
+    [0.5, -0.5, 0.5],
+    [-0.5, 0.5, 0.5],
+    [0.5, 0.5, 0.5],
+  ],
+];
+
+const sameSpot = (a: Pick<MapToken, 'x' | 'y' | 'radius'>, b: Pick<MapToken, 'x' | 'y' | 'radius'>) => {
+  const near = a.radius * SAME_SPOT;
+  return Math.abs(a.radius - b.radius) <= near && Math.abs(a.x - b.x) <= near && Math.abs(a.y - b.y) <= near;
+};
+
+/**
+ * Tokens as they are drawn, bottom first: larger tokens under smaller ones,
+ * else in the order they were put down. With `share` (a map with a grid),
+ * two to four tokens of one size on the same spot share it, each shrunk into
+ * its own part, so none hides another: such as four Medium tokens on one of
+ * the squares a Large one covers. A fifth or more goes over the first ones.
+ * Without it, tokens overlap as they were put down. Only how they are drawn
+ * (and hit): where they are kept doesn't change.
+ */
+export function arrangeTokens<T extends Pick<MapToken, 'x' | 'y' | 'radius'>>(
+  tokens: readonly T[],
+  share: boolean,
+): ShownToken<T>[] {
+  const groups: T[][] = [];
+  const groupOf = new Map<T, T[]>();
+  for (const token of tokens) {
+    const group = share ? groups.find(([first]) => sameSpot(first, token)) : undefined;
+    if (group) group.push(token);
+    else groups.push([token]);
+    groupOf.set(token, group ?? groups[groups.length - 1]);
+  }
+  const shown = tokens.map((token): ShownToken<T> => {
+    const group = groupOf.get(token) ?? [token];
+    if (group.length < 2) return { token, x: token.x, y: token.y, radius: token.radius };
+    const layout = SHARED_LAYOUTS[Math.min(group.length, 4) - 2];
+    const [dx, dy, part] = layout[group.indexOf(token) % layout.length];
+    const [first] = group;
+    return {
+      token,
+      x: first.x + dx * first.radius,
+      y: first.y + dy * first.radius,
+      radius: part * first.radius,
+    };
+  });
+  // Stable: tokens of one size keep their order
+  return shown.sort((a, b) => b.token.radius - a.token.radius);
+}
+
 /** A token is never drawn smaller than this (screen px), however far the view is zoomed out */
 const MIN_SHOWN_RADIUS_PX = 6;
 
@@ -186,14 +266,15 @@ export const tokenMinRadius = (displayScale: number) => MIN_SHOWN_RADIUS_PX / di
 
 /**
  * The topmost token at `point`, with `margin` map pixels to spare; null if
- * none. Tokens smaller than `minRadius` count as that big, as they are drawn.
+ * none. `tokens` are bottom first, where they are drawn (arrangeTokens).
+ * Tokens smaller than `minRadius` count as that big, as they are drawn.
  */
-export function tokenAt(
-  tokens: readonly MapToken[],
+export function tokenAt<T extends Pick<MapToken, 'x' | 'y' | 'radius'>>(
+  tokens: readonly T[],
   point: Point,
   margin: number,
   minRadius = 0,
-): MapToken | null {
+): T | null {
   for (let i = tokens.length - 1; i >= 0; i--) {
     const token = tokens[i];
     const reach = Math.max(token.radius, minRadius) + margin;

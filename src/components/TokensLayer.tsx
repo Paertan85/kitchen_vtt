@@ -24,13 +24,17 @@
 // per animation frame (onDragMove). Nothing is mounted on a map without tokens
 // outside the Tokens tool. Every picture is the library's small copy, decoded
 // once by the browser however many tokens show it.
+//
+// Both windows draw tokens as arrangeTokens lays them out: larger under
+// smaller, and on a map with a grid tokens of one size on one spot share it.
+// The GM window hits and drags a token where it is drawn.
 
 import React, { memo, useId, useRef, useState } from 'react';
 import type { MapGrid, MapToken, PlayerToken, Point } from '../types/map';
 import { slipped, type Orientation, type Size } from '../lib/geometry';
 import { ctrlHeld } from '../lib/platform';
 import { mediaUrlOf } from '../lib/media';
-import { nameInside, placeToken, TOKEN_STYLES, tokenAt, tokenMinRadius } from '../lib/tokens';
+import { arrangeTokens, nameInside, placeToken, TOKEN_STYLES, tokenAt, tokenMinRadius } from '../lib/tokens';
 import type { TokenEdits } from '../hooks/useTokens';
 
 /** What the library's cards carry when one is dragged onto the map: the picture's id */
@@ -195,6 +199,7 @@ export const TokenShapes = memo(function TokenShapes({
   media,
   orientation,
   zoom,
+  share,
   drag,
 }: {
   tokens: PlayerToken[];
@@ -202,6 +207,8 @@ export const TokenShapes = memo(function TokenShapes({
   orientation: Orientation;
   /** Screen px per map px */
   zoom: number;
+  /** Tokens of one size on one spot share it (a map with a grid) */
+  share: boolean;
   /** A token being dragged, where it is now (Settings → Show tokens moving as you drag them) */
   drag: { id: string; x: number; y: number } | null;
 }) {
@@ -226,17 +233,17 @@ export const TokenShapes = memo(function TokenShapes({
       preserveAspectRatio="none"
     >
       <RoundClip id={clipId} />
-      {tokens.map((token) => {
-        const shown = drag?.id === token.id ? { ...token, x: drag.x, y: drag.y } : token;
-        return (
-          <TokenShape
-            key={token.id}
-            token={shown}
-            radius={Math.max(minRadius, token.radius)}
-            options={options}
-          />
-        );
-      })}
+      {arrangeTokens(
+        tokens.map((token) => (drag?.id === token.id ? { ...token, x: drag.x, y: drag.y } : token)),
+        share,
+      ).map(({ token, x, y, radius }) => (
+        <TokenShape
+          key={token.id}
+          token={{ ...token, x, y }}
+          radius={Math.max(minRadius, radius)}
+          options={options}
+        />
+      ))}
     </svg>
   );
 });
@@ -296,8 +303,13 @@ export const TokensLayer = memo(function TokensLayer({
   const removeRef = useRef<{ id: string; from: Point } | null>(null);
   const clipId = useClipId();
   const minRadius = tokenMinRadius(displayScale);
-  // Hit at the size it is drawn, with its edge
-  const hit = (point: Point) => tokenAt(tokens, point, 2 / displayScale, minRadius);
+  // Where each is drawn, the dragged one where it would be dropped
+  const shown = arrangeTokens(
+    tokens.map((token) => (drag?.id === token.id && drag.center ? { ...token, ...drag.center } : token)),
+    grid !== null,
+  );
+  // Hit where and at the size it is drawn, with its edge
+  const hit = (point: Point) => tokenAt(shown, point, 2 / displayScale, minRadius);
 
   if (!editable && tokens.length === 0) return null;
 
@@ -309,16 +321,18 @@ export const TokensLayer = memo(function TokensLayer({
     const pressed = hit(point);
     removeRef.current = null;
     if (event.button === 2) {
-      if (pressed) removeRef.current = { id: pressed.id, from: { x: event.clientX, y: event.clientY } };
+      if (pressed) removeRef.current = { id: pressed.token.id, from: { x: event.clientX, y: event.clientY } };
       return;
     }
-    edits.select(pressed?.id ?? null);
+    edits.select(pressed?.token.id ?? null);
     if (!pressed) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDrag({
       pointerId: event.pointerId,
-      id: pressed.id,
-      offset: { x: pressed.x - point.x, y: pressed.y - point.y },
+      id: pressed.token.id,
+      // From where it is kept, not where it is drawn: a small drag of a token
+      // sharing its spot then snaps back onto the same spot
+      offset: { x: pressed.token.x - point.x, y: pressed.token.y - point.y },
       from: { x: event.clientX, y: event.clientY },
       center: null,
     });
@@ -379,19 +393,16 @@ export const TokensLayer = memo(function TokensLayer({
       onContextMenu={(event) => event.preventDefault()}
     >
       <RoundClip id={clipId} />
-      {tokens.map((token) => {
-        const moved = drag?.id === token.id && drag.center ? { ...token, ...drag.center } : token;
-        return (
-          <TokenShape
-            key={token.id}
-            token={moved}
-            radius={Math.max(minRadius, token.radius)}
-            options={options}
-            hidden={token.hidden}
-            selected={editable && token.id === selectedId}
-          />
-        );
-      })}
+      {shown.map(({ token, x, y, radius }) => (
+        <TokenShape
+          key={token.id}
+          token={{ ...token, x, y }}
+          radius={Math.max(minRadius, radius)}
+          options={options}
+          hidden={token.hidden}
+          selected={editable && token.id === selectedId}
+        />
+      ))}
     </svg>
   );
 });

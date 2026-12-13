@@ -2916,6 +2916,27 @@ app.whenReady().then(async () => {
           ),
         )) === true,
       );
+      // Both went in the middle of the player view, so they share its square
+      const pictureBoxes = (scope, target) =>
+        js(
+          `JSON.stringify([...document.querySelectorAll('${scope} [data-token] image')].map((i) => ['x', 'y', 'width'].map((a) => Number(i.getAttribute(a)))))`,
+          target,
+        ).then(JSON.parse);
+      const sharesSquare = (boxes) =>
+        boxes.length === 2 &&
+        boxes.every(([, , width]) => near(width, (2 - Math.SQRT2) * cell)) &&
+        boxes[1][0] > boxes[0][0] &&
+        boxes[1][1] > boxes[0][1];
+      check(
+        'two tokens on one square share it, each drawn smaller, corner to corner, in both windows',
+        (await waitFor(async () => sharesSquare(await pictureBoxes('[aria-label="Tokens"]', player)))) ===
+          true && sharesSquare(await pictureBoxes('main', main)),
+        JSON.stringify({
+          gm: await pictureBoxes('main', main),
+          player: await pictureBoxes('[aria-label="Tokens"]', player),
+          cell,
+        }),
+      );
       await click('[aria-label="Selected token"] [aria-label="Rotate"]');
       check(
         'Rotate turns the selected picture an eighth of a turn',

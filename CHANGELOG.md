@@ -27,6 +27,11 @@ All notable changes to this project are documented here. The format is based on
     without one, set in the toolbar; in the Tokens tool the mouse wheel
     zooms your view. A token from the Tokens tab starts at the size you last
     gave one of it.
+  - On a map with a grid, two to four tokens of one size on the same square
+    share it, in both windows: each is drawn smaller in its own part (two
+    corner to corner, three or four in its quarters), so none hides another.
+    A smaller token on a larger one, such as a rider on a mount, is always
+    drawn on top. Without a grid, tokens overlap as they are put down.
   - A ring in white (the default), red, blue, green or yellow, or none,
     which shows the picture whole, square, instead of cut round.
   - A name you always see and players see when you choose (**Players see

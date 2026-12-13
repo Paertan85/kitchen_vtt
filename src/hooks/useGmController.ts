@@ -1413,6 +1413,9 @@ export function useGmController(): GmController {
     [tokens, hasTokenPicture],
   );
 
+  // On a map with a grid, tokens of one size on one spot share it (arrangeTokens)
+  const tokensShare = grid !== null;
+
   useEffect(() => {
     api?.sendMapState({
       mediaUrl,
@@ -1426,6 +1429,7 @@ export function useGmController(): GmController {
       ...overlayState,
       areas: playerAreas,
       tokens: playerTokens,
+      tokensShare,
       grid: playerGrid,
       gridStyle,
       areaGrid,
@@ -1448,6 +1452,7 @@ export function useGmController(): GmController {
     activeHandout,
     playerAreas,
     playerTokens,
+    tokensShare,
     playerGrid,
     gridStyle,
     areaGrid,

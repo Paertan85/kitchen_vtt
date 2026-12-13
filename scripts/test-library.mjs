@@ -2660,6 +2660,70 @@ app.whenReady().then(async () => {
           tokensLib.tokenAt([tiny], { x: 305, y: 300 }, 0) === null &&
           tokensLib.tokenAt([tiny], { x: 305, y: 300 }, 0, 6)?.id === 'c',
       );
+      // Shared squares: drawn where arrangeTokens puts them, kept where they are
+      const medium = (id, x = 85, y = 75) => ({ ...one, id, x, y });
+      const large = { ...one, id: 'L', x: 110, y: 100, radius: radius(2) };
+      const drawn = (shown) =>
+        shown.map(
+          ({ token, x, y, radius: r }) => `${token.id}@${+x.toFixed(2)},${+y.toFixed(2)}/${+r.toFixed(2)}`,
+        );
+      const pair = tokensLib.arrangeTokens([medium('m1'), medium('m2')], true);
+      const part = 25 * (2 - Math.SQRT2);
+      check(
+        'two tokens of one size on one square share it corner to corner, each as big as fits',
+        JSON.stringify(drawn(pair)) ===
+          JSON.stringify(
+            drawn([
+              { token: { id: 'm1' }, x: 85 - 25 + part, y: 75 - 25 + part, radius: part },
+              { token: { id: 'm2' }, x: 85 + 25 - part, y: 75 + 25 - part, radius: part },
+            ]),
+          ) && pair.every(({ token }) => token.x === 85 && token.y === 75),
+        JSON.stringify(drawn(pair)),
+      );
+      check(
+        'without a grid tokens on one spot overlap as they were put down',
+        JSON.stringify(drawn(tokensLib.arrangeTokens([medium('m1'), medium('m2')], false))) ===
+          JSON.stringify(['m1@85,75/25', 'm2@85,75/25']),
+      );
+      const crowd = tokensLib.arrangeTokens(
+        [medium('m1'), medium('m2'), large, medium('m3'), medium('m4')],
+        true,
+      );
+      check(
+        'four on one square a Large token covers: the Large one under them, one in each quarter',
+        JSON.stringify(drawn(crowd)) ===
+          JSON.stringify([
+            'L@110,100/50',
+            'm1@72.5,62.5/12.5',
+            'm2@97.5,62.5/12.5',
+            'm3@72.5,87.5/12.5',
+            'm4@97.5,87.5/12.5',
+          ]),
+        JSON.stringify(drawn(crowd)),
+      );
+      check(
+        'three share a square two above and one below; a fifth goes over the first',
+        JSON.stringify(drawn(tokensLib.arrangeTokens([medium('m1'), medium('m2'), medium('m3')], true))) ===
+          JSON.stringify(['m1@72.5,62.5/12.5', 'm2@97.5,62.5/12.5', 'm3@85,87.5/12.5']) &&
+          drawn(
+            tokensLib.arrangeTokens(
+              ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => medium(id)),
+              true,
+            ),
+          )[4] === 'm5@72.5,62.5/12.5',
+      );
+      const huge = { ...one, id: 'H', x: 85, y: 75, radius: radius(3) };
+      check(
+        'a smaller token on a larger one shares nothing and is drawn on top, whichever was put down first',
+        JSON.stringify(drawn(tokensLib.arrangeTokens([medium('m1'), huge, medium('m2', 135, 75)], true))) ===
+          JSON.stringify(['H@85,75/75', 'm1@85,75/25', 'm2@135,75/25']),
+      );
+      check(
+        'a token sharing a square is hit where it is drawn',
+        tokensLib.tokenAt(pair, { x: 95, y: 85 }, 0)?.token.id === 'm2' &&
+          tokensLib.tokenAt(pair, { x: 75, y: 65 }, 0)?.token.id === 'm1' &&
+          tokensLib.tokenAt(crowd, { x: 130, y: 120 }, 0)?.token.id === 'L',
+      );
       const named = (...names) => names.map((name, i) => ({ ...one, id: `n${i}`, name }));
       check(
         'a copy of a picture is numbered from 2, the lowest free; a plain token gets the lowest free number',

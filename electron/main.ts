@@ -382,6 +382,7 @@ function normalizeMapState(value: unknown): MapState | null {
     hint: blackout || slideshow ? normalizeLoadingHint(state.hint) : null,
     areas: normalizeDrawnAreas(state.areas),
     tokens: normalizePlayerTokens(state.tokens),
+    tokensShare: state.tokensShare === true,
     grid: normalizePlayerGrid(state.grid),
     gridStyle: normalizeGridStyle(state.gridStyle),
     areaGrid: normalizeAreaGrid(state.areaGrid),
@@ -536,6 +537,7 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   mirrorVertical: 'held',
   areas: 'held',
   tokens: 'held',
+  tokensShare: 'held',
   grid: 'held',
   // How the grid looks is a setting, not part of the held map
   gridStyle: 'live',

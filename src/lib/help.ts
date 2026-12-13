@@ -201,6 +201,10 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ['Defeated', 'Greys the token and crosses it out, for both windows.'],
       ['Rotate', 'Turns a picture token an eighth of a turn.'],
       [
+        'One square',
+        'On a map with a grid, two to four tokens of one size on the same square share it, each drawn smaller in its own part. A smaller token on a larger one is always drawn on top. Without a grid, tokens overlap as you put them.',
+      ],
+      [
         'Snap',
         'On a map with a grid, tokens keep to its squares. Turn it off to place them freely; holding Ctrl while dragging does the opposite of Snap.',
       ],

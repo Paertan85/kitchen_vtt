@@ -75,6 +75,7 @@ const INITIAL_STATE: MapState = {
   hint: null,
   areas: [],
   tokens: [],
+  tokensShare: false,
   grid: null,
   areaGrid: null,
   areaSquaresOnly: false,
@@ -628,6 +629,7 @@ export function PlayerScreen() {
                 media={mediaSize}
                 orientation={state}
                 zoom={state.zoom}
+                share={state.tokensShare}
                 drag={tokenDrag}
               />
             )}
