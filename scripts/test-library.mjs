@@ -967,6 +967,51 @@ app.whenReady().then(async () => {
         'removing is refused for an id that isn’t a token picture’s',
         (await lib.removeToken(a.id)) === false && (await lib.removeToken('t_../x')) === false,
       );
+
+      // A version from before tokens saves the index without them. Going back
+      // to it and forward again must keep the pictures: listed again, named
+      // after their tokens on the maps, never deleted as leftovers.
+      const kept = await lib.addToken('Orc', makePng({ width: 16, height: 16, rgb: [120, 40, 40] }));
+      const indexPath = path.join(tmp, 'library', 'index.json');
+      const editIndex = async (change) => {
+        const raw = JSON.parse(await fs.readFile(indexPath, 'utf8'));
+        change(raw);
+        await fs.writeFile(indexPath, JSON.stringify(raw));
+      };
+      const onMap = { id: 'orc2', tokenId: kept.id, x: 10, y: 10, radius: 20, name: 'Orc 2', color: 'red' };
+      await editIndex((raw) => {
+        delete raw.tokens;
+        raw.maps.find((map) => map.id === b.id).tokens = [onMap];
+      });
+      const junk = path.join(tmp, 'library', 'tokens', 't_junk_abc');
+      await fs.mkdir(junk, { recursive: true });
+      await fs.writeFile(path.join(junk, 'image.png'), 'not a png');
+      const anHourAgoToo = new Date(Date.now() - 60 * 60 * 1000);
+      for (const dir of [junk, path.join(tmp, 'library', 'tokens', kept.id)]) {
+        await fs.utimes(dir, anHourAgoToo, anHourAgoToo);
+      }
+      await lib.removeLeftovers();
+      const relisted = (await lib.loadSnapshot()).tokens.find((entry) => entry.id === kept.id);
+      check(
+        'a token picture an older version left out of the index is listed again, named after its tokens',
+        relisted?.name === 'Orc' &&
+          relisted.width === 16 &&
+          relisted.height === 16 &&
+          !!(await lib.resolveTokenPath(kept.id)),
+        JSON.stringify(relisted),
+      );
+      // Any save writes the index with this version's token list
+      await lib.saveSettings({ gridSize: (await lib.loadSnapshot()).settings.gridSize });
+      await lib.removeLeftovers();
+      check(
+        'and is still there after the next save and start',
+        (await lib.loadSnapshot()).tokens.some((entry) => entry.id === kept.id) &&
+          !!(await lib.resolveTokenPath(kept.id)),
+      );
+      check('an unlisted token folder without a token picture is deleted', !(await exists(junk)));
+      await editIndex((raw) => {
+        raw.maps.find((map) => map.id === b.id).tokens = [];
+      });
       for (const entry of (await lib.loadSnapshot()).tokens) await lib.removeToken(entry.id);
     }
 

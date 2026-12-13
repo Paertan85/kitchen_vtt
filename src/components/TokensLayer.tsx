@@ -219,7 +219,9 @@ export const TokenShapes = memo(function TokenShapes({
   return (
     <svg
       aria-label="Tokens"
-      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      // Clipped to the map, as the fog covers only the map: a token at its edge,
+      // or its name, mustn't show in the space beyond it
+      className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden"
       viewBox={`0 0 ${media.w} ${media.h}`}
       preserveAspectRatio="none"
     >

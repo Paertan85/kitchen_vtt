@@ -2739,6 +2739,13 @@ app.whenReady().then(async () => {
           (await js(`!!document.querySelector('[aria-label="Tokens"] [data-token] text')`, player)) === false,
         String(await playerTokens()),
       );
+      check(
+        'its layer is clipped to the map, as the fog is, so nothing shows beyond the map’s edge',
+        (await js(
+          `getComputedStyle(document.querySelector('svg[aria-label="Tokens"]')).overflow`,
+          player,
+        )) === 'hidden',
+      );
       await click('[aria-label="Selected token"] [aria-label="Players see name"]');
       check(
         'Players see name shows them its name',

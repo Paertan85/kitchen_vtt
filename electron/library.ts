@@ -345,6 +345,10 @@ async function setAside(dir: string): Promise<{ moved: string | null } | null> {
  * damaged index or an import still copying never loses anything. Nor does
  * one damaged earlier: while its backup is in the library folder, the index
  * saved since may not list the maps it did, so no unlisted folder is deleted.
+ *
+ * An unlisted token picture is listed again instead: a version from before
+ * tokens saves the index without them, and its pictures must survive going
+ * back to that version and forward again.
  */
 export async function removeLeftovers(): Promise<void> {
   let listed: Set<string> | null = null;
@@ -353,7 +357,7 @@ export async function removeLeftovers(): Promise<void> {
     const backupName = `${path.basename(INDEX_FILE())}${CORRUPT_INDEX_SUFFIX}`;
     const damagedBefore = (await fs.readdir(LIBRARY_DIR())).some((name) => name.startsWith(backupName));
     if (!damagedBefore && Array.isArray(parsed.maps) && Array.isArray(parsed.handouts)) {
-      // An index from before tokens lists none
+      // An index from before tokens, or saved by a version from before them, lists none
       const tokens = Array.isArray(parsed.tokens) ? parsed.tokens : [];
       listed = new Set([...parsed.maps, ...parsed.handouts, ...tokens].map((entry) => entry?.id));
     }
@@ -366,6 +370,7 @@ export async function removeLeftovers(): Promise<void> {
     [handoutsDir(), HANDOUT_ID_PREFIX],
     [tokensDir(), TOKEN_ID_PREFIX],
   ];
+  const unlistedPictures: TokenMeta[] = [];
   for (const [parent, prefix] of places) {
     let names: string[];
     try {
@@ -381,11 +386,53 @@ export async function removeLeftovers(): Promise<void> {
         if (!setAsideBefore && !unlisted) continue;
         const stats = await fs.stat(dir);
         if (!stats.isDirectory() || (unlisted && stats.mtimeMs > cutoff)) continue;
+        if (unlisted && prefix === TOKEN_ID_PREFIX) {
+          const picture = await unlistedPicture(name, stats.mtimeMs);
+          if (picture) {
+            unlistedPictures.push(picture);
+            continue;
+          }
+        }
         await fs.rm(dir, { recursive: true, force: true });
       } catch (err) {
         console.error(`Couldn’t delete the leftover folder ${dir}:`, err);
       }
     }
+  }
+  if (unlistedPictures.length > 0) await relistPictures(unlistedPictures);
+}
+
+/** An unlisted token picture's folder as an index entry; null when it holds no token picture. */
+async function unlistedPicture(id: string, changedAt: number): Promise<TokenMeta | null> {
+  const bytes = await readOptional(path.join(tokenDir(id), TOKEN_FILE));
+  const size = bytes && tokenPictureSize(bytes);
+  return size ? { id, name: 'Token', ...size, addedAt: Math.round(changedAt) } : null;
+}
+
+/**
+ * List token pictures again. The name went with the index entry, so each takes
+ * its tokens' on the maps, without their number ("Goblin 2" → "Goblin").
+ */
+async function relistPictures(pictures: TokenMeta[]): Promise<void> {
+  try {
+    await mutateIndex((index) => {
+      const listed = new Set(index.tokens.map((entry) => entry.id));
+      const added = pictures.filter((picture) => !listed.has(picture.id));
+      if (added.length === 0) return false;
+      for (const picture of added) {
+        const onMap = index.maps
+          .flatMap((map) => map.tokens)
+          .find((token) => token.tokenId === picture.id && token.name.trim() !== '');
+        const name = onMap?.name
+          .replace(/\s+\d+$/, '')
+          .trim()
+          .slice(0, MAX_NAME_LENGTH);
+        index.tokens.push({ ...picture, name: name || picture.name });
+      }
+      return true;
+    });
+  } catch (err) {
+    console.error('Couldn’t list token pictures again:', err);
   }
 }
 
