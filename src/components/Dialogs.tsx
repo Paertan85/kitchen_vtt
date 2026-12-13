@@ -155,10 +155,32 @@ export function WelcomeDialog({
           <button type="button" onClick={onOpenSettings} className={welcomeLink}>
             Settings
           </button>{' '}
-          (<Kbd>{keyLabel('Ctrl+,')}</Kbd>) holds the player screen’s size, grid and lighting; which tools
-          show in the tool rail; whether new maps start fogged and which way tall maps turn; the slideshow
-          folder; rule options such as how diagonal moves are counted; and how strongly markers, effects and
-          spell areas show.
+          (<Kbd>{keyLabel('Ctrl+,')}</Kbd>) has these sections:
+          <ul className="mt-1 flex list-[circle] flex-col gap-0.5 pl-5">
+            <li>
+              <span className="text-ink">Player screen</span>: the screen’s size, for its grid and True scale,
+              and its lighting.
+            </li>
+            <li>
+              <span className="text-ink">New maps</span>: whether they start fogged, and which way tall maps
+              and handouts turn.
+            </li>
+            <li>
+              <span className="text-ink">Slideshow</span>: its picture folder, how long each picture shows,
+              and rule hints.
+            </li>
+            <li>
+              <span className="text-ink">Tools</span>: which tools show in the tool rail, tool hints, the
+              mouse wheel and the player view frame’s colour.
+            </li>
+            <li>
+              <span className="text-ink">Rules</span>: how diagonal moves are counted, and house rules for
+              cones and fog.
+            </li>
+            <li>
+              <span className="text-ink">Opacity</span>: how strongly markers, effects and spell areas show.
+            </li>
+          </ul>
         </li>
         <li>
           Every part of the window has its own help, with its buttons, mouse actions and keys:{' '}
