@@ -75,6 +75,7 @@ interface WelcomeDialogProps {
 
 const welcomeHeading = 'text-[14px] font-semibold text-ink';
 const welcomeList = 'mt-1.5 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-relaxed text-muted';
+const welcomeLink = 'text-accent underline decoration-accent/40 underline-offset-2 hover:text-accent-bright';
 
 /** Opens on start-up until turned off, and again from the menu (☰). */
 export function WelcomeDialog({
@@ -128,16 +129,15 @@ export function WelcomeDialog({
         <li>Drag the frame to choose what the players see, and paint with the Fog tool to reveal the map.</li>
       </ul>
 
-      <h3 className={`mt-4 ${welcomeHeading}`}>Some things need setting up first</h3>
+      <h3 className={`mt-4 ${welcomeHeading}`}>Only a few features need setting up first</h3>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
+        Everything else works straight away. These two need a little setup:
+      </p>
       <ul className={welcomeList}>
         <li>
           <span className="text-ink">True scale</span> zooms a map so its squares match your miniatures. It
           needs the screen’s diagonal and your grid square size, set once in{' '}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="text-accent underline decoration-accent/40 underline-offset-2 hover:text-accent-bright"
-          >
+          <button type="button" onClick={onOpenSettings} className={welcomeLink}>
             Settings
           </button>
           .
@@ -146,6 +146,25 @@ export function WelcomeDialog({
           <span className="text-ink">Spell areas and the Measure tool</span> need each map’s grid: open Menu
           (☰) → Set map grid… and click two corners of a square, or type its size. Maps whose names give
           their size, such as <span className="text-ink">forest_32x32.jpg</span>, get it as they are added.
+        </li>
+      </ul>
+
+      <h3 className={`mt-4 ${welcomeHeading}`}>Settings and help</h3>
+      <ul className={welcomeList}>
+        <li>
+          <button type="button" onClick={onOpenSettings} className={welcomeLink}>
+            Settings
+          </button>{' '}
+          (<Kbd>{keyLabel('Ctrl+,')}</Kbd>) holds the player screen’s size, grid and lighting; which tools
+          show in the tool rail; whether new maps start fogged and which way tall maps turn; the slideshow
+          folder; rule options such as how diagonal moves are counted; and how strongly markers, effects and
+          spell areas show.
+        </li>
+        <li>
+          Every part of the window has its own help, with its buttons, mouse actions and keys:{' '}
+          <span className="text-ink">Help</span> at the bottom of the tool rail explains the tool you are
+          using, and the <span className="text-ink">?</span> buttons beside the library tabs, the player
+          screen controls and the grid setup explain those. Press <Kbd>?</Kbd> for every keyboard shortcut.
         </li>
       </ul>
 

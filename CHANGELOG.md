@@ -75,6 +75,11 @@ All notable changes to this project are documented here. The format is based on
   slideshow's pictures change (**Settings → Slideshow**), rather than one
   for as long as they last.
 
+- **The welcome screen says more about Settings and help.** It lists what
+  Settings holds, and points to the help for each tool and panel (**Help**
+  in the tool rail and the **?** buttons). It also makes clear that only a
+  few features need setting up first.
+
 ### Fixed
 
 - **A missing library list no longer empties the library.** If the
