@@ -119,7 +119,7 @@ export function WelcomeDialog({
         <li>
           Click <span className="text-ink">Add maps…</span> in the library, or drop images or WebM videos onto
           it. New maps start without fog; tick <span className="text-ink">Cover new maps in fog</span> in
-          Settings (<Kbd>{keyLabel('Ctrl+,')}</Kbd>) to have them start fully fogged.
+          Settings to have them start fully fogged.
         </li>
         <li>
           Click <span className="text-ink">Player screen</span>, in the toolbar. With the table screen
@@ -155,7 +155,7 @@ export function WelcomeDialog({
           <button type="button" onClick={onOpenSettings} className={welcomeLink}>
             Settings
           </button>{' '}
-          (<Kbd>{keyLabel('Ctrl+,')}</Kbd>) has these sections:
+          has these sections:
           <ul className="mt-1 flex list-[circle] flex-col gap-0.5 pl-5">
             <li>
               <span className="text-ink">Player screen</span>: the screen’s size, for its grid and True scale,
