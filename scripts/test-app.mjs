@@ -2823,9 +2823,37 @@ app.whenReady().then(async () => {
       await clickText('Snap');
       await waitFor(() => readIndex().settings.tokenSnap === true);
 
-      // Delete, undo and right-click
-      await press('Delete');
-      check('Delete removes the selected token', (await waitFor(() => savedTokens().length === 0)) === true);
+      // Delete, undo and right-click. A map clicked in the library first, then
+      // the token on the map: Delete goes where the key really goes, and
+      // removes the token, not the map
+      const tabBefore = await js(
+        `document.querySelector('[role="tab"][aria-selected="true"]').textContent.replace(/\\d+$/, '')`,
+      );
+      await js(
+        `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('Maps')).click()`,
+      );
+      await settle();
+      const mapCard = await centerOf(`button[aria-label="${alpha().name}"]`);
+      mouse('mouseDown', mapCard.x, mapCard.y);
+      mouse('mouseUp', mapCard.x, mapCard.y);
+      await settle();
+      const tokenAt = toScreen(savedTokens()[0]);
+      mouse('mouseDown', tokenAt.x, tokenAt.y);
+      mouse('mouseUp', tokenAt.x, tokenAt.y);
+      await settle();
+      await js(
+        `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))`,
+      );
+      check(
+        'Delete removes the selected token, even after a map was clicked in the library',
+        (await waitFor(() => savedTokens().length === 0)) === true &&
+          !!alpha() &&
+          (await js(`!document.querySelector('[role="dialog"]')`)) === true,
+      );
+      await js(
+        `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith(${JSON.stringify(tabBefore)})).click()`,
+      );
+      await settle();
       check(
         'the Undo button offers to undo the token change',
         (await js(`document.querySelector('[aria-label="Undo"]').title`)).startsWith('Undo token change'),

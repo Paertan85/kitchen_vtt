@@ -59,7 +59,8 @@ All notable changes to this project are documented here. The format is based on
 - **Delete in the library.** With a map, handout or token picture selected
   in the library, Delete (or Backspace) removes it, after asking, as its
   **⋯** menu's **Remove…** does. Delete still removes what is selected on
-  the map when the library doesn't have the keyboard.
+  the map when the library doesn't have the keyboard, and a click on the
+  map takes the keyboard from the library.
 
 - **Show the map's grid** has left the Settings dialog for the Grid tool.
   The View tool keeps its **Show grid** button.

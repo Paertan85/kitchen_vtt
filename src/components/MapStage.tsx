@@ -716,6 +716,10 @@ export function MapStage(props: MapStageProps) {
    * moves, the stage takes the mouse and pans.
    */
   const handleViewPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    // Working on the map takes the keys from the library: Delete then removes
+    // what is selected on the map, not the entry last clicked in the library
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.closest('#library-panel')) focused.blur();
     const alt = event.button === 0 && (altHeld || event.altKey);
     rightPressRef.current = null;
     const onControl = event.target instanceof Element && !!event.target.closest('button, input');
