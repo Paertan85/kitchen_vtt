@@ -4091,7 +4091,8 @@ app.whenReady().then(async () => {
       );
       // Removed again, so the maps later steps count on are the seeded ones
       if (pastedMap) {
-        // With Delete, which removes the map selected in the library
+        // With Delete, which removes the map selected in the library, once its card is drawn
+        await waitFor(() => js(`!!document.querySelector('button[aria-label="${pastedMap.name}"]')`));
         await js(`(() => {
           const card = document.querySelector('button[aria-label="${pastedMap.name}"]');
           card.click();
