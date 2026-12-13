@@ -122,7 +122,7 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
                 onClick={() => setTab(name)}
                 // Closer together with three, so they fit the panel's width
                 className={`-mb-px flex items-center border-b-2 text-[13px] font-medium transition-colors ${
-                  tabs.length > 2 ? 'gap-1 px-1.5' : 'gap-1.5 px-3'
+                  tabs.length > 2 ? 'gap-1 px-1' : 'gap-1.5 px-3'
                 } ${selected ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}
               >
                 {TAB_NAMES[name]}

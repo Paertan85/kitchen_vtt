@@ -2565,8 +2565,8 @@ app.whenReady().then(async () => {
       JSON.stringify(calibrated.circles),
     );
     check(
-      'every tool but Tokens is shown by default, and any but View and Fog can be hidden, in the rail’s order',
-      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["tokens"]' &&
+      'every tool is shown by default, and any but View and Fog can be hidden, in the rail’s order',
+      (await lib.loadSnapshot()).settings.hiddenTools.length === 0 &&
         (await lib.saveSettings({ hiddenTools: ['walls', 'effect', 'walls'] })) === true &&
         JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","walls"]',
       JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools),
@@ -3824,36 +3824,20 @@ app.whenReady().then(async () => {
     check('Affected squares off by default', migrated.areaSquares === 'off', migrated.areaSquares);
     check('the cone tip house rule is on by default', migrated.coneTipSquare === true);
     check(
-      'every tool but Tokens, which came later, is shown in an older library',
-      JSON.stringify(migrated.hiddenTools) === '["tokens"]',
+      'every tool, Tokens too, is shown in an older library',
+      migrated.hiddenTools.length === 0,
       JSON.stringify(migrated.hiddenTools),
     );
     check(
       'snapping tokens to the grid is on, and showing them moving while dragged off, by default',
       migrated.tokenSnap === true && migrated.liveTokenDrag === false,
     );
-    // Tools hidden in a library from before tokens stay hidden, with Tokens too
-    stored.settings = { currentMapId: null, hiddenTools: ['walls'] };
-    await fs.writeFile(indexPath, JSON.stringify(stored));
-    check(
-      'tools hidden before tokens came stay hidden, and Tokens is hidden with them',
-      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["tokens","walls"]',
-      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools),
-    );
-    // Once a library knows tokens, Tokens shown stays shown
-    stored.settings = { currentMapId: null, hiddenTools: [], tokenSnap: false };
-    await fs.writeFile(indexPath, JSON.stringify(stored));
-    check(
-      'a library that has tokens keeps the Tokens tool shown when the GM shows it',
-      (await lib.loadSnapshot()).settings.hiddenTools.length === 0 &&
-        (await lib.loadSnapshot()).settings.tokenSnap === false,
-    );
     // Before 1.9 the Effects and Spells tools were hidden together
     stored.settings = { currentMapId: null, showEffectTools: false };
     await fs.writeFile(indexPath, JSON.stringify(stored));
     check(
       'the Effects and Spells tools hidden in an older library stay hidden',
-      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","shapes","tokens"]',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","shapes"]',
     );
     // Before 1.9 Affected squares was on or off; on is the squares over the areas
     stored.settings = { currentMapId: null, showAreaSquares: true };

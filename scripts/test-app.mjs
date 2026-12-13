@@ -1624,13 +1624,12 @@ app.whenReady().then(async () => {
     await settingsCheck('Walls');
     check(
       'unticking Walls in Settings saves it',
-      (await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["tokens","walls"]')) ===
-        true,
+      (await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["walls"]')) === true,
     );
     await closeSettings();
     check(
       'the Walls tool leaves the rail, and being in it goes back to the View tool',
-      (await railTools()) === 'View,Fog,Effects,Spells,Measure,Markers,Grid' &&
+      (await railTools()) === 'View,Fog,Effects,Spells,Measure,Markers,Tokens,Grid' &&
         (await currentTool()) === 'View',
       `${await railTools()}, ${await currentTool()}`,
     );
@@ -1639,7 +1638,7 @@ app.whenReady().then(async () => {
     check('W does nothing while the Walls tool is hidden', (await currentTool()) === 'View');
     await openSettings();
     await settingsCheck('Walls');
-    await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["tokens"]');
+    await waitFor(() => readIndex().settings.hiddenTools.length === 0);
     await closeSettings();
     await press('w');
     await settle();
@@ -2675,8 +2674,8 @@ app.whenReady().then(async () => {
       await sleep(200);
     }
 
-    // Tokens (T): hidden until Settings shows the tool, and the Tokens tab with
-    // it; put down, moved, changed and removed; players see those not hidden
+    // Tokens (T): shown by default, with the Tokens tab; put down, moved,
+    // changed and removed; players see those not hidden; Settings can hide it
     {
       const savedTokens = () => alpha().tokens ?? [];
       const railHas = (name) =>
@@ -2688,26 +2687,17 @@ app.whenReady().then(async () => {
           `[...document.querySelectorAll('[role="tab"]')].some((t) => t.textContent.startsWith(${JSON.stringify(name)}))`,
         );
       check(
-        'the Tokens tool and its library tab are hidden at first',
-        !(await railHas('Tokens')) && !(await tabHas('Tokens')),
+        'the Tokens tool and its library tab are shown at first',
+        (await railHas('Tokens')) && (await tabHas('Tokens')),
       );
-      await press('t');
-      await sleep(200);
-      check('T does nothing while the Tokens tool is hidden', (await currentTool()) === 'View');
       await openSettings();
-      await settingsCheck('Tokens');
-      await waitFor(() => readIndex().settings.hiddenTools.length === 0);
       check(
-        'shown, Settings offers to show tokens moving as they are dragged',
+        'Settings offers to show tokens moving as they are dragged',
         (await js(
           `!!document.querySelector('[role="dialog"] input[aria-label="Show tokens moving as you drag them"]')`,
         )) === true,
       );
       await closeSettings();
-      check(
-        'ticked in Settings, the Tokens tool joins the rail and the library gets a Tokens tab',
-        (await railHas('Tokens')) && (await tabHas('Tokens')),
-      );
       await press('t');
       await sleep(200);
       check('T picks the Tokens tool', (await currentTool()) === 'Tokens', await currentTool());
@@ -2947,8 +2937,19 @@ app.whenReady().then(async () => {
       await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["tokens"]');
       await closeSettings();
       check(
-        'hidden again, the Tokens tool and tab go, back to the View tool',
+        'hidden in Settings, the Tokens tool and tab go, back to the View tool',
         !(await railHas('Tokens')) && !(await tabHas('Tokens')) && (await currentTool()) === 'View',
+      );
+      await press('t');
+      await sleep(200);
+      check('T does nothing while the Tokens tool is hidden', (await currentTool()) === 'View');
+      await openSettings();
+      await settingsCheck('Tokens');
+      await waitFor(() => readIndex().settings.hiddenTools.length === 0);
+      await closeSettings();
+      check(
+        'ticked again, the Tokens tool and tab are back',
+        (await railHas('Tokens')) && (await tabHas('Tokens')),
       );
     }
 
@@ -4048,7 +4049,11 @@ app.whenReady().then(async () => {
           card.focus();
           card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
         })()`);
-        await sleep(300);
+        await waitFor(() =>
+          js(
+            `[...document.querySelectorAll('[role="dialog"] button')].some((b) => b.textContent.trim() === 'Remove')`,
+          ),
+        );
         await js(
           `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
         );

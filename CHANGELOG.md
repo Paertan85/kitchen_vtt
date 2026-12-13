@@ -10,9 +10,9 @@ All notable changes to this project are documented here. The format is based on
 
 - **Tokens (T).** Figures on the map that the players see, for groups that
   put some or all of their figures on the screen instead of the table. A
-  tool of its own, hidden until **Settings → Tools** shows it, with a
-  **Tokens** tab in the library beside Maps and Handouts while it is shown.
-  No grid needed.
+  tool of its own, with a **Tokens** tab in the library beside Maps and
+  Handouts; **Settings → Tools** hides both for groups that don't use
+  tokens. No grid needed.
   - The library keeps each token picture once, for every map: added, dropped
     or pasted like handouts, and renamed or removed there. A picture is
     shrunk to at most 512 pixels across when it is added, and every token
