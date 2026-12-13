@@ -102,6 +102,9 @@ All notable changes to this project are documented here. The format is based on
   of walls and lights that reach far could hold the app still for seconds
   while it was added (9 seconds for 10,000 walls and three lights). It now
   takes a fraction of a second.
+- **The next blackout shows a different rule hint.** Each blackout was
+  meant to start with a hint other than the last one players saw, but now
+  and then it repeated it.
 
 ## 1.9.1 - 2026-12-08
 

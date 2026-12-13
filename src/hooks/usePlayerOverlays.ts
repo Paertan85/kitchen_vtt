@@ -122,8 +122,9 @@ export function usePlayerOverlays({
   // Blackout and the slideshow take each other's place: one key swaps them
   const toggleBlackout = () => {
     setSlideshowListing(null);
-    // A new hint for the next blackout (picked when lifting it too, which shows nothing)
-    nextLoadingHint();
+    // A new hint as it starts. None when lifting it: one picked then would never
+    // show, yet the next blackout would avoid it instead of the one players saw.
+    if (!blackout) nextLoadingHint();
     setBlackout((value) => !value);
   };
 

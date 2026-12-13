@@ -3425,6 +3425,8 @@ app.whenReady().then(async () => {
         (await waitFor(async () => (await ruleHint())?.text === shownHint)) === true,
     );
     await closeSettings();
+    // The hint changes on a timer during the blackout, so the one last seen
+    const lastSeenHint = (await ruleHint())?.text;
     await press('b');
     await sleep(400);
     check(
@@ -3436,8 +3438,8 @@ app.whenReady().then(async () => {
     const nextBlackoutHint = await waitFor(ruleHint);
     check(
       'the next blackout has another hint',
-      !!nextBlackoutHint?.text && nextBlackoutHint.text !== shownHint,
-      nextBlackoutHint?.text,
+      !!nextBlackoutHint?.text && nextBlackoutHint.text !== lastSeenHint,
+      JSON.stringify({ next: nextBlackoutHint?.text, lastSeen: lastSeenHint }),
     );
     await press('b');
     await waitFor(() => js(`!document.querySelector('[aria-label="Blackout"]')`, player));
