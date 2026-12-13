@@ -44,6 +44,8 @@ export interface MapState {
   hint: LoadingHint | null;
   /** Spell areas, drawn under the fog */
   areas: DrawnArea[];
+  /** The tokens players may see, drawn under the fog (src/lib/tokens.ts) */
+  tokens: PlayerToken[];
   /** The map's grid, drawn under the fog when the GM shows it to players; null: no grid */
   grid: PlayerGrid | null;
   /** The grid the squares each spell area covers are shown on; null: not shown */
@@ -170,6 +172,8 @@ export interface MapView {
   rooms: FogRoom[];
   /** The GM's markers on this map */
   markers: MapMarker[];
+  /** The tokens on this map */
+  tokens: MapToken[];
   /** Time of day on the player screen */
   timeOfDay: TimeOfDay;
   /** How bright the player screen shows the map, MIN_BRIGHTNESS to 1 */
@@ -192,6 +196,69 @@ export interface MapMarker {
   color: MarkerColor;
   /** One capital letter, A to Z, shown large in its middle so the GM knows what it stands for */
   letter?: string;
+}
+
+/**
+ * The colours a token's ring can be, and a plain token's disc. `none`: a
+ * token with a picture shows it as it is, without a ring or a round crop.
+ */
+export type TokenColor = 'none' | 'white' | 'red' | 'blue' | 'green' | 'yellow';
+
+/**
+ * A token on a map (the Tokens tool): a picture from the token library, or a
+ * plain disc in a colour with its name in it. Players see it unless it is
+ * hidden, or under the fog. Map natural pixels, unrotated; on a map with a
+ * grid it usually covers whole squares, as markers do.
+ */
+export interface MapToken {
+  id: string;
+  /** The library token whose picture it shows; left out for a plain token */
+  tokenId?: string;
+  x: number;
+  y: number;
+  radius: number;
+  /** Such as "Goblin 3"; may be empty */
+  name: string;
+  color: TokenColor;
+  /** Clockwise, in degrees: a multiple of 45, below 360 */
+  rotation: number;
+  /** Only the GM sees it */
+  hidden?: boolean;
+  /** Shown greyed and crossed out */
+  defeated?: boolean;
+  /** Players see its name too */
+  nameShown?: boolean;
+}
+
+/** A token as the player screen draws it: only those players may see, with a name only when they may. */
+export type PlayerToken = Pick<
+  MapToken,
+  'id' | 'tokenId' | 'x' | 'y' | 'radius' | 'name' | 'color' | 'rotation' | 'defeated'
+>;
+
+/**
+ * Where a token is while the GM drags it, for the player screen when
+ * Settings shows tokens moving as they are dragged; null when the drag ends.
+ */
+export interface TokenDrag {
+  mapId: string;
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** A picture in the token library, for tokens on any map. */
+export interface TokenMeta {
+  id: string;
+  name: string;
+  /** The picture's size in pixels: shrunk to at most MAX_TOKEN_PICTURE across when it was added */
+  width: number;
+  height: number;
+  addedAt: number;
+  /** The size a token of it was last given on a map with a grid, in squares */
+  squares?: number;
+  /** …and on a map without one, as a radius in map pixels */
+  radius?: number;
 }
 
 /**
@@ -319,6 +386,8 @@ export interface MapEntryMeta {
   circles: SpellArea[];
   rooms: FogRoom[];
   markers: MapMarker[];
+  /** None for maps from before tokens existed */
+  tokens: MapToken[];
   /** Time of day on the player screen; day for maps from before it existed */
   timeOfDay: TimeOfDay;
   /** How bright the player screen shows the map; 1 for maps from before it existed */
@@ -337,7 +406,7 @@ export interface HandoutMeta {
 }
 
 /** The tools Settings can hide: all but View and Fog. */
-export type OptionalTool = 'effect' | 'shapes' | 'measure' | 'markers' | 'grid' | 'walls';
+export type OptionalTool = 'effect' | 'shapes' | 'measure' | 'markers' | 'tokens' | 'grid' | 'walls';
 
 /** App-level settings that are not per map. */
 export interface LibrarySettings {
@@ -417,6 +486,13 @@ export interface LibrarySettings {
   showLighting: boolean;
   /** Whether the fog tools reveal and cover through windows on maps with walls; off, they stop at them */
   fogThroughWindows: boolean;
+  /** Whether tokens snap to the grid as they are put down and moved, on a map with one (the Tokens tool's Snap) */
+  tokenSnap: boolean;
+  /**
+   * Whether players see a token move while the GM drags it; off, it moves
+   * on the player screen when it is let go
+   */
+  liveTokenDrag: boolean;
   /**
    * House rule: the square nearest a cone's point of origin, outside the
    * square the point is in (the caster's), counts as covered even under half,
@@ -479,6 +555,7 @@ export type IndexDamage = 'restored' | 'lost';
 export interface LibrarySnapshot {
   maps: MapEntryMeta[];
   handouts: HandoutMeta[];
+  tokens: TokenMeta[];
   settings: LibrarySettings;
   /** Set on the first load after the index was found damaged */
   indexDamage?: IndexDamage;
@@ -499,6 +576,7 @@ export interface ImportResult {
 export interface ProjectImportSummary {
   maps: number;
   handouts: number;
+  tokens: number;
   /** Entries in the file that were damaged or not a supported format */
   skipped: number;
   /** Spell areas left out: a shape this version doesn't have, damaged, or over the limit */

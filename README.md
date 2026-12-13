@@ -69,6 +69,9 @@ I will write more of the text myself when it is more feature complete but from h
   shown to the players when you choose.
 - **Markers** only you see, to plan with, and **painted effects** (fire,
   poison, magic) the players see.
+- **Tokens**, for figures you'd rather show on the screen: your own pictures
+  or plain numbered discs, with or without a grid, hidden from players until
+  you show them. Off until you turn the tool on.
 - **Blackout, slideshow and kill screen**, with a short 5E rules reminder on
   the blackout and the slideshow.
 - **Handouts.** Letters, portraits and clues shown full screen.

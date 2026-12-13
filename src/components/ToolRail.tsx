@@ -14,6 +14,7 @@ import { memo } from 'react';
 import {
   BrickWall,
   CircleHelp,
+  CircleUserRound,
   CloudFog,
   Flame,
   Grid3x3,
@@ -77,6 +78,13 @@ const TOOLS: ToolDef[] = [
     icon: MapPin,
     title:
       'Markers (K): put down round markers only you see, such as where enemies will appear or something invisible stands.',
+  },
+  {
+    tool: 'tokens',
+    label: 'Tokens',
+    icon: CircleUserRound,
+    title:
+      'Tokens (T): put figures on the map that the players see, with a picture from the Tokens tab or a plain colour.',
   },
   {
     tool: 'grid',

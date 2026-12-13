@@ -8,6 +8,42 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Tokens (T).** Figures on the map that the players see, for groups that
+  put some or all of their figures on the screen instead of the table. A
+  tool of its own, hidden until **Settings → Tools** shows it, with a
+  **Tokens** tab in the library beside Maps and Handouts while it is shown.
+  No grid needed.
+  - The library keeps each token picture once, for every map: added, dropped
+    or pasted like handouts, and renamed or removed there. A picture is
+    shrunk to at most 512 pixels across when it is added, and every token
+    of it shares that small copy.
+  - Drag a token from the Tokens tab onto the map, or double-click it there.
+    **Plain token** adds one with no picture: a disc in a colour, with the
+    next free number in it, so tokens need no art at all.
+  - Drag a token to move it. On a map with a grid it keeps to the squares
+    while **Snap** is on (Ctrl does the opposite for one drag); without a
+    grid it goes where it is dropped.
+  - Sizes from Tiny to Gargantuan on a map with a grid, in map pixels
+    without one; the mouse wheel resizes. A token from the Tokens tab starts
+    at the size you last gave one of it.
+  - A ring in white, red, blue, green or yellow, or none, which shows the
+    picture whole instead of cut round.
+  - A name you always see and players see when you choose (**Players see
+    name**). A second token of a picture is numbered: Goblin 2, Goblin 3.
+  - **Hidden** keeps a token from the players, such as an ambush placed
+    ahead of time; new tokens start shown. The player screen draws tokens
+    under the fog, so one in a fogged part isn't seen anyway, and under the
+    lighting and time of day, so one in the dark is dark.
+  - **Defeated** greys a token and crosses it out, for players too.
+    **Rotate** turns a picture an eighth of a turn. Delete or a right-click
+    removes a token, and undo (Ctrl+Z) in the Tokens tool brings it back.
+  - Players see a token move once it is let go, as with fog strokes.
+    **Settings → Tools → Show tokens moving as you drag them** shows it
+    moving with the mouse.
+  - Each map saves its tokens, and project files carry them and the token
+    pictures. Removing a picture from the library leaves its tokens on the
+    maps, as plain tokens with its name.
+
 - **Grid tool (G).** A tool in the rail, just above Walls, for the map's
   grid: **Show grid**, and how the grid looks in both windows, taken from
   Mini Gridder: white, black or gray lines, or **Invert**, which turns each

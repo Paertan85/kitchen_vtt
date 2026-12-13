@@ -26,6 +26,7 @@ import type {
   Point,
   RulerState,
   Slideshow,
+  TokenDrag,
 } from '../types/map';
 import { mediaUrlOf } from '../lib/media';
 import { drawSnapshot, fillMask, fogMaskSize, loadImage } from '../lib/fog';
@@ -33,6 +34,7 @@ import { showLayer } from '../lib/effects';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { gridStroke, gridTilePath } from '../lib/grid';
 import { DrawnAreas } from './DrawnAreas';
+import { TokenShapes } from './TokensLayer';
 import { RulerGraphic } from './MeasureLayer';
 import { clamp, mapToOriented, wheelPixels, type Size } from '../lib/geometry';
 import { keyLabel } from '../lib/platform';
@@ -72,6 +74,7 @@ const INITIAL_STATE: MapState = {
   slideshow: null,
   hint: null,
   areas: [],
+  tokens: [],
   grid: null,
   areaGrid: null,
   areaSquaresOnly: false,
@@ -95,6 +98,9 @@ export function PlayerScreen() {
   const [controlsVisible, setControlsVisible] = useState(true);
   // The GM's ruler, when they show it to players (map pixels)
   const [ruler, setRuler] = useState<RulerState | null>(null);
+  // A token the GM is dragging, where it is now (Settings → Show tokens moving
+  // as you drag them); the next state, with the token where it was dropped, ends it
+  const [tokenDrag, setTokenDrag] = useState<TokenDrag | null>(null);
   // The GM's circle pings (map pixels), each removed when its animation ends
   const [pings, setPings] = useState<(PingMark & { id: number })[]>([]);
   const pingIdRef = useRef(0);
@@ -296,6 +302,7 @@ export function PlayerScreen() {
 
   /** Render `next`; a new map stays hidden until its fog is in place (handleMediaLoad). */
   const showState = (next: MapState) => {
+    setTokenDrag(null);
     if (next.mediaUrl !== shownMediaUrlRef.current) {
       shownMediaUrlRef.current = next.mediaUrl;
       setRuler(null);
@@ -398,6 +405,9 @@ export function PlayerScreen() {
       // Not kept while the old map fades out: it shows from its next change
       api?.onRuler((next) => {
         if (!fadingOut()) setRuler(next);
+      }),
+      api?.onTokenDrag((drag) => {
+        if (!fadingOut()) setTokenDrag(drag);
       }),
       api?.onPing((mark) => {
         if (!mapShownRef.current) return;
@@ -602,7 +612,7 @@ export function PlayerScreen() {
                 style={mediaStyle}
               />
             )}
-            {/* Draw order: map, effects, spell areas, fog, so neither shows through unrevealed areas */}
+            {/* Draw order: map, effects, tokens, spell areas, fog, so none shows through unrevealed areas */}
             <canvas
               ref={effectsCanvasRef}
               // 0×0 until a layer arrives (a bare canvas would allocate 300×150)
@@ -611,6 +621,16 @@ export function PlayerScreen() {
               className="pointer-events-none absolute inset-0 h-full w-full"
               style={{ opacity: state.effectOpacity }}
             />
+            {/* Under the lighting, so a token in the dark is dark, and under the fog, so one in a fogged part isn't seen */}
+            {mediaSize && (
+              <TokenShapes
+                tokens={state.tokens}
+                media={mediaSize}
+                orientation={state}
+                zoom={state.zoom}
+                drag={tokenDrag}
+              />
+            )}
             {/* Over the map and its effects, so the map's own texture shows through */}
             {/* 0 × 0 while the map has no lighting (or the setting is off) */}
             <canvas

@@ -14,11 +14,13 @@ export type HelpTopicId =
   | 'shapes'
   | 'measure'
   | 'markers'
+  | 'tokens'
   | 'grid'
   | 'walls'
   | 'player'
   | 'maps'
   | 'handouts'
+  | 'tokenLibrary'
   | 'gridSetup';
 
 export interface HelpTopic {
@@ -171,6 +173,47 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
     ],
   },
+  tokens: {
+    title: 'Tokens tool (T)',
+    intro:
+      'Figures on the map that the players see, for when the table has no miniature for everyone. A token shows a picture from the Tokens tab, or is a plain disc with a number or a few letters. Tokens don’t need a grid.',
+    items: [
+      [
+        'Put one down',
+        'Drag a token from the Tokens tab onto the map, or double-click it there. Plain token adds one without a picture, in the middle of the player view.',
+      ],
+      [
+        'Size',
+        'On a map with a grid: Tiny, Medium, Large, Huge or Gargantuan. On a map without one, in map pixels. A token from the Tokens tab starts at the size you last gave one of it.',
+      ],
+      [
+        'Colour',
+        'The ring round a picture, or the colour of a plain token. A picture with None shows whole, not cut round.',
+      ],
+      [
+        'Name',
+        'You always see it. Players see it only with Players see name. A second token of the same picture gets a number: Goblin 2, Goblin 3.',
+      ],
+      [
+        'Hidden',
+        'Players don’t see the token; you see it faint. A token in a fogged part of the map is hidden from players anyway.',
+      ],
+      ['Defeated', 'Greys the token and crosses it out, for both windows.'],
+      ['Rotate', 'Turns a picture token an eighth of a turn.'],
+      [
+        'Snap',
+        'On a map with a grid, tokens keep to its squares. Turn it off to place them freely; holding Ctrl while dragging does the opposite of Snap.',
+      ],
+      [
+        'Mouse',
+        'Drag a token to move it, click it to select it, right-click it to remove it. Delete removes the selected token. Scroll over a token to resize it.',
+      ],
+      [
+        'Players',
+        'They see a token move once you let go. Settings → Tools can show it moving while you drag it.',
+      ],
+    ],
+  },
   grid: {
     title: 'Grid tool (G)',
     intro:
@@ -296,6 +339,24 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'Drag the handout or use the arrow keys to move it. Scroll or pinch to zoom. Esc closes it.',
       ],
       ['⋯ menu', 'Show or hide, rename, rotate or remove a handout.'],
+    ],
+  },
+  tokenLibrary: {
+    title: 'Tokens',
+    intro: 'Pictures for tokens, kept once for every map. Shown while the Tokens tool is (Settings → Tools).',
+    items: [
+      [
+        'Add tokens…',
+        'Pictures from your computer: PNG, JPEG, WebP, GIF or BMP. You can also drop them here, or paste one with Ctrl+V. Each is shrunk to a small copy when added; the original isn’t kept or changed.',
+      ],
+      [
+        'Put one on the map',
+        'Drag a token onto the map, or double-click it to put one in the middle of the player view.',
+      ],
+      [
+        '⋯ menu',
+        'Rename or remove a token. Removing it leaves tokens of it on maps, as plain tokens with its name.',
+      ],
     ],
   },
   gridSetup: {

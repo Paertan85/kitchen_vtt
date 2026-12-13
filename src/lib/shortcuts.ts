@@ -40,6 +40,7 @@ export type Command =
   | 'shapesTool'
   | 'measureTool'
   | 'markersTool'
+  | 'tokensTool'
   | 'gridTool'
   | 'blackout'
   | 'slideshow'
@@ -108,6 +109,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'measureTool', key: 'm', label: 'M' },
   // K for marKers: M is the Measure tool
   { command: 'markersTool', key: 'k', label: 'K' },
+  { command: 'tokensTool', key: 't', label: 'T' },
   { command: 'gridTool', key: 'g', label: 'G' },
   { command: 'blackout', key: 'b', shift: false, label: 'B' },
   // Blackout's neighbour, which it swaps with: pictures in place of black
@@ -178,6 +180,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Effects tool', [keys('effectsTool')]],
       ['Spells tool', [keys('shapesTool')]],
       ['Markers tool', [keys('markersTool')]],
+      ['Tokens tool', [keys('tokensTool')], 'When it is shown in Settings → Tools'],
       ['Grid tool', [keys('gridTool')]],
       ['Walls tool', [keys('wallsTool')]],
       ['Blackout the player screen', [keys('blackout')]],
@@ -193,7 +196,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ],
       ['Show or hide the kill screen', [keys('killScreen')], 'Red words on black, for a kill'],
       ['Hide or show everything but the map', [keys('toggleInterface')], 'For small screens'],
-      ['Undo', [keys('undo')], 'Fog changes; in the Effects or Markers tool, their changes'],
+      ['Undo', [keys('undo')], 'Fog changes; in the Effects, Markers or Tokens tool, their changes'],
       ['Redo', [keys('redo')]],
       ['Show this list', [keys('showShortcuts')]],
       ['Settings', [keys('openSettings')]],
@@ -286,6 +289,23 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['Size of the next marker', ['Wheel'], 'With none selected'],
       ['Change its letter', ['Type it in the Letter field'], 'A new marker gets the next free letter'],
       ['Undo a change, such as a marker removed', [keys('undo')]],
+      ['Deselect', [keys('cancel')]],
+    ],
+  },
+  {
+    title: 'Tokens',
+    note: 'Tokens tool; players see the tokens that aren’t hidden',
+    shortcuts: [
+      [
+        'Put down a token',
+        ['Drag it from the Tokens tab', 'Double-click it there'],
+        'Plain token adds one with no picture',
+      ],
+      ['Move a token', ['Drag it'], 'On a grid, onto its squares while Snap is on; Ctrl does the opposite'],
+      ['Remove a token', ['Right-click it', keys('deleteArea')], 'Del removes the selected one'],
+      ['Resize the selected token', ['Wheel'], 'Anywhere; a creature size at a time on a grid'],
+      ['Resize another token', ['Wheel over it']],
+      ['Undo a change, such as a token moved', [keys('undo')]],
       ['Deselect', [keys('cancel')]],
     ],
   },

@@ -6,8 +6,8 @@
 //   middle  the current tool's options (Photoshop's options bar): brush size,
 //           the fog's ways of drawing and the whole-map menu, the effect
 //           colours and Clear, the spell areas to add, how the Measure tool
-//           counts, the markers' colour, size, letter and Clear, or how
-//           the map's grid is shown and looks
+//           counts, the markers' colour, size, letter and Clear, the
+//           tokens' (TokenControls), or how the map's grid is shown and looks
 //   right   always the same: what the players see (PlayerControls), and the
 //           menu (☰): Settings, the welcome screen, shortcuts, project files
 //           and the window, as GNOME's guidelines put them in an app's one
@@ -28,6 +28,7 @@ import { Button, ButtonGroup, Divider, Slider, inputClass } from '../ui/controls
 import { Menu } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { PlayerControls } from './PlayerControls';
+import { TokenControls } from './TokenControls';
 import type { FogShape, WallMode } from './MapStage';
 import { DARKNESS_LEVELS, darknessLabel, LIGHT_PRESETS, type LightStyle } from '../lib/sceneLights';
 import type { AreaShape, AreaSquaresMode, EffectKind, GridColor, GridShown } from '../types/map';
@@ -55,11 +56,14 @@ import {
   type GmPlayerScreen,
   type GmPlayerView,
   type GmSettings,
+  type GmTokens,
   type GmTools,
 } from '../hooks/useGmController';
 
 interface ToolbarProps {
   tools: GmTools;
+  /** The Tokens tool's options */
+  tokens: GmTokens;
   /** The settings it shows and changes beside the tools */
   settings: GmSettings;
   /** The commands of the menu (☰) */
@@ -299,6 +303,7 @@ const LIGHT_COLORS: { color: string; label: string }[] = [
 // never depends on that
 export const Toolbar = memo(function Toolbar({
   tools,
+  tokens,
   settings,
   app,
   playerView,
@@ -306,7 +311,15 @@ export const Toolbar = memo(function Toolbar({
 }: ToolbarProps) {
   const { hasMap, tool, shapesNeed } = tools;
   const layerName =
-    tool === 'effect' ? 'effects' : tool === 'markers' ? 'marker' : tool === 'walls' ? 'wall' : 'fog';
+    tool === 'effect'
+      ? 'effects'
+      : tool === 'markers'
+        ? 'marker'
+        : tool === 'tokens'
+          ? 'token'
+          : tool === 'walls'
+            ? 'wall'
+            : 'fog';
 
   // The note beneath a shape button, when shapes can't be added yet
   const shapeAnchorRef = useRef<HTMLButtonElement | null>(null);
@@ -547,6 +560,7 @@ export const Toolbar = memo(function Toolbar({
               </Button>
             </>
           )}
+          {tool === 'tokens' && <TokenControls tokens={tokens} />}
           {tool === 'measure' &&
             (tools.measureNeedsGrid ? (
               <span className="flex items-center gap-2 text-[13px] text-muted">

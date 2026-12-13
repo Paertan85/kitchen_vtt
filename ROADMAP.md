@@ -7,16 +7,6 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 ## Next
 
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
-- **Tokens** (asked for in December 2026), for groups that put some or all of their figures on the screen instead of the table. Its own tool in the tool rail, one of those Settings can hide, and a **Tokens** tab in the library beside Maps and Handouts, shown only while the tool is. No grid needed:
-  - The library keeps each token picture once, for use on any map, added, pasted or dropped like handouts, and renamed or removed there. Each map saves where its tokens stand, as it does markers, and project export takes them along. A picture is shrunk to a capped size when it is added, and every copy on a map shares it.
-  - Tokens are dragged from the library onto the map and moved by dragging. On a map with a grid they snap to it by default, and the Tokens tool's bar at the top turns snapping off; without a grid they move freely.
-  - Size from Tiny to Gargantuan on a map with a grid, and with a handle on one without. Each library token remembers the size it was last used at.
-  - Plain tokens without a picture, a colour and a letter or number drawn as markers are, so tokens work with no art at all. A round crop and a ring colour (friend or foe) for tokens with one.
-  - Hidden from players, to place an ambush ahead of time and show it when it springs. A new token starts shown; the GM hides it while preparing. A token under fog is hidden from players anyway: the player screen draws tokens beneath the fog.
-  - A name the GM always sees, shown to players when the GM chooses. Copies of a token are numbered ("Goblin 3"), to match the GM's notes.
-  - **Defeated:** a token shown greyed and crossed out.
-  - Rotate, remove and undo, as in the other tools.
-  - Players see a move when the token is let go, as with fog strokes. A setting shows the token moving while it is dragged.
 - **Tests the test-suite review asked for** (December 2026). Each closes a gap where a fault put in on purpose passed every test:
   - Lighting on the player screen, and a door opened in the GM window that is saved and lets light through. Seed one map's `scene.json` with a door, a light and darkness; leave Beta in daylight.
   - Mirror horizontally reaching the player screen.
@@ -46,7 +36,7 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 
 ### Tokens
 
-Once tokens are in (under **Next**):
+More for the Tokens tool:
 
 - **Lock a token**, so a drag meant for the map doesn't move it.
 - **Bring to front and send back**, for tokens that overlap.

@@ -22,6 +22,8 @@ import type {
   ProjectResult,
   RulerState,
   SlideshowListing,
+  TokenDrag,
+  TokenMeta,
   VideoCodec,
 } from '../src/types/map';
 import type { SettingsPatch } from '../src/lib/settings';
@@ -77,12 +79,12 @@ const api = {
   saveSettings: (patch: SettingsPatch): Promise<boolean> => ipcRenderer.invoke('library:saveSettings', patch),
   revealLibraryFolder: (): Promise<boolean> => ipcRenderer.invoke('library:revealFolder'),
   /** Saves the whole library to one .kitchenvtt file chosen in a dialog; null if cancelled. */
-  exportProject: (): Promise<ProjectResult<{ maps: number; handouts: number }> | null> =>
+  exportProject: (): Promise<ProjectResult<{ maps: number; handouts: number; tokens: number }> | null> =>
     ipcRenderer.invoke('library:exportProject'),
   /** Adds everything in a .kitchenvtt (or older .minivtt) file chosen in a dialog; null if cancelled. */
   importProject: (): Promise<ProjectResult<ProjectImportSummary> | null> =>
     ipcRenderer.invoke('library:importProject'),
-  /** Removes every map and handout (the settings stay); `left` counts those still in use. */
+  /** Removes every map, handout and token picture (the settings stay); `left` counts those still in use. */
   clearLibrary: (): Promise<{ left: number }> => ipcRenderer.invoke('library:clear'),
 
   // ─── Library: handouts ──────────────────────────────────────────────────────
@@ -100,6 +102,18 @@ const api = {
   renameHandout: (id: string, name: string): Promise<boolean> =>
     ipcRenderer.invoke('library:renameHandout', id, name),
   removeHandout: (id: string): Promise<boolean> => ipcRenderer.invoke('library:removeHandout', id),
+
+  // ─── Library: token pictures ────────────────────────────────────────────────
+
+  /** Adds a token picture, already shrunk to a PNG of at most MAX_TOKEN_PICTURE pixels across; null if refused. */
+  addToken: (name: string, png: Uint8Array): Promise<TokenMeta | null> =>
+    ipcRenderer.invoke('library:addToken', name, png),
+  renameToken: (id: string, name: string): Promise<boolean> =>
+    ipcRenderer.invoke('library:renameToken', id, name),
+  /** Keeps the size a token of it was last given: squares on a map with a grid, else a radius. */
+  setTokenSize: (id: string, size: { squares: number } | { radius: number }): Promise<boolean> =>
+    ipcRenderer.invoke('library:setTokenSize', id, size),
+  removeToken: (id: string): Promise<boolean> => ipcRenderer.invoke('library:removeToken', id),
 
   // ─── Slideshow ──────────────────────────────────────────────────────────────
 
@@ -146,6 +160,12 @@ const api = {
   /** GM window → player window: where the ping dot is, or null when it is let go. */
   sendPingDot: (dot: PingMark | null): void => ipcRenderer.send('ping:dot', dot),
   onPingDot: (callback: (dot: PingMark | null) => void) => subscribe('ping:dot', callback),
+  /**
+   * GM window → player window: where a token is while it is dragged, with
+   * Settings → Show tokens moving as you drag them; null when the drag ends.
+   */
+  sendTokenDrag: (drag: TokenDrag | null): void => ipcRenderer.send('tokens:drag', drag),
+  onTokenDrag: (callback: (drag: TokenDrag | null) => void) => subscribe('tokens:drag', callback),
   /** Player window, on start-up: everything it shows, for the map on screen. */
   requestPlayerSync: (): Promise<PlayerSync> => ipcRenderer.invoke('player:requestSync'),
   /** Player window → GM window: the handout was dismissed (Esc or its button). */

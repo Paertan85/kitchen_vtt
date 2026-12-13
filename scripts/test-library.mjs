@@ -57,6 +57,7 @@ app.whenReady().then(async () => {
   const areasLib = await import('../dist-electron/areas.test.mjs');
   const roomsLib = await import('../dist-electron/rooms.test.mjs');
   const markersLib = await import('../dist-electron/markers.test.mjs');
+  const tokensLib = await import('../dist-electron/tokens.test.mjs');
   const rectLib = await import('../dist-electron/rect.test.mjs');
   const geometryLib = await import('../dist-electron/geometry.test.mjs');
   const shortcutsLib = await import('../dist-electron/shortcuts.test.mjs');
@@ -898,6 +899,76 @@ app.whenReady().then(async () => {
     );
     check('removeHandout succeeds', (await lib.removeHandout(handout.id)) === true);
     check('handout is gone', (await lib.resolveHandoutPath(handout.id)) === null);
+
+    // ── Token pictures ───────────────────────────────────────────────────────
+    // The GM window shrinks a picture to a PNG first; here only that is taken
+    {
+      const picture = await lib.addToken(
+        '  Goblin  ',
+        makePng({ width: 64, height: 48, rgb: [40, 160, 60] }),
+      );
+      check(
+        'a token picture is kept with its name trimmed and its size read from the PNG',
+        !!picture &&
+          picture.id.startsWith('t_') &&
+          picture.name === 'Goblin' &&
+          picture.width === 64 &&
+          picture.height === 48,
+        JSON.stringify(picture),
+      );
+      check(
+        'it is listed, and its file is found by its id',
+        (await lib.loadSnapshot()).tokens.some((entry) => entry.id === picture.id) &&
+          !!(await lib.resolveTokenPath(picture.id)),
+      );
+      check(
+        'a picture without a name is called Token',
+        (await lib.addToken('   ', makePng({ width: 8, height: 8 })))?.name === 'Token',
+      );
+      const jpeg = nativeImage.createFromBuffer(makePng({ width: 8, height: 8 })).toJPEG(90);
+      const png = makePng({ width: 8, height: 8 });
+      check(
+        'a picture that isn’t a complete PNG of at most 512 pixels across is refused',
+        (await lib.addToken('Wide', makePng({ width: 600, height: 10 }))) === null &&
+          (await lib.addToken('JPEG', new Uint8Array(jpeg))) === null &&
+          (await lib.addToken('Cut', new Uint8Array(png.subarray(0, png.length - 8)))) === null &&
+          (await lib.addToken('Text', 'not bytes')) === null &&
+          (await lib.addToken('Empty', new Uint8Array(0))) === null,
+      );
+      check(
+        'a token picture is renamed, its name trimmed; a blank name or another kind’s id is refused',
+        (await lib.renameToken(picture.id, ' Goblin boss ')) === true &&
+          (await lib.renameToken(picture.id, '  ')) === false &&
+          (await lib.renameToken(a.id, 'Not a token')) === false &&
+          (await lib.loadSnapshot()).tokens.find((entry) => entry.id === picture.id)?.name === 'Goblin boss',
+      );
+      check(
+        'it keeps the size last given: a creature size on a grid, a radius in the brush’s range without',
+        (await lib.setTokenSize(picture.id, { squares: 2 })) === true &&
+          (await lib.setTokenSize(picture.id, { radius: 80 })) === true &&
+          (await lib.setTokenSize(picture.id, { squares: 1.5 })) === false &&
+          (await lib.setTokenSize(picture.id, { radius: 5 })) === false &&
+          (await lib.setTokenSize(picture.id, { squares: 2, radius: 80 })) === false &&
+          (await lib.setTokenSize(a.id, { squares: 2 })) === false &&
+          JSON.stringify(
+            (await lib.loadSnapshot()).tokens
+              .filter((entry) => entry.id === picture.id)
+              .map(({ squares, radius }) => ({ squares, radius })),
+          ) === '[{"squares":2,"radius":80}]',
+      );
+      check(
+        'a token picture is removed with its folder',
+        (await lib.removeToken(picture.id)) === true &&
+          (await lib.resolveTokenPath(picture.id)) === null &&
+          !(await lib.loadSnapshot()).tokens.some((entry) => entry.id === picture.id) &&
+          !(await exists(path.join(tmp, 'library', 'tokens', picture.id))),
+      );
+      check(
+        'removing is refused for an id that isn’t a token picture’s',
+        (await lib.removeToken(a.id)) === false && (await lib.removeToken('t_../x')) === false,
+      );
+      for (const entry of (await lib.loadSnapshot()).tokens) await lib.removeToken(entry.id);
+    }
 
     // ── Project files ────────────────────────────────────────────────────────
     // Library now holds map b (renamed, with fog). Add a second map, a handout,
@@ -2078,6 +2149,7 @@ app.whenReady().then(async () => {
       (await lib.saveMapGrid(c.id, { cell: -4, offsetX: 0, offsetY: 0, feetPerCell: 5 })) === false,
     );
     const goodCircle = { id: 'c1', x: 160, y: 110, radiusFt: 15, kind: 'magic' };
+    const goblin = await lib.addToken('Goblin', makePng({ width: 32, height: 32, rgb: [40, 160, 60] }));
     await lib.saveMapView(c.id, {
       zoom: 1,
       pan: null,
@@ -2108,6 +2180,36 @@ app.whenReady().then(async () => {
         // An unknown colour is kept as red; a letter that isn't one is left out
         { id: 'k4', x: 10, y: 10, radius: 20, color: 'purple', letter: 'gg' },
       ],
+      tokens: [
+        {
+          id: 'o1',
+          tokenId: goblin.id,
+          x: 150,
+          y: 150,
+          radius: 50,
+          name: 'Goblin',
+          color: 'red',
+          rotation: 90,
+        },
+        { id: 'o1', x: 0, y: 0, radius: 5, name: 'Twin', color: 'red', rotation: 0 }, // duplicate id
+        { id: 'o2', x: 0, y: 0, radius: 0, name: '', color: 'red', rotation: 0 }, // no size
+        { id: '../o', x: 0, y: 0, radius: 5, name: '', color: 'red', rotation: 0 }, // unsafe id
+        // A plain token: an unknown colour shows as none, a turn is kept to 45° steps,
+        // a picture id that isn't one is dropped, and only flags that are on stay
+        {
+          id: 'o3',
+          tokenId: 'm_not-a-token',
+          x: 250,
+          y: 150,
+          radius: 25,
+          name: '  3  ',
+          color: 'purple',
+          rotation: 100,
+          hidden: true,
+          defeated: false,
+          nameShown: 'yes',
+        },
+      ],
     });
     const calibrated = (await lib.loadSnapshot()).maps.find((m) => m.id === c.id);
     check(
@@ -2124,6 +2226,24 @@ app.whenReady().then(async () => {
           { id: 'k4', x: 10, y: 10, radius: 20, color: 'red' },
         ]),
       JSON.stringify(calibrated.markers),
+    );
+    check(
+      'tokens persist, invalid ones are dropped, an unknown colour shows as none, turns keep to 45° steps',
+      JSON.stringify(calibrated.tokens) ===
+        JSON.stringify([
+          {
+            id: 'o1',
+            tokenId: goblin.id,
+            x: 150,
+            y: 150,
+            radius: 50,
+            name: 'Goblin',
+            color: 'red',
+            rotation: 90,
+          },
+          { id: 'o3', x: 250, y: 150, radius: 25, name: '3', color: 'none', rotation: 90, hidden: true },
+        ]),
+      JSON.stringify(calibrated.tokens),
     );
     check(
       'room names are saved trimmed, and one that is not text is dropped',
@@ -2400,8 +2520,8 @@ app.whenReady().then(async () => {
       JSON.stringify(calibrated.circles),
     );
     check(
-      'every tool is shown by default, and any but View and Fog can be hidden, in the rail’s order',
-      (await lib.loadSnapshot()).settings.hiddenTools.length === 0 &&
+      'every tool but Tokens is shown by default, and any but View and Fog can be hidden, in the rail’s order',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["tokens"]' &&
         (await lib.saveSettings({ hiddenTools: ['walls', 'effect', 'walls'] })) === true &&
         JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","walls"]',
       JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools),
@@ -2422,6 +2542,121 @@ app.whenReady().then(async () => {
         (await lib.loadSnapshot()).settings.showLibrary === false,
     );
     await lib.saveSettings({ showLibrary: true });
+
+    // Tokens: on a grid a creature size, sitting on the squares it covers
+    // while Snap is on; without one a radius in map pixels
+    {
+      const grid = { cell: 50, offsetX: 10, offsetY: 0, feetPerCell: 5 };
+      const near = (a, b) => Math.abs(a - b) < 1e-9;
+      const at = (point, x, y) => near(point.x, x) && near(point.y, y);
+      const radius = (squares) => tokensLib.tokenRadius(squares, grid);
+      const place = (squares, snap = true) =>
+        tokensLib.placeToken({ x: 70, y: 70 }, radius(squares), grid, snap);
+      check(
+        'a token of one or three squares sits in a square, of two or four on a corner, a Tiny one in a quarter',
+        at(place(1), 85, 75) &&
+          at(place(2), 60, 50) &&
+          at(place(3), 85, 75) &&
+          at(place(4), 60, 50) &&
+          at(place(0.5), 72.5, 62.5),
+        JSON.stringify([place(1), place(2), place(0.5)]),
+      );
+      check(
+        'with Snap off, or without a grid, a token goes where it is put',
+        at(place(1, false), 70, 70) && at(tokensLib.placeToken({ x: 70.5, y: 71 }, 40, null, true), 70.5, 71),
+      );
+      check(
+        'sizes step through Tiny to Gargantuan on a grid, and 10 px at a time in the brush’s range without',
+        tokensLib.stepTokenSize(1, 1, grid) === 2 &&
+          tokensLib.stepTokenSize(1, -1, grid) === 0.5 &&
+          tokensLib.stepTokenSize(0.5, -3, grid) === 0.5 &&
+          tokensLib.stepTokenSize(4, 1, grid) === 4 &&
+          tokensLib.stepTokenSize(40, 1, null) === 50 &&
+          tokensLib.stepTokenSize(40, -10, null) === tokensLib.MIN_TOKEN_RADIUS &&
+          tokensLib.clampTokenSize(10_000, null) === tokensLib.MAX_TOKEN_RADIUS &&
+          tokensLib.clampTokenSize(2.4, grid) === 2 &&
+          tokensLib.tokenSize({ radius: 50 }, grid) === 2 &&
+          tokensLib.tokenSizeLabel(3) === 'Huge',
+      );
+      const one = { id: 'a', x: 85, y: 75, radius: radius(1), name: 'Goblin', color: 'none', rotation: 0 };
+      const grown = tokensLib.resizeToken(one, 2, grid, true);
+      const back = tokensLib.resizeToken(grown, 1, grid, true);
+      check(
+        'grown to Large it moves onto the corner below and right; shrunk again it goes back',
+        at(grown, 110, 100) && grown.radius === 50 && at(back, 85, 75) && back.radius === 25,
+        JSON.stringify({ grown, back }),
+      );
+      check(
+        'resized with Snap off it stays where it is',
+        at(tokensLib.resizeToken(one, 2, grid, false), 85, 75),
+      );
+      const big = { ...one, id: 'b', x: 100, y: 100, radius: 60 };
+      const tiny = { ...one, id: 'c', x: 300, y: 300, radius: 1 };
+      check(
+        'the topmost token under a point is found, a small one at the size it is drawn',
+        tokensLib.tokenAt([one, big], { x: 90, y: 80 }, 0)?.id === 'b' &&
+          tokensLib.tokenAt([one, big], { x: 400, y: 400 }, 0) === null &&
+          tokensLib.tokenAt([tiny], { x: 305, y: 300 }, 0) === null &&
+          tokensLib.tokenAt([tiny], { x: 305, y: 300 }, 0, 6)?.id === 'c',
+      );
+      const named = (...names) => names.map((name, i) => ({ ...one, id: `n${i}`, name }));
+      check(
+        'a copy of a picture is numbered from 2, the lowest free; a plain token gets the lowest free number',
+        tokensLib.nextTokenName([], 'Goblin') === 'Goblin' &&
+          tokensLib.nextTokenName(named('Goblin'), 'Goblin') === 'Goblin 2' &&
+          tokensLib.nextTokenName(named('Goblin', 'Goblin 3'), 'Goblin') === 'Goblin 2' &&
+          tokensLib.nextTokenName(named('Goblin', 'Goblin 2'), 'Goblin') === 'Goblin 3' &&
+          tokensLib.nextTokenName([], '') === '1' &&
+          tokensLib.nextTokenName(named('1', '3'), '') === '2',
+      );
+      check(
+        'a short plain name is drawn inside the token, a longer one or a picture’s beneath it',
+        tokensLib.nameInside({ name: '12' }, true) &&
+          !tokensLib.nameInside({ name: 'Ogre' }, true) &&
+          !tokensLib.nameInside({ name: '1' }, false) &&
+          !tokensLib.nameInside({ name: '' }, true),
+      );
+      const secret = { ...big, id: 's', hidden: true, nameShown: true };
+      const shown = { ...one, nameShown: true, defeated: true };
+      const players = tokensLib.toPlayerTokens([one, shown, secret]);
+      check(
+        'players get the tokens that aren’t hidden, each name only when the GM shows it',
+        JSON.stringify(players.map(({ id, name, defeated }) => [id, name, !!defeated])) ===
+          JSON.stringify([
+            ['a', '', false],
+            ['a', 'Goblin', true],
+          ]) && players.every((token) => !('hidden' in token) && !('nameShown' in token)),
+        JSON.stringify(players),
+      );
+      check(
+        'player tokens sent over IPC are checked: a hidden one is dropped',
+        tokensLib.normalizePlayerTokens([one, secret, { id: '../x', x: 0, y: 0, radius: 5 }]).length === 1 &&
+          tokensLib.normalizePlayerTokens('nope').length === 0,
+      );
+      const full = Array.from({ length: tokensLib.MAX_TOKENS }, (_, i) => ({ ...one, id: `t${i}` }));
+      check(
+        'a map has at most MAX_TOKENS tokens, and names are cut to MAX_TOKEN_NAME',
+        tokensLib.addToken(full, { ...one, id: 'extra' }).length === tokensLib.MAX_TOKENS &&
+          tokensLib.normalizeTokens([...full, { ...one, id: 'extra' }]).length === tokensLib.MAX_TOKENS &&
+          tokensLib.normalizeTokens([{ ...one, name: 'x'.repeat(99) }])[0].name.length ===
+            tokensLib.MAX_TOKEN_NAME,
+      );
+      check(
+        'flags are set or left out, and turns are kept to 45° steps',
+        !('hidden' in tokensLib.withFlag({ ...one, hidden: true }, 'hidden', false)) &&
+          tokensLib.withFlag(one, 'defeated', true).defeated === true &&
+          tokensLib.cleanTokenRotation(-45) === 315 &&
+          tokensLib.cleanTokenRotation(360) === 0 &&
+          tokensLib.cleanTokenRotation('x') === 0,
+      );
+      check(
+        'an edit that changes nothing is told apart from one that does',
+        tokensLib.sameTokens([one, big], [{ ...one }, { ...big }]) &&
+          !tokensLib.sameTokens([one], [{ ...one, rotation: 45 }]) &&
+          !tokensLib.sameTokens([one], [{ ...one, hidden: true }]) &&
+          !tokensLib.sameTokens([one, big], [big, one]),
+      );
+    }
 
     // Effects: optional per-map layer, saved as PNG, removed again with null
     const effectsUrl = `data:image/png;base64,${makePng({ width: 32, height: 32, rgb: [255, 100, 20] }).toString('base64')}`;
@@ -2450,12 +2685,17 @@ app.whenReady().then(async () => {
     // Everything saved with a map travels with the project, but for what a
     // copy can't keep: its id and when it was added. Compared with its keys
     // sorted, so their order doesn't count.
+    // A token's picture gets a new id too: it is told by the picture's name
+    const pictureNames = new Map();
     const travelling = ({ id: _id, addedAt: _addedAt, ...rest }) =>
-      JSON.stringify(rest, (_key, value) =>
-        value && typeof value === 'object' && !Array.isArray(value)
-          ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
-          : value,
+      JSON.stringify(rest, (key, value) =>
+        key === 'tokenId'
+          ? `picture ${pictureNames.get(value)}`
+          : value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+            : value,
       );
+    for (const picture of (await lib.loadSnapshot()).tokens) pictureNames.set(picture.id, picture.name);
     const mapsBeforeExport = new Map(
       (await lib.loadSnapshot()).maps.map((map) => [map.name, travelling(map)]),
     );
@@ -2463,8 +2703,8 @@ app.whenReady().then(async () => {
     const projectPath = path.join(fixtures, 'campaign.kitchenvtt');
     const exported = await lib.exportProject(projectPath);
     check(
-      'export counts maps and handouts',
-      exported.maps === 2 && exported.handouts === 1,
+      'export counts maps, handouts and token pictures',
+      exported.maps === 2 && exported.handouts === 1 && exported.tokens === 1,
       JSON.stringify(exported),
     );
     check('export leaves no temp file', !(await fs.readdir(fixtures)).some((f) => f.endsWith('.tmp')));
@@ -2509,8 +2749,12 @@ app.whenReady().then(async () => {
         ...(map.circles ?? []).flatMap((area) => notDescribed('area', area, defs.area)),
         ...(map.rooms ?? []).flatMap((room) => notDescribed('room', room, defs.room)),
         ...(map.markers ?? []).flatMap((marker) => notDescribed('marker', marker, defs.marker)),
+        ...(map.tokens ?? []).flatMap((token) => notDescribed('token', token, defs.token)),
       ]),
       ...written.handouts.flatMap((handout) => notDescribed('handout', handout, defs.handout)),
+      ...(written.tokens ?? []).flatMap((picture) =>
+        notDescribed('tokenPicture', picture, defs.tokenPicture),
+      ),
     ];
     check(
       'every field the export writes is described in the schema',
@@ -2531,7 +2775,7 @@ app.whenReady().then(async () => {
     );
     check(
       'every file the manifest names is in the archive',
-      [...written.maps, ...written.handouts]
+      [...written.maps, ...written.handouts, ...(written.tokens ?? [])]
         .flatMap((record) => [record.media, record.thumb, record.fog, record.effects])
         .filter(Boolean)
         .every((name) => archive.has(name)),
@@ -2542,18 +2786,28 @@ app.whenReady().then(async () => {
         written.maps.every((map) => map.circles.every((circle) => /^#[0-9a-f]{6}$/.test(circle.color))),
     );
 
+    check(
+      'a map’s token names its picture by its place in the manifest, not by its library id',
+      JSON.stringify(written.tokens?.map(({ name, width, height }) => [name, width, height])) ===
+        '[["Goblin",32,32]]' &&
+        written.maps.some((map) => map.tokens?.some((token) => token.token === 1 && !('tokenId' in token))),
+      JSON.stringify({ pictures: written.tokens, tokens: written.maps.map((map) => map.tokens) }),
+    );
+
     await lib.removeMap(b.id);
     await lib.removeMap(c.id);
     await lib.removeHandout(letter.id);
+    await lib.removeToken(goblin.id);
     await lib.saveSettings({ playerScreenDiagonal: null, gridSize: 1, portraitRotation: 0 });
 
     const imported = await lib.importProject(projectPath);
     check(
-      'import adds every map and handout',
-      imported.maps === 2 && imported.handouts === 1 && imported.skipped === 0,
+      'import adds every map, handout and token picture',
+      imported.maps === 2 && imported.handouts === 1 && imported.tokens === 1 && imported.skipped === 0,
       JSON.stringify(imported),
     );
     const afterImport = await lib.loadSnapshot();
+    for (const picture of afterImport.tokens) pictureNames.set(picture.id, picture.name);
     const changedInTransit = afterImport.maps
       .filter((map) => travelling(map) !== mapsBeforeExport.get(map.name))
       .map((map) => `${map.name}: ${travelling(map)} was ${mapsBeforeExport.get(map.name)}`);
@@ -2597,6 +2851,19 @@ app.whenReady().then(async () => {
       JSON.stringify(second.markers?.map((marker) => marker.id)) === '["k1","k4"]' &&
         first.markers.length === 0,
       JSON.stringify({ first: first.markers, second: second.markers }),
+    );
+    const importedGoblin = afterImport.tokens[0];
+    check(
+      'tokens travel with the project, naming the imported picture',
+      importedGoblin?.name === 'Goblin' &&
+        importedGoblin.id !== goblin.id &&
+        !!(await lib.resolveTokenPath(importedGoblin.id)) &&
+        JSON.stringify(second.tokens?.map((token) => [token.id, token.tokenId ?? null])) ===
+          JSON.stringify([
+            ['o1', importedGoblin.id],
+            ['o3', null],
+          ]),
+      JSON.stringify({ pictures: afterImport.tokens, tokens: second.tokens }),
     );
     check(
       'fog rooms travel with the project',
@@ -3007,7 +3274,11 @@ app.whenReady().then(async () => {
       check(`${label} fits the schema`, errors === '', errors);
       // Every file it names, filled with the approved test images
       const files = { 'manifest.json': example };
-      for (const record of [...(example.maps ?? []), ...(example.handouts ?? [])]) {
+      for (const record of [
+        ...(example.maps ?? []),
+        ...(example.handouts ?? []),
+        ...(example.tokens ?? []),
+      ]) {
         files[record.media] = mapPng;
         if (record.thumb) files[record.thumb] = mapPng;
         if (record.fog) files[record.fog] = halfFog;
@@ -3024,7 +3295,8 @@ app.whenReady().then(async () => {
         `${label} imports with nothing left out`,
         leftOut === 0 &&
           result.maps === (example.maps?.length ?? 0) &&
-          result.handouts === (example.handouts?.length ?? 0),
+          result.handouts === (example.handouts?.length ?? 0) &&
+          result.tokens === (example.tokens?.length ?? 0),
         JSON.stringify({ ...result, firstMap: undefined }),
       );
       if (index === 0) {
@@ -3054,6 +3326,14 @@ app.whenReady().then(async () => {
       'an area without an id': withArea({ x: 0, y: 0, radiusFt: 15, kind: 'fire' }),
       'an unknown shape': withArea({ id: 'a', x: 0, y: 0, radiusFt: 15, kind: 'fire', shape: 'halfmoon' }),
       'a rotation off the right angles': withMap({ media: 'map.png', rotation: 45 }),
+      'a token turned off the 45° steps': withMap({
+        media: 'map.png',
+        tokens: [{ id: 't', x: 0, y: 0, radius: 5, rotation: 30 }],
+      }),
+      'a token naming its picture by a library id': withMap({
+        media: 'map.png',
+        tokens: [{ id: 't', x: 0, y: 0, radius: 5, token: 't_abc' }],
+      }),
     };
     const missed = Object.keys(mistakes).filter((name) => fitsSchema(mistakes[name]));
     check('the schema catches the usual mistakes', missed.length === 0, missed.join(', '));
@@ -3482,13 +3762,37 @@ app.whenReady().then(async () => {
     );
     check('Affected squares off by default', migrated.areaSquares === 'off', migrated.areaSquares);
     check('the cone tip house rule is on by default', migrated.coneTipSquare === true);
-    check('every tool is shown in an older library', migrated.hiddenTools.length === 0);
+    check(
+      'every tool but Tokens, which came later, is shown in an older library',
+      JSON.stringify(migrated.hiddenTools) === '["tokens"]',
+      JSON.stringify(migrated.hiddenTools),
+    );
+    check(
+      'snapping tokens to the grid is on, and showing them moving while dragged off, by default',
+      migrated.tokenSnap === true && migrated.liveTokenDrag === false,
+    );
+    // Tools hidden in a library from before tokens stay hidden, with Tokens too
+    stored.settings = { currentMapId: null, hiddenTools: ['walls'] };
+    await fs.writeFile(indexPath, JSON.stringify(stored));
+    check(
+      'tools hidden before tokens came stay hidden, and Tokens is hidden with them',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["tokens","walls"]',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools),
+    );
+    // Once a library knows tokens, Tokens shown stays shown
+    stored.settings = { currentMapId: null, hiddenTools: [], tokenSnap: false };
+    await fs.writeFile(indexPath, JSON.stringify(stored));
+    check(
+      'a library that has tokens keeps the Tokens tool shown when the GM shows it',
+      (await lib.loadSnapshot()).settings.hiddenTools.length === 0 &&
+        (await lib.loadSnapshot()).settings.tokenSnap === false,
+    );
     // Before 1.9 the Effects and Spells tools were hidden together
     stored.settings = { currentMapId: null, showEffectTools: false };
     await fs.writeFile(indexPath, JSON.stringify(stored));
     check(
       'the Effects and Spells tools hidden in an older library stay hidden',
-      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","shapes"]',
+      JSON.stringify((await lib.loadSnapshot()).settings.hiddenTools) === '["effect","shapes","tokens"]',
     );
     // Before 1.9 Affected squares was on or off; on is the squares over the areas
     stored.settings = { currentMapId: null, showAreaSquares: true };
@@ -3622,8 +3926,9 @@ app.whenReady().then(async () => {
       );
     }
 
-    // ── New project: every map and handout goes, the settings stay ───────────
+    // ── New project: every map, handout and token picture goes, the settings stay
     {
+      await lib.addToken('Ogre', makePng({ width: 16, height: 16, rgb: [200, 40, 40] }));
       const before = await lib.loadSnapshot();
       const [inUse] = before.maps;
       const blocked = path.join(libraryDir, `.removed-${inUse.id}`);
@@ -3646,10 +3951,16 @@ app.whenReady().then(async () => {
       const empty = await lib.loadSnapshot();
       const folders = [...before.maps.map((m) => path.join(libraryDir, m.id))];
       folders.push(...before.handouts.map((h) => path.join(libraryDir, 'handouts', h.id)));
+      folders.push(...before.tokens.map((t) => path.join(libraryDir, 'tokens', t.id)));
       const gone = (await Promise.all(folders.map(exists))).every((there) => !there);
       check(
-        'a new project removes every map and handout, with their folders',
-        cleared.left === 0 && empty.maps.length === 0 && empty.handouts.length === 0 && gone,
+        'a new project removes every map, handout and token picture, with their folders',
+        before.tokens.length > 0 &&
+          cleared.left === 0 &&
+          empty.maps.length === 0 &&
+          empty.handouts.length === 0 &&
+          empty.tokens.length === 0 &&
+          gone,
       );
       check(
         'and keeps the settings, with no map current and no order left',

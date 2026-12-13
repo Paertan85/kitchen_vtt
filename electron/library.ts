@@ -1,5 +1,5 @@
-// The map library: adding, changing and removing maps and handouts, and
-// their thumbnails, fog and effect layers. The folder layout and index.json
+// The map library: adding, changing and removing maps, handouts and token
+// pictures, and the maps' thumbnails, fog and effect layers. The folder layout and index.json
 // are in libraryStore.ts, reading media files in mediaFiles.ts, and project
 // files (the whole library in one file) in project.ts.
 //
@@ -10,11 +10,18 @@
 import { nativeImage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import type { HandoutMeta, MapEntryMeta, MapGrid, MapScene, VideoCodec } from '../src/types/map';
+import type { HandoutMeta, MapEntryMeta, MapGrid, MapScene, TokenMeta, VideoCodec } from '../src/types/map';
 import { cellFromNames, DEFAULT_FEET_PER_CELL, NAME_FOLDER_LEVELS, normalizeGrid } from '../src/lib/grid';
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
+import {
+  isTokenLibraryId,
+  MAX_TOKEN_RADIUS,
+  MIN_TOKEN_RADIUS,
+  normalizeTokens,
+  TOKEN_SIZES,
+} from '../src/lib/tokens';
 import { normalizeScene, sceneHasContent, uvttContent } from '../src/lib/scene';
 import { fitToImage, isUvttPath, lightsOffWalls, orientContent, splitUvtt, UvttError } from './uvtt';
 import { isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
@@ -26,6 +33,8 @@ import {
   INDEX_FILE,
   LIBRARY_DIR,
   MAP_ID_PREFIX,
+  TOKEN_FILE,
+  TOKEN_ID_PREFIX,
   handoutDir,
   handoutsDir,
   IN_USE_CODES,
@@ -39,6 +48,9 @@ import {
   readOptional,
   resolveMapMediaPath,
   rotationForNew,
+  tokenDir,
+  tokenPictureSize,
+  tokensDir,
   withIndex,
   writeFileAtomic,
   type IndexShape,
@@ -59,6 +71,8 @@ import {
 // The library's API, for main.ts and the tests, in one place
 export {
   isHandoutId,
+  isTokenId,
+  resolveTokenPath,
   isIndexBusy,
   loadSnapshot,
   moveLibraryFromOldName,
@@ -167,6 +181,97 @@ export async function removeHandout(id: unknown): Promise<boolean> {
   );
 }
 
+// ─── Token pictures ───────────────────────────────────────────────────────────
+
+/**
+ * Add a token picture. The GM window shrinks the picture first, to at most
+ * MAX_TOKEN_PICTURE pixels across, and sends it as a PNG: so tokens never
+ * hold a large image, and this process decodes nothing. Null when it isn't
+ * such a PNG.
+ */
+export async function addToken(name: unknown, png: unknown): Promise<TokenMeta | null> {
+  if (!(png instanceof Uint8Array)) return null;
+  const bytes = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
+  const size = tokenPictureSize(bytes);
+  if (!size) return null;
+  const cleanName = typeof name === 'string' ? name.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const id = newId(TOKEN_ID_PREFIX);
+  const dir = tokenDir(id);
+  const token: TokenMeta = {
+    id,
+    name: cleanName || 'Token',
+    width: size.width,
+    height: size.height,
+    addedAt: Date.now(),
+  };
+  try {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, TOKEN_FILE), bytes);
+    await mutateIndex((index) => {
+      index.tokens.push(token);
+    });
+  } catch (err) {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    throw err;
+  }
+  return token;
+}
+
+export async function renameToken(id: unknown, name: unknown): Promise<boolean> {
+  if (!isTokenLibraryId(id) || typeof name !== 'string') return false;
+  const trimmed = name.trim().slice(0, MAX_NAME_LENGTH);
+  if (!trimmed) return false;
+  return mutateIndex((index) => {
+    const token = index.tokens.find((entry) => entry.id === id);
+    if (!token) return false;
+    token.name = trimmed;
+    return true;
+  });
+}
+
+/**
+ * Keep the size a token of this picture was last given: a creature size in
+ * squares on a map with a grid, or a radius in map pixels on one without.
+ */
+export async function setTokenSize(id: unknown, size: unknown): Promise<boolean> {
+  if (!isTokenLibraryId(id) || !size || typeof size !== 'object') return false;
+  const { squares, radius } = size as Record<string, unknown>;
+  const validSquares = TOKEN_SIZES.some((entry) => entry.squares === squares);
+  const validRadius =
+    typeof radius === 'number' &&
+    Number.isInteger(radius) &&
+    radius >= MIN_TOKEN_RADIUS &&
+    radius <= MAX_TOKEN_RADIUS;
+  if (validSquares === validRadius) return false;
+  return mutateIndex((index) => {
+    const token = index.tokens.find((entry) => entry.id === id);
+    if (!token) return false;
+    if (validSquares) {
+      if (token.squares === squares) return false;
+      token.squares = squares as number;
+    } else {
+      if (token.radius === radius) return false;
+      token.radius = radius as number;
+    }
+    return true;
+  });
+}
+
+/**
+ * Remove a token picture from the library. Tokens of it already on maps stay:
+ * they are drawn as plain tokens from then on.
+ */
+export async function removeToken(id: unknown): Promise<boolean> {
+  if (!isTokenLibraryId(id)) return false;
+  return removeEntry(
+    tokenDir(id),
+    (index) => index.tokens.some((entry) => entry.id === id),
+    (index) => {
+      index.tokens = index.tokens.filter((entry) => entry.id !== id);
+    },
+  );
+}
+
 /**
  * Remove a map or handout: its folder first, then its index entry. The folder
  * is renamed aside before anything else changes. Windows refuses that while a
@@ -248,7 +353,9 @@ export async function removeLeftovers(): Promise<void> {
     const backupName = `${path.basename(INDEX_FILE())}${CORRUPT_INDEX_SUFFIX}`;
     const damagedBefore = (await fs.readdir(LIBRARY_DIR())).some((name) => name.startsWith(backupName));
     if (!damagedBefore && Array.isArray(parsed.maps) && Array.isArray(parsed.handouts)) {
-      listed = new Set([...parsed.maps, ...parsed.handouts].map((entry) => entry?.id));
+      // An index from before tokens lists none
+      const tokens = Array.isArray(parsed.tokens) ? parsed.tokens : [];
+      listed = new Set([...parsed.maps, ...parsed.handouts, ...tokens].map((entry) => entry?.id));
     }
   } catch {
     // No index, or a damaged one: only delete folders that were set aside
@@ -257,6 +364,7 @@ export async function removeLeftovers(): Promise<void> {
   const places: [string, string][] = [
     [LIBRARY_DIR(), MAP_ID_PREFIX],
     [handoutsDir(), HANDOUT_ID_PREFIX],
+    [tokensDir(), TOKEN_ID_PREFIX],
   ];
   for (const [parent, prefix] of places) {
     let names: string[];
@@ -651,6 +759,7 @@ export async function saveMapView(id: unknown, value: unknown): Promise<boolean>
     if (Array.isArray(view.circles)) map.circles = normalizeAreas(view.circles);
     if (Array.isArray(view.rooms)) map.rooms = normalizeRooms(view.rooms);
     if (Array.isArray(view.markers)) map.markers = normalizeMarkers(view.markers);
+    if (Array.isArray(view.tokens)) map.tokens = normalizeTokens(view.tokens);
     if (isTimeOfDay(view.timeOfDay)) map.timeOfDay = view.timeOfDay;
     const brightness = parseBrightness(view.brightness);
     if (brightness !== undefined) map.brightness = brightness;
@@ -700,7 +809,7 @@ export async function removeMap(id: unknown): Promise<boolean> {
 }
 
 /**
- * Remove every map and handout, to start a new project; the settings stay.
+ * Remove every map, handout and token picture, to start a new project; the settings stay.
  * Each goes as a single removal does, so one whose file is still in use stays
  * listed with its files: `left` counts those.
  */
@@ -708,10 +817,12 @@ export async function clearLibrary(): Promise<{ left: number }> {
   const ids = await withIndex((index) => ({
     maps: index.maps.map((entry) => entry.id),
     handouts: index.handouts.map((entry) => entry.id),
+    tokens: index.tokens.map((entry) => entry.id),
   }));
   let left = 0;
   for (const id of ids.maps) if (!(await removeMap(id))) left += 1;
   for (const id of ids.handouts) if (!(await removeHandout(id))) left += 1;
+  for (const id of ids.tokens) if (!(await removeToken(id))) left += 1;
   return { left };
 }
 

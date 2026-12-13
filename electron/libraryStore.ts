@@ -10,6 +10,7 @@
 //   <userData>/library/<id>/effects.png      painted effect layer (only once used)
 //   <userData>/library/<id>/scene.json       walls, doors and lights (Universal VTT maps)
 //   <userData>/library/handouts/<id>/...     handouts, same layout
+//   <userData>/library/tokens/<id>/image.png token pictures, shrunk when added
 
 import { app } from 'electron';
 import path from 'node:path';
@@ -20,12 +21,14 @@ import type {
   LibrarySettings,
   LibrarySnapshot,
   MapEntryMeta,
+  TokenMeta,
 } from '../src/types/map';
 import { DEFAULT_SETTINGS, isLibraryId, normalizeSettings } from '../src/lib/settings';
-import { EXTENSIONS } from './mediaFiles';
+import { detectExt, EXTENSIONS, isCompletePng, readImageSize } from './mediaFiles';
 import { type AreaReport, normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
 import { normalizeMarkers } from '../src/lib/markers';
+import { isTokenLibraryId, MAX_TOKEN_PICTURE, normalizeTokens, TOKEN_ID_PREFIX } from '../src/lib/tokens';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
 import { normalizeGrid } from '../src/lib/grid';
 
@@ -79,18 +82,38 @@ export async function moveLibraryFromOldName(): Promise<void> {
 }
 export const mapDir = (id: string) => path.join(LIBRARY_DIR(), id);
 
-// Ids are prefixed by kind, so the media protocol can tell maps from handouts
+// Ids are prefixed by kind, so the media protocol can tell maps, handouts and token pictures apart
 export const MAP_ID_PREFIX = 'm_';
 export const HANDOUT_ID_PREFIX = 'h_';
+export { TOKEN_ID_PREFIX };
 export const newId = (prefix: string) =>
   `${prefix}${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 export const isHandoutId = (id: string) => id.startsWith(HANDOUT_ID_PREFIX);
+export const isTokenId = (id: string) => id.startsWith(TOKEN_ID_PREFIX);
 
 /** The longest name a map or handout keeps, however it got it. */
 export const MAX_NAME_LENGTH = 80;
 
 export const handoutsDir = () => path.join(LIBRARY_DIR(), 'handouts');
 export const handoutDir = (id: string) => path.join(handoutsDir(), id);
+export const tokensDir = () => path.join(LIBRARY_DIR(), 'tokens');
+export const tokenDir = (id: string) => path.join(tokensDir(), id);
+/** A token picture's file: always a PNG, made when it was added */
+export const TOKEN_FILE = 'image.png';
+/** A token picture is a PNG of at most MAX_TOKEN_PICTURE pixels across: far smaller than this */
+const MAX_TOKEN_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The size of a token picture, or null when `bytes` aren't one: a complete
+ * PNG of at most MAX_TOKEN_PICTURE pixels across. Read from its header, so
+ * nothing is decoded here.
+ */
+export function tokenPictureSize(bytes: Buffer): { width: number; height: number } | null {
+  if (bytes.length === 0 || bytes.length > MAX_TOKEN_BYTES) return null;
+  if (detectExt(bytes) !== 'png' || !isCompletePng(bytes)) return null;
+  const size = readImageSize(bytes, 'png');
+  return size && size.width <= MAX_TOKEN_PICTURE && size.height <= MAX_TOKEN_PICTURE ? size : null;
+}
 
 /** Errors Windows gives while another program (antivirus, the search indexer) has a file open. */
 export const IN_USE_CODES = ['EBUSY', 'EPERM', 'EACCES'];
@@ -149,6 +172,7 @@ export interface IndexShape {
   settings: LibrarySettings;
   maps: MapEntryMeta[];
   handouts: HandoutMeta[];
+  tokens: TokenMeta[];
 }
 
 /** A damaged index is copied to `index.json.corrupt-<time>` before anything replaces it. */
@@ -160,7 +184,12 @@ const INDEX_READ_RETRIES = 3;
 /** The index as it was before the last save, to fall back on if index.json is damaged. */
 const PREVIOUS_INDEX = () => `${INDEX_FILE()}.prev`;
 
-const emptyIndex = (): IndexShape => ({ settings: { ...DEFAULT_SETTINGS }, maps: [], handouts: [] });
+const emptyIndex = (): IndexShape => ({
+  settings: { ...DEFAULT_SETTINGS },
+  maps: [],
+  handouts: [],
+  tokens: [],
+});
 
 /** What the last damaged index was replaced with, until the GM window is told. */
 let indexDamage: IndexDamage | null = null;
@@ -250,6 +279,11 @@ function parseIndex(raw: string): IndexShape {
         // In quarter turns, as the player screen shows handouts
         rotation: normalizeRotation(typeof entry.rotation === 'number' ? entry.rotation : 0),
       })),
+    // None in libraries from before tokens
+    tokens: (Array.isArray(parsed.tokens) ? parsed.tokens : []).flatMap((entry) => {
+      const token = parseTokenMeta(entry);
+      return token ? [token] : [];
+    }),
     // Drop entries with a malformed id so a bad file can't escape the dir
     maps: (parsed.maps ?? [])
       .filter((m) => m && isLibraryId(m.id))
@@ -258,6 +292,26 @@ function parseIndex(raw: string): IndexShape {
         mediaType: m.mediaType === 'video' ? 'video' : 'image',
         ...mapValuesFrom(m as unknown as Record<string, unknown>),
       })),
+  };
+}
+
+const positiveOr = (value: unknown, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+
+/** A token picture's index entry, checked; null when its id isn't one. */
+export function parseTokenMeta(value: unknown): TokenMeta | null {
+  const entry = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (!isTokenLibraryId(entry.id)) return null;
+  const name = typeof entry.name === 'string' ? entry.name.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const { squares, radius } = entry;
+  return {
+    id: entry.id,
+    name: name || 'Token',
+    width: positiveOr(entry.width, 1),
+    height: positiveOr(entry.height, 1),
+    addedAt: positiveOr(entry.addedAt, 0),
+    ...(typeof squares === 'number' && Number.isFinite(squares) && squares > 0 ? { squares } : {}),
+    ...(typeof radius === 'number' && Number.isFinite(radius) && radius > 0 ? { radius } : {}),
   };
 }
 
@@ -364,10 +418,11 @@ export function sortMaps(maps: MapEntryMeta[], settings: LibrarySettings): MapEn
 }
 
 export async function loadSnapshot(): Promise<LibrarySnapshot> {
-  const { settings, maps, handouts } = await withIndex((index) => index);
+  const { settings, maps, handouts, tokens } = await withIndex((index) => index);
   sortMaps(maps, settings);
   handouts.sort((a, b) => b.addedAt - a.addedAt);
-  return { maps, handouts, settings };
+  tokens.sort((a, b) => b.addedAt - a.addedAt);
+  return { maps, handouts, tokens, settings };
 }
 
 /**
@@ -398,6 +453,7 @@ export type MapValues = Pick<
   | 'circles'
   | 'rooms'
   | 'markers'
+  | 'tokens'
   | 'timeOfDay'
   | 'brightness'
 >;
@@ -426,6 +482,7 @@ export function mapValuesFrom(raw: Record<string, unknown>, areas?: AreaReport):
     circles: normalizeAreas(raw.circles, areas),
     rooms: normalizeRooms(raw.rooms),
     markers: normalizeMarkers(raw.markers),
+    tokens: normalizeTokens(raw.tokens),
     timeOfDay: isTimeOfDay(raw.timeOfDay) ? raw.timeOfDay : DEFAULT_TIME_OF_DAY,
     brightness: parseBrightness(raw.brightness) ?? DEFAULT_BRIGHTNESS,
   };
@@ -453,6 +510,17 @@ export async function resolveHandoutPath(id: unknown): Promise<string | null> {
     }
   }
   return null;
+}
+
+export async function resolveTokenPath(id: unknown): Promise<string | null> {
+  if (!isTokenLibraryId(id)) return null;
+  const file = path.join(tokenDir(id), TOKEN_FILE);
+  try {
+    await fs.access(file);
+    return file;
+  } catch {
+    return null;
+  }
 }
 
 export async function resolveMapMediaPath(id: unknown): Promise<string | null> {

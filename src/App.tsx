@@ -23,6 +23,7 @@ export function App() {
     <div className="flex h-full bg-ground text-ink">
       <MapLibraryPanel
         library={gm.library}
+        tokens={gm.tokens}
         playerScreen={playerScreen}
         hidden={!gm.settings.showLibrary || gm.settings.interfaceHidden}
       />
@@ -32,6 +33,7 @@ export function App() {
         <div className={gm.settings.interfaceHidden ? 'hidden' : 'contents'}>
           <Toolbar
             tools={gm.tools}
+            tokens={gm.tokens}
             settings={gm.settings}
             app={gm.app}
             playerView={gm.playerView}

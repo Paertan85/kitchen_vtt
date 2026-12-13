@@ -1,6 +1,6 @@
 # The `.kitchenvtt` project file
 
-A project file holds a whole Kitchen VTT library in one file: maps, handouts, fog, painted effects, spell areas and the player screen setup. **Menu (☰) → Export project…** writes one; **Menu (☰) → Import project…** reads one.
+A project file holds a whole Kitchen VTT library in one file: maps, handouts, token pictures, fog, painted effects, spell areas, tokens and the player screen setup. **Menu (☰) → Export project…** writes one; **Menu (☰) → Import project…** reads one.
 
 Until the app was renamed from Mini VTT, project files ended in `.minivtt`. That is the same format, and those files still import; the `"mini-vtt-project"` in every manifest stays from that name too.
 
@@ -9,9 +9,9 @@ This page explains how to create one yourself, by hand or from your own program.
 ## In short
 
 - A `.kitchenvtt` file is a **ZIP archive**.
-- At its top is **`manifest.json`**, which lists the maps and handouts and names their files.
+- At its top is **`manifest.json`**, which lists the maps, handouts and token pictures and names their files.
 - The images and videos are files in the same archive.
-- Only three things are required: `"format"`, `"version"`, and at least one map or handout with a `"media"` file. Everything else is optional and has a default.
+- Only three things are required: `"format"`, `"version"`, and at least one map, handout or token picture with a `"media"` file. Everything else is optional and has a default.
 
 ## Make a project file in four steps
 
@@ -112,6 +112,10 @@ Every field Kitchen VTT understands, filled in. All of them are explained in [Fi
       ],
       "rooms": [{ "id": "hall", "x": 200, "y": 300, "width": 800, "height": 500, "name": "Great hall" }],
       "markers": [{ "id": "ogre", "x": 1450, "y": 950, "radius": 100, "color": "red", "letter": "O" }],
+      "tokens": [
+        { "id": "gob1", "token": 1, "x": 1250, "y": 650, "radius": 50, "name": "Goblin", "color": "red" },
+        { "id": "p1", "x": 1350, "y": 650, "radius": 50, "name": "1", "color": "blue", "defeated": true }
+      ],
       "timeOfDay": "night",
       "brightness": 0.8
     }
@@ -125,7 +129,8 @@ Every field Kitchen VTT understands, filled in. All of them are explained in [Fi
       "height": 1600,
       "rotation": 270
     }
-  ]
+  ],
+  "tokens": [{ "name": "Goblin", "media": "tokens/1/media.png", "width": 256, "height": 256, "squares": 1 }]
 }
 ```
 
@@ -139,6 +144,7 @@ maps/1/fog.png
 maps/1/effects.png
 handouts/1/media.jpg
 handouts/1/thumb.png
+tokens/1/media.png
 ```
 
 ## Checklist
@@ -159,7 +165,7 @@ To check a manifest, validate it against [`project-manifest.schema.json`](projec
 
 Positions and sizes use these units:
 
-- **Map pixels**: pixels of the original image (or video frame), with x to the right and y down, before rotation or mirroring. Used by spell areas, fog rooms, markers and the grid.
+- **Map pixels**: pixels of the original image (or video frame), with x to the right and y down, before rotation or mirroring. Used by spell areas, fog rooms, markers, tokens and the grid.
 - **`pan`** is the exception: it is in pixels of the map as shown, after rotation.
 - **Feet** for spell area sizes. The map's `grid` turns feet into pixels.
 - **Degrees** for rotations and angles. Rotations turn clockwise. An angle of 0 points right, and as y grows downward, larger angles turn clockwise.
@@ -172,6 +178,7 @@ Positions and sizes use these units:
 | `version`    | yes      | `2`. See [Compatibility](#compatibility) for when it changes.                                      |
 | `maps`       | \*       | The maps, top of the library first.                                                                |
 | `handouts`   | \*       | The handouts, top of the library first.                                                            |
+| `tokens`     | \*       | The token pictures, newest first. A map's tokens name them by their place here, counted from 1.    |
 | `settings`   | no       | The player screen setup, below.                                                                    |
 | `generator`  | no       | Your app's name and version, like `"My Map Tool 1.0"`. Shown to users when a file can't be opened. |
 | `exportedAt` | no       | When the file was written, in milliseconds since 1970 (UTC).                                       |
@@ -211,6 +218,7 @@ All optional. They are only taken over when the library being imported into is e
 | `circles`          | none            | Spell areas, below, at most 50. (Named after the first shape, the circle.)                   |
 | `rooms`            | none            | Fog rooms, below, at most 100. Only the GM sees them.                                        |
 | `markers`          | none            | Markers, below, at most 100. Only the GM sees them.                                          |
+| `tokens`           | none            | Tokens, below, at most 100, bottom first. Players see those that aren't hidden.              |
 | `timeOfDay`        | `"day"`         | `"day"`, `"dawn"`, `"dusk"` or `"night"`: dawn, dusk and night tint and darken the map.      |
 | `brightness`       | `1`             | How bright the player screen shows the map, `0.2` to `1`.                                    |
 
@@ -261,6 +269,33 @@ A round mark the GM puts on the map to plan with, such as where enemies will app
 | `color`  | `"red"`  | `"red"`, `"blue"`, `"green"` or `"yellow"`.                                                                 |
 | `letter` | none     | One capital letter, `A` to `Z`, shown in its middle.                                                        |
 
+### A token
+
+A figure on the map that players see: a token picture, or without one a plain disc of its colour with its name in it. On the player screen it is drawn under the fog, so a token in a fogged part isn't seen.
+
+| Field       | Default  | Value                                                                                                                                                                                        |
+| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | required | 1 to 32 of `A–Z a–z 0–9 _ -`, unique on its map.                                                                                                                                             |
+| `x`, `y`    | required | The centre, in pixels of the unrotated map.                                                                                                                                                  |
+| `radius`    | required | In pixels of the unrotated map, more than 0. On a map with a grid, half the width of the squares it covers.                                                                                  |
+| `token`     | none     | Its picture: a place in the manifest's `tokens`, counted from 1. Without one, or if that picture isn't there, a plain token.                                                                 |
+| `name`      | none     | Up to 40 characters. The GM always sees it; players only with `nameShown`.                                                                                                                   |
+| `color`     | `"none"` | `"none"`, `"white"`, `"red"`, `"blue"`, `"green"` or `"yellow"`: a picture's ring, or a plain token's colour. With `"none"` a picture shows whole, not cut round, and a plain token is grey. |
+| `rotation`  | `0`      | How far its picture is turned: `0` to `315`, in steps of 45, clockwise.                                                                                                                      |
+| `hidden`    | `false`  | Players don't see it.                                                                                                                                                                        |
+| `defeated`  | `false`  | Drawn greyed and crossed out.                                                                                                                                                                |
+| `nameShown` | `false`  | Players see its name.                                                                                                                                                                        |
+
+### A token picture
+
+| Field             | Default          | Value                                                                                                                    |
+| ----------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `media`           | required         | Path of a PNG in the archive, at most 512 pixels across. A picture that isn't one is skipped.                            |
+| `name`            | "Imported token" | Shown in the library, and the name a new token of it gets.                                                               |
+| `width`, `height` | measured         | The picture's size in pixels.                                                                                            |
+| `squares`         | none             | The size a token of it was last given on a map with a grid: `0.5` Tiny, `1` Medium, `2` Large, `3` Huge, `4` Gargantuan. |
+| `radius`          | none             | The size a token of it was last given on a map without a grid, in map pixels, `10` to `600`.                             |
+
 ### A handout
 
 | Field             | Default            | Value                                                       |
@@ -277,6 +312,7 @@ A round mark the GM puts on the map to plan with, such as where enemies will app
 - **Fog mask** (`fog`): a PNG, opaque where the map is hidden and transparent where it is revealed. It is stretched over the whole map, so any size works; Kitchen VTT writes up to 1920 pixels on the long edge.
 - **Effects** (`effects`): a PNG of coloured paint on a transparent background, stretched over the whole map and shown under the fog at the opacity set in the app's settings (35% unless changed). Kitchen VTT writes up to 1024 pixels on the long edge.
 - **Thumbnails** (`thumb`): PNGs, up to 240 pixels wide. Leave them out and Kitchen VTT makes its own.
+- **Token pictures**: PNGs of at most 512 pixels on the long edge. Kitchen VTT shrinks a picture to that size when it is added to the library, so every copy of the token shares one small image.
 
 ### Scenes
 

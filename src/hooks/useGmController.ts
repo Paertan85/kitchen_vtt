@@ -1,8 +1,9 @@
 // The GM window's state and what can be done with it, apart from how it is
 // laid out (App.tsx). It owns the library and the loaded map's state and wires
 // the pieces together: the fog lives in useFog, the painted effects in
-// useEffectLayer, the spell areas in useAreas, the markers in useMarkers. The keyboard shortcuts are
-// handled here too; their keys are in lib/shortcuts.ts.
+// useEffectLayer, the spell areas in useAreas, the markers in useMarkers, the tokens in useTokens
+// (their pictures in useTokenLibrary). The keyboard shortcuts are handled here too; their keys are
+// in lib/shortcuts.ts.
 //
 // The window gets it in groups (library, tools, player view…), each the same
 // object until one of its values changes and with actions of a fixed identity,
@@ -24,6 +25,7 @@ import type {
   MapEntryMeta,
   MapGrid,
   MapPan,
+  MapToken,
   MapView,
   MarkerColor,
   MediaType,
@@ -32,6 +34,8 @@ import type {
   PlayerScreenOption,
   Point,
   RulerState,
+  TokenColor,
+  TokenMeta,
 } from '../types/map';
 import { forgetThumb } from '../components/MapLibraryPanel';
 import type { FogShape, MapStageProps, Tool, ViewControls, WallMode } from '../components/MapStage';
@@ -45,6 +49,9 @@ import { useAreas } from './useAreas';
 import { useLoadedMap } from './useLoadedMap';
 import { useRoomEdits } from './useRoomEdits';
 import { useMarkers } from './useMarkers';
+import { useTokens, type TokenFlag } from './useTokens';
+import { useTokenLibrary } from './useTokenLibrary';
+import { toPlayerTokens } from '../lib/tokens';
 import { useScene } from './useScene';
 import { usePlayerOverlays } from './usePlayerOverlays';
 import { useLightingSync } from './useLightingSync';
@@ -326,6 +333,9 @@ export interface GmSettings {
   /** House rule: a cone always covers the square nearest its tip, outside the caster's */
   coneTipSquare: boolean;
   toggleConeTipSquare: () => void;
+  /** Players see a token move while the GM drags it; off, once it is let go */
+  liveTokenDrag: boolean;
+  toggleLiveTokenDrag: () => void;
   /** The player screen's diagonal, for the true-scale grid; null when not set */
   screenDiagonal: number | null;
   setScreenDiagonal: (diagonal: number | null) => void;
@@ -375,6 +385,43 @@ export interface GmDialogs {
   setShowWelcome: (show: boolean) => void;
 }
 
+/** The Tokens tool and the token library: what the toolbar and the library's Tokens tab show and do. */
+export interface GmTokens {
+  /** Whether the Tokens tool is in the tool rail; the library's Tokens tab shows only then */
+  shown: boolean;
+  /** The library's token pictures, newest first */
+  pictures: TokenMeta[];
+  selectedPictureId: string | null;
+  selectPicture: (id: string) => void;
+  /** Pictures picked, dropped or pasted: each is shrunk and kept in the library */
+  addPictures: (files: File[]) => void;
+  renamePicture: (id: string, name: string) => void;
+  /** Asks first; tokens of it already on maps stay, as plain tokens */
+  removePicture: (id: string) => void;
+  /** A token of the picture in the middle of the player view (a double-click on its card) */
+  placePicture: (id: string) => void;
+  /** A plain token, of the tool's colour and size, in the middle of the player view */
+  addPlain: () => void;
+  /** The tool's colour, and the selected token's ring (or disc) */
+  color: TokenColor;
+  setColor: (color: TokenColor) => void;
+  /** Its size: a creature size in squares on a map with a grid (hasGrid), else a radius in map pixels */
+  size: number;
+  setSize: (size: number) => void;
+  hasGrid: boolean;
+  /** The selected token, or null */
+  selected: MapToken | null;
+  /** Whether the selected token shows a library picture (else it is plain, or its picture is gone) */
+  selectedHasPicture: boolean;
+  setName: (name: string) => void;
+  setFlag: (flag: TokenFlag, on: boolean) => void;
+  rotate: () => void;
+  removeSelected: () => void;
+  /** Whether tokens keep to the grid's squares, on a map with a grid */
+  snap: boolean;
+  toggleSnap: () => void;
+}
+
 /** Measuring the loaded map's grid, while it goes on. */
 export interface GmCalibration {
   calibration: Calibration;
@@ -405,6 +452,7 @@ export interface GmCalibration {
 export interface GmController {
   library: GmLibrary;
   tools: GmTools;
+  tokens: GmTokens;
   playerView: GmPlayerView;
   playerScreen: GmPlayerScreen;
   settings: GmSettings;
@@ -446,6 +494,12 @@ interface PendingRestore {
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** "3 maps and 2 handouts", with ", and 4 tokens" when there are any. */
+const projectCounts = ({ maps, handouts, tokens }: { maps: number; handouts: number; tokens: number }) =>
+  tokens > 0
+    ? `${plural(maps, 'map')}, ${plural(handouts, 'handout')} and ${plural(tokens, 'token')}`
+    : `${plural(maps, 'map')} and ${plural(handouts, 'handout')}`;
 
 /** Resolves once React has rendered and the browser has painted. */
 const afterPaint = () =>
@@ -496,6 +550,7 @@ export function useGmController(): GmController {
     grid,
     rooms,
     markers,
+    tokens,
     timeOfDay,
     brightness,
     scene,
@@ -510,6 +565,7 @@ export function useGmController(): GmController {
     setGrid,
     setRooms,
     setMarkers,
+    setTokens,
     setTimeOfDay,
     setBrightness,
   } = loadedMap;
@@ -585,6 +641,10 @@ export function useGmController(): GmController {
     fogThroughWindows,
     // House rule: a cone never skips the square at its tip
     coneTipSquare,
+    // Whether tokens keep to the grid's squares (the Tokens tool's Snap)
+    tokenSnap,
+    // Players see a token move while it is dragged, not only once it is let go
+    liveTokenDrag,
   } = settings;
   // Fog strokes and shapes stop at the map's walls and closed doors, and at
   // its windows unless the setting lets the fog through them
@@ -606,6 +666,21 @@ export function useGmController(): GmController {
 
   // ─── Markers (per map, part of the loaded map; saved with its view) ──────────
   const markerTool = useMarkers(currentMapId, markers, setMarkers, grid);
+
+  // ─── Tokens (per map, part of the loaded map; saved with its view) ───────────
+  const tokenLibrary = useTokenLibrary();
+  const { setPictures: setTokenPictures, hasPicture: hasTokenPicture } = tokenLibrary;
+  const tokenTool = useTokens(
+    currentMapId,
+    tokens,
+    setTokens,
+    grid,
+    !!grid && tokenSnap,
+    tokenLibrary.pictures,
+    tokenLibrary.rememberSize,
+  );
+  const { edits: tokenEdits, selected: selectedToken } = tokenTool;
+  const selectedTokenId = selectedToken?.id ?? null;
 
   // ─── Walls and doors (per map, part of the loaded map; saved as they change) ─
   const markHasScene = useCallback(
@@ -684,8 +759,9 @@ export function useGmController(): GmController {
     }
     setMaps(snapshot.maps);
     setHandouts(snapshot.handouts);
+    setTokenPictures(snapshot.tokens);
     return snapshot;
-  }, [api]);
+  }, [api, setTokenPictures]);
 
   // ─── Player frame (pan) ─────────────────────────────────────────────────────
   //
@@ -827,6 +903,7 @@ export function useGmController(): GmController {
       circles: areas,
       rooms,
       markers,
+      tokens,
       timeOfDay,
       brightness,
     };
@@ -846,6 +923,7 @@ export function useGmController(): GmController {
     areas,
     rooms,
     markers,
+    tokens,
     timeOfDay,
     brightness,
     saveView,
@@ -1134,11 +1212,7 @@ export function useGmController(): GmController {
       notify(result.error, 'error', { anchor });
       return;
     }
-    notify(
-      `Exported ${plural(result.maps, 'map')} and ${plural(result.handouts, 'handout')} to “${result.fileName}”`,
-      'info',
-      { anchor },
-    );
+    notify(`Exported ${projectCounts(result)} to “${result.fileName}”`, 'info', { anchor });
   };
 
   const handleImportProject = async () => {
@@ -1149,11 +1223,7 @@ export function useGmController(): GmController {
       notify(result.error, 'error', { anchor });
       return;
     }
-    notify(
-      `Imported ${plural(result.maps, 'map')} and ${plural(result.handouts, 'handout')} from “${result.fileName}”`,
-      'info',
-      { anchor },
-    );
+    notify(`Imported ${projectCounts(result)} from “${result.fileName}”`, 'info', { anchor });
     // What didn't come across, e.g. from a newer version or a fork of Kitchen VTT
     const leftOut = [
       result.skipped > 0 &&
@@ -1175,7 +1245,7 @@ export function useGmController(): GmController {
 
   const handleNewProject = async () => {
     const anchor = pressedControl();
-    if (maps.length === 0 && handouts.length === 0) {
+    if (maps.length === 0 && handouts.length === 0 && tokenLibrary.pictures.length === 0) {
       notify('The library is already empty: add maps and handouts to start your project.', 'info', {
         anchor,
       });
@@ -1183,7 +1253,7 @@ export function useGmController(): GmController {
     }
     const confirmed = await confirmAction({
       title: 'New project',
-      message: `Remove all ${plural(maps.length, 'map')} and ${plural(handouts.length, 'handout')} from the library, to start afresh? Their fog, effects and framing are deleted too. To keep them, export the project first. The original files aren’t affected, and your settings stay.`,
+      message: `Remove all ${projectCounts({ maps: maps.length, handouts: handouts.length, tokens: tokenLibrary.pictures.length })} from the library, to start afresh? Their fog, effects and framing are deleted too. To keep them, export the project first. The original files aren’t affected, and your settings stay.`,
       confirmLabel: 'Remove all',
       danger: true,
     });
@@ -1204,6 +1274,7 @@ export function useGmController(): GmController {
     for (const id of before) if (!kept.has(id)) forgetThumb(id);
     setSelectedMapId(null);
     setSelectedHandoutId(null);
+    tokenLibrary.setSelectedId(null);
     if (!result || result.left > 0) {
       notify(
         `Couldn’t remove ${result ? plural(result.left, 'item') : 'everything'}: a file is in use. If another program has it open, close it and choose New project again.`,
@@ -1331,6 +1402,16 @@ export function useGmController(): GmController {
   );
   // The squares alone: the areas' shapes are left out where their squares show
   const areaSquaresOnly = areaSquares === 'only' && areaGrid !== null;
+  // The tokens players see; one whose picture was removed from the library goes as a plain token
+  const playerTokens = useMemo(
+    () =>
+      toPlayerTokens(tokens).map((token) => {
+        if (!token.tokenId || hasTokenPicture(token.tokenId)) return token;
+        const { tokenId: _gone, ...plain } = token;
+        return plain;
+      }),
+    [tokens, hasTokenPicture],
+  );
 
   useEffect(() => {
     api?.sendMapState({
@@ -1344,6 +1425,7 @@ export function useGmController(): GmController {
       handoutRotation: activeHandout?.rotation ?? 0,
       ...overlayState,
       areas: playerAreas,
+      tokens: playerTokens,
       grid: playerGrid,
       gridStyle,
       areaGrid,
@@ -1365,6 +1447,7 @@ export function useGmController(): GmController {
     mirrorVertical,
     activeHandout,
     playerAreas,
+    playerTokens,
     playerGrid,
     gridStyle,
     areaGrid,
@@ -1723,9 +1806,13 @@ export function useGmController(): GmController {
     } else addArea(shape);
   };
 
-  /** A new area in the middle of what the players see, or of the map. */
-  const addArea = (shape: AreaShape) => {
-    if (!mediaSize) return;
+  /**
+   * Where something new goes (map pixels): the middle of what the players
+   * see, or of the map; but where the GM can see it appear when zoomed in on
+   * another part of the map.
+   */
+  const placeForNew = (): Point | null => {
+    if (!mediaSize) return null;
     const center =
       pan && frameSize
         ? orientedToMap({ x: pan.x + frameSize.w / 2, y: pan.y + frameSize.h / 2 }, mediaSize, {
@@ -1734,9 +1821,42 @@ export function useGmController(): GmController {
             mirrorVertical,
           })
         : { x: mediaSize.w / 2, y: mediaSize.h / 2 };
-    // Zoomed in on another part of the map, the GM would not see it appear
-    const view = viewControls.current;
-    spellAreas.add(shape, view?.placeInView(center) ?? center, effectKind, view?.displayScale ?? 1);
+    return viewControls.current?.placeInView(center) ?? center;
+  };
+
+  /** A new area in the middle of what the players see, or of the map. */
+  const addArea = (shape: AreaShape) => {
+    const at = placeForNew();
+    if (at) spellAreas.add(shape, at, effectKind, viewControls.current?.displayScale ?? 1);
+  };
+
+  /** A token in the middle of what the players see: of a library picture, or a plain one (null). */
+  const addTokenInView = (picture: TokenMeta | null) => {
+    const at = placeForNew();
+    if (!at) return;
+    if (tool !== 'tokens') changeTool('tokens');
+    tokenEdits.add(picture, at);
+  };
+
+  /** A library picture dropped on the map, at `at` (map pixels). */
+  const handleTokenDrop = (pictureId: string, at: Point) => {
+    const picture = tokenLibrary.pictures.find((entry) => entry.id === pictureId);
+    if (!picture || !toolShown('tokens')) return;
+    if (tool !== 'tokens') changeTool('tokens');
+    tokenLibrary.setSelectedId(picture.id);
+    tokenEdits.add(picture, at);
+  };
+
+  // Settings → Show tokens moving as you drag them: where a dragged token is
+  // goes to players at each move (pointer moves come at most once a frame).
+  // The main process passes it on only while players see this map.
+  const handleTokenDragMove = (id: string, center: Point) => {
+    if (liveTokenDrag && currentMapId) api?.sendTokenDrag({ mapId: currentMapId, id, ...center });
+  };
+  // A token dropped somewhere new goes to players with the tokens, which
+  // ends their drag; one put back where it was ends it here
+  const handleTokenDragEnd = (moved: boolean) => {
+    if (liveTokenDrag && !moved) api?.sendTokenDrag(null);
   };
 
   // The colour picked in the Spells tool also goes to the selected shape
@@ -1754,8 +1874,9 @@ export function useGmController(): GmController {
       setPingTool(null);
       if (next !== 'view' && next !== 'shapes') setSelectedAreaId(null);
       if (next !== 'markers') markerEdits.select(null);
+      if (next !== 'tokens') tokenEdits.select(null);
     },
-    [setSelectedAreaId, markerEdits],
+    [setSelectedAreaId, markerEdits, tokenEdits],
   );
 
   const handlePing = useCallback((at: Point) => api?.sendPing({ ...at, color: pingColor }), [api, pingColor]);
@@ -1831,15 +1952,17 @@ export function useGmController(): GmController {
     [],
   );
 
-  // Undo and redo apply to the layer of the active tool: effects, markers, walls, otherwise fog
+  // Undo and redo apply to the layer of the active tool: effects, markers, tokens, walls, otherwise fog
   const history =
     tool === 'effect'
       ? effects
       : tool === 'markers'
         ? markerTool.history
-        : tool === 'walls'
-          ? sceneTool.history
-          : fog;
+        : tool === 'tokens'
+          ? tokenTool.history
+          : tool === 'walls'
+            ? sceneTool.history
+            : fog;
   const viewControls = useRef<ViewControls | null>(null);
   const hasMap = !!mediaUrl;
 
@@ -1865,19 +1988,21 @@ export function useGmController(): GmController {
     // else go back to the View tool (the Measure tool's ruler takes Esc first)
     cancel: () => {
       if (calibration) return setCalibration(null);
-      if (selectedAreaId || selectedMarkerId) {
+      if (selectedAreaId || selectedMarkerId || selectedTokenId) {
         setSelectedAreaId(null);
         markerEdits.select(null);
+        tokenEdits.select(null);
         return;
       }
       if (tool === 'view' && pingTool) return setPingTool(null);
       if (tool === 'view') return false;
       changeTool('view');
     },
-    // A spell area, or in the Markers tool the selected marker
+    // A spell area, or in the Markers or Tokens tool the selected marker or token
     deleteArea: () => {
       if (selectedAreaId) return spellAreas.remove(selectedAreaId);
       if (tool === 'markers' && selectedMarkerId) return markerEdits.remove(selectedMarkerId);
+      if (tool === 'tokens' && selectedTokenId) return tokenEdits.remove(selectedTokenId);
       return false;
     },
     brushSize: (event) => hasMap && resizeBrush(event.key === ']' ? 1 : -1),
@@ -1922,6 +2047,7 @@ export function useGmController(): GmController {
     shapesTool: () => hasMap && toolShown('shapes') && changeTool('shapes'),
     measureTool: () => hasMap && toolShown('measure') && changeTool('measure'),
     markersTool: () => hasMap && toolShown('markers') && changeTool('markers'),
+    tokensTool: () => hasMap && toolShown('tokens') && changeTool('tokens'),
     gridTool: () => hasMap && toolShown('grid') && changeTool('grid'),
     blackout: () => overlays.toggleBlackout(),
     // A held H toggles once
@@ -2109,6 +2235,58 @@ export function useGmController(): GmController {
     ],
   );
 
+  const tokenActions = useHandlers({
+    selectPicture: (id: string) => tokenLibrary.setSelectedId(id),
+    addPictures: (files: File[]) => void tokenLibrary.add(files),
+    renamePicture: (id: string, name: string) => void tokenLibrary.rename(id, name),
+    removePicture: (id: string) => void tokenLibrary.remove(id),
+    placePicture: (id: string) => {
+      const picture = tokenLibrary.pictures.find((entry) => entry.id === id);
+      if (picture && hasMap) addTokenInView(picture);
+    },
+    addPlain: () => hasMap && addTokenInView(null),
+    setColor: tokenEdits.setColor,
+    setSize: tokenEdits.setSize,
+    setName: tokenEdits.setName,
+    setFlag: tokenEdits.setFlag,
+    rotate: () => tokenEdits.rotate(1),
+    removeSelected: () => {
+      if (selectedTokenId) tokenEdits.remove(selectedTokenId);
+    },
+    toggleSnap: () => updateSettings({ tokenSnap: !tokenSnap }),
+  });
+  const tokensShown = toolShown('tokens');
+  const { pictures: tokenPictures, selectedId: selectedPictureId } = tokenLibrary;
+  const { color: tokenColor, size: tokenSize } = tokenTool;
+  const hasGrid = !!grid;
+  const selectedHasPicture = !!selectedToken?.tokenId && hasTokenPicture(selectedToken.tokenId);
+  const tokensGroup = useMemo<GmTokens>(
+    () => ({
+      shown: tokensShown,
+      pictures: tokenPictures,
+      selectedPictureId,
+      color: tokenColor,
+      size: tokenSize,
+      hasGrid,
+      selected: selectedToken,
+      selectedHasPicture,
+      snap: tokenSnap,
+      ...tokenActions,
+    }),
+    [
+      tokensShown,
+      tokenPictures,
+      selectedPictureId,
+      tokenColor,
+      tokenSize,
+      hasGrid,
+      selectedToken,
+      selectedHasPicture,
+      tokenSnap,
+      tokenActions,
+    ],
+  );
+
   const playerViewActions = useHandlers({
     setZoom: (next: number) => setZoom(clampZoom(next)),
     setTimeOfDay: (time: TimeOfDay) => hasMap && setTimeOfDay(time),
@@ -2194,6 +2372,7 @@ export function useGmController(): GmController {
     toggleLighting: handleToggleLighting,
     toggleFogThroughWindows: handleToggleFogThroughWindows,
     toggleConeTipSquare: handleToggleConeTipSquare,
+    toggleLiveTokenDrag: () => updateSettings({ liveTokenDrag: !liveTokenDrag }),
     setScreenDiagonal: (diagonal: number | null) => updateSettings({ playerScreenDiagonal: diagonal }),
     setGridSize: (size: number) => updateSettings({ gridSize: size }),
     setPortraitRotation: (value: number) => updateSettings({ portraitRotation: value }),
@@ -2224,6 +2403,7 @@ export function useGmController(): GmController {
       showLighting,
       fogThroughWindows,
       coneTipSquare,
+      liveTokenDrag,
       screenDiagonal,
       gridSize,
       portraitRotation,
@@ -2254,6 +2434,7 @@ export function useGmController(): GmController {
       showLighting,
       fogThroughWindows,
       coneTipSquare,
+      liveTokenDrag,
       screenDiagonal,
       gridSize,
       portraitRotation,
@@ -2396,6 +2577,14 @@ export function useGmController(): GmController {
     markerColor,
     markerRadius: markerTool.radius,
     markerEdits,
+    tokens,
+    selectedTokenId,
+    tokenSnap: !!grid && tokenSnap,
+    tokenEdits,
+    hasTokenPicture,
+    onTokenDragMove: handleTokenDragMove,
+    onTokenDragEnd: handleTokenDragEnd,
+    onTokenDrop: toolShown('tokens') ? handleTokenDrop : null,
     scene,
     sceneEdits: sceneTool.edits,
     wallMode,
@@ -2418,6 +2607,7 @@ export function useGmController(): GmController {
   return {
     library,
     tools,
+    tokens: tokensGroup,
     playerView,
     playerScreen,
     settings: settingsGroup,

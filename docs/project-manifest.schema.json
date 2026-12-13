@@ -7,7 +7,8 @@
   "required": ["format", "version"],
   "anyOf": [
     { "required": ["maps"], "properties": { "maps": { "type": "array", "minItems": 1 } } },
-    { "required": ["handouts"], "properties": { "handouts": { "type": "array", "minItems": 1 } } }
+    { "required": ["handouts"], "properties": { "handouts": { "type": "array", "minItems": 1 } } },
+    { "required": ["tokens"], "properties": { "tokens": { "type": "array", "minItems": 1 } } }
   ],
   "properties": {
     "format": { "const": "mini-vtt-project" },
@@ -37,6 +38,12 @@
       "maxItems": 10000,
       "items": { "$ref": "#/$defs/handout" },
       "description": "In library order, top first."
+    },
+    "tokens": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/tokenPicture" },
+      "description": "Token pictures, in library order, newest first. A map's tokens name them by their place here, counted from 1."
     },
     "extensions": { "$ref": "#/$defs/extensions" }
   },
@@ -154,6 +161,12 @@
           "items": { "$ref": "#/$defs/marker" },
           "description": "Round marks the GM put on the map to plan with; only the GM sees them."
         },
+        "tokens": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/token" },
+          "description": "Figures on the map that players see (unless hidden), bottom first."
+        },
         "timeOfDay": {
           "enum": ["day", "dawn", "dusk", "night"],
           "description": "Dawn, dusk and night tint and darken the map on the player screen. Default \"day\"."
@@ -253,6 +266,67 @@
           "type": "string",
           "pattern": "^[A-Z]$",
           "description": "One capital letter, shown in its middle. None when left out."
+        }
+      }
+    },
+    "token": {
+      "type": "object",
+      "required": ["id", "x", "y", "radius"],
+      "description": "In pixels of the unrotated map. Drawn under the fog on the player screen, so a token in a fogged part isn't seen.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$", "description": "Unique on its map." },
+        "token": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its picture: a place in the manifest's tokens, counted from 1. Without one (or one that isn't there), a plain token: a disc of its colour with its name."
+        },
+        "x": { "type": "number", "description": "The centre." },
+        "y": { "type": "number" },
+        "radius": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "On a grid, half the squares it covers: a Medium creature's is half a square."
+        },
+        "name": { "type": "string", "maxLength": 40, "description": "Default none." },
+        "color": {
+          "enum": ["none", "white", "red", "blue", "green", "yellow"],
+          "description": "A picture's ring, or a plain token's colour. \"none\": a picture shows whole, not cut round; a plain token is grey. Default \"none\"."
+        },
+        "rotation": {
+          "enum": [0, 45, 90, 135, 180, 225, 270, 315],
+          "description": "How far its picture is turned, in degrees clockwise. Default 0."
+        },
+        "hidden": { "type": "boolean", "description": "Players don't see it. Default false." },
+        "defeated": { "type": "boolean", "description": "Drawn greyed and crossed out. Default false." },
+        "nameShown": {
+          "type": "boolean",
+          "description": "Players see its name; the GM always does. Default false."
+        }
+      }
+    },
+    "tokenPicture": {
+      "type": "object",
+      "required": ["media"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Shown in the library, and the name a new token of it gets."
+        },
+        "media": {
+          "$ref": "#/$defs/path",
+          "description": "A PNG of at most 512 pixels across. A picture that isn't one is skipped."
+        },
+        "width": { "type": "integer", "minimum": 1, "maximum": 512, "description": "Pixels." },
+        "height": { "type": "integer", "minimum": 1, "maximum": 512, "description": "Pixels." },
+        "squares": {
+          "enum": [0.5, 1, 2, 3, 4],
+          "description": "The size a token of it was last given on a map with a grid: Tiny, Medium, Large, Huge or Gargantuan."
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 600,
+          "description": "The size a token of it was last given on a map without a grid, in pixels of the map."
         }
       }
     },

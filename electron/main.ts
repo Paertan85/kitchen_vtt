@@ -9,6 +9,7 @@ import { delayedMapSave } from './delayedSave.js';
 import { pickPlayerDisplay, placementOn, PLAYER_WINDOW, screenOptions } from './playerPlacement.js';
 import { MAX_RULER_POINTS, isGridColor, isGridWidth, isMovementRule } from '../src/lib/grid';
 import { normalizeDrawnAreas } from '../src/lib/areas';
+import { normalizePlayerTokens } from '../src/lib/tokens';
 import type {
   AreaGrid,
   EffectSnapshot,
@@ -28,6 +29,7 @@ import type {
   PlayerScreenOption,
   Slideshow,
   SlideshowListing,
+  TokenDrag,
 } from '../src/types/map';
 import { mediaUrlOf } from '../src/lib/media';
 import { isKillPhrase } from '../src/lib/killScreen';
@@ -379,6 +381,7 @@ function normalizeMapState(value: unknown): MapState | null {
     // Only over the blackout or slideshow
     hint: blackout || slideshow ? normalizeLoadingHint(state.hint) : null,
     areas: normalizeDrawnAreas(state.areas),
+    tokens: normalizePlayerTokens(state.tokens),
     grid: normalizePlayerGrid(state.grid),
     gridStyle: normalizeGridStyle(state.gridStyle),
     areaGrid: normalizeAreaGrid(state.areaGrid),
@@ -532,6 +535,7 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   mirrorHorizontal: 'held',
   mirrorVertical: 'held',
   areas: 'held',
+  tokens: 'held',
   grid: 'held',
   // How the grid looks is a setting, not part of the held map
   gridStyle: 'live',
@@ -584,9 +588,10 @@ const shownSync = (): PlayerSync =>
 ipcMain.on('player:hold', (_event, hold: unknown) => {
   if (hold === true && !held) {
     held = { ...latest };
-    // The ruler and the ping dot belong to the GM's map
+    // The ruler, the ping dot and a token being dragged belong to the GM's map
     sendToPlayer('ruler:update', null);
     sendToPlayer('ping:dot', null);
+    sendToPlayer('tokens:drag', null);
   } else if (hold === false && held) {
     const changed = heldChanged(held);
     held = null;
@@ -661,6 +666,23 @@ ipcMain.on('ping:dot', (_event, value: unknown) => {
   else {
     const dot = normalizePing(value);
     if (dot && !held && latest.state?.mediaUrl) sendToPlayer('ping:dot', dot);
+  }
+});
+
+/** A token being dragged on a map, as Settings can show players; null when it isn't valid. */
+function normalizeTokenDrag(value: unknown): TokenDrag | null {
+  if (!value || typeof value !== 'object') return null;
+  const { mapId, id, x, y } = value as Record<string, unknown>;
+  if (!isLibraryId(mapId) || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(id)) return null;
+  return isFiniteNumber(x) && isFiniteNumber(y) ? { mapId, id, x, y } : null;
+}
+
+// Only relayed, while players see the map the token is on; null: the drag ended
+ipcMain.on('tokens:drag', (_event, value: unknown) => {
+  if (value === null) sendToPlayer('tokens:drag', null);
+  else {
+    const drag = normalizeTokenDrag(value);
+    if (drag && !held && isShown(drag.mapId)) sendToPlayer('tokens:drag', drag);
   }
 });
 
@@ -924,7 +946,7 @@ const projectErrorMessage = (err: unknown, fallback: string) => {
 
 ipcMain.handle(
   'library:exportProject',
-  async (): Promise<ProjectResult<{ maps: number; handouts: number }> | null> => {
+  async (): Promise<ProjectResult<{ maps: number; handouts: number; tokens: number }> | null> => {
     if (!isOpen(gmWindow)) return null;
     const date = new Date().toISOString().slice(0, 10);
     const chosen = await dialog.showSaveDialog(gmWindow, {
@@ -984,9 +1006,29 @@ ipcMain.handle('library:renameHandout', async (_e, id: unknown, name: unknown) =
 );
 ipcMain.handle('library:removeHandout', async (_e, id: unknown) => library.removeHandout(id));
 
-/** The file a map-media:// id names, and its content type: a map, a handout or a slideshow picture. */
+ipcMain.handle('library:addToken', async (_e, name: unknown, png: unknown) => {
+  try {
+    return await library.addToken(name, png);
+  } catch (err) {
+    console.error('Failed to add a token picture:', err);
+    return null;
+  }
+});
+ipcMain.handle('library:renameToken', async (_e, id: unknown, name: unknown) =>
+  library.renameToken(id, name),
+);
+ipcMain.handle('library:setTokenSize', async (_e, id: unknown, size: unknown) =>
+  library.setTokenSize(id, size),
+);
+ipcMain.handle('library:removeToken', async (_e, id: unknown) => library.removeToken(id));
+
+/** The file a map-media:// id names, and its content type: a map, a handout, a token picture or a slideshow picture. */
 async function resolveMedia(id: string): Promise<{ file: string; type: string } | null> {
   if (library.isSlideshowId(id)) return library.slideshowPicture(id);
+  if (library.isTokenId(id)) {
+    const picture = await library.resolveTokenPath(id);
+    return picture ? { file: picture, type: 'image/png' } : null;
+  }
   const file = library.isHandoutId(id)
     ? await library.resolveHandoutPath(id)
     : await library.resolveMapMediaPath(id);

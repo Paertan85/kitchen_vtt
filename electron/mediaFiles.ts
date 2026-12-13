@@ -195,12 +195,14 @@ export function readJpegOrientation(bytes: Buffer): number {
 
 /**
  * The size of a GIF, WebP or BMP image from its first bytes; Electron's
- * decoder in this process only reads PNG and JPEG. Null if unrecognised.
+ * decoder in this process only reads PNG and JPEG. A PNG's too, from its
+ * header, without decoding it (token pictures). Null if unrecognised.
  */
 export function readImageSize(bytes: Buffer, ext: string): { width: number; height: number } | null {
   let size: { width: number; height: number } | null = null;
   try {
-    if (ext === 'gif') size = { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+    if (ext === 'png') size = { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    else if (ext === 'gif') size = { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
     else if (ext === 'bmp') {
       // A core header (12 bytes) stores 16-bit sizes; the others signed 32-bit
       size =

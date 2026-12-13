@@ -1624,7 +1624,8 @@ app.whenReady().then(async () => {
     await settingsCheck('Walls');
     check(
       'unticking Walls in Settings saves it',
-      (await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["walls"]')) === true,
+      (await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["tokens","walls"]')) ===
+        true,
     );
     await closeSettings();
     check(
@@ -1638,7 +1639,7 @@ app.whenReady().then(async () => {
     check('W does nothing while the Walls tool is hidden', (await currentTool()) === 'View');
     await openSettings();
     await settingsCheck('Walls');
-    await waitFor(() => readIndex().settings.hiddenTools.length === 0);
+    await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["tokens"]');
     await closeSettings();
     await press('w');
     await settle();
@@ -2672,6 +2673,266 @@ app.whenReady().then(async () => {
       await waitFor(() => savedMarkers().length === 0);
       await press('v');
       await sleep(200);
+    }
+
+    // Tokens (T): hidden until Settings shows the tool, and the Tokens tab with
+    // it; put down, moved, changed and removed; players see those not hidden
+    {
+      const savedTokens = () => alpha().tokens ?? [];
+      const railHas = (name) =>
+        js(
+          `[...document.querySelectorAll('[aria-label="Tool"] button')].some((b) => b.textContent.trim() === ${JSON.stringify(name)})`,
+        );
+      const tabHas = (name) =>
+        js(
+          `[...document.querySelectorAll('[role="tab"]')].some((t) => t.textContent.startsWith(${JSON.stringify(name)}))`,
+        );
+      check(
+        'the Tokens tool and its library tab are hidden at first',
+        !(await railHas('Tokens')) && !(await tabHas('Tokens')),
+      );
+      await press('t');
+      await sleep(200);
+      check('T does nothing while the Tokens tool is hidden', (await currentTool()) === 'View');
+      await openSettings();
+      await settingsCheck('Tokens');
+      await waitFor(() => readIndex().settings.hiddenTools.length === 0);
+      check(
+        'shown, Settings offers to show tokens moving as they are dragged',
+        (await js(
+          `!!document.querySelector('[role="dialog"] input[aria-label="Show tokens moving as you drag them"]')`,
+        )) === true,
+      );
+      await closeSettings();
+      check(
+        'ticked in Settings, the Tokens tool joins the rail and the library gets a Tokens tab',
+        (await railHas('Tokens')) && (await tabHas('Tokens')),
+      );
+      await press('t');
+      await sleep(200);
+      check('T picks the Tokens tool', (await currentTool()) === 'Tokens', await currentTool());
+
+      const box = await js(`(() => { const r = document.querySelector('main img').getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+      const { cell, offsetX: gx, offsetY: gy } = alpha().grid;
+      const scale = box.w / 800;
+      const toScreen = (point) => ({ x: box.x + point.x * scale, y: box.y + point.y * scale });
+      const near = (a, b) => Math.abs(a - b) < 1e-6;
+      const inSquare = (value, offset) => near(((value - offset) / cell) % 1, 0.5);
+      const playerTokens = () =>
+        js(`document.querySelectorAll('[aria-label="Tokens"] [data-token]').length`, player);
+
+      await clickText('Plain token');
+      check(
+        'Plain token puts down a one-square red token numbered 1, in the middle of a square',
+        (await waitFor(() => savedTokens().length === 1)) &&
+          savedTokens()[0].name === '1' &&
+          savedTokens()[0].color === 'red' &&
+          near(savedTokens()[0].radius, cell / 2) &&
+          inSquare(savedTokens()[0].x, gx) &&
+          inSquare(savedTokens()[0].y, gy),
+        JSON.stringify({ tokens: savedTokens(), cell }),
+      );
+      check(
+        'players see it, without its name until the GM shows it',
+        (await waitFor(async () => (await playerTokens()) === 1)) &&
+          (await js(`!!document.querySelector('[aria-label="Tokens"] [data-token] text')`, player)) === false,
+        String(await playerTokens()),
+      );
+      await click('[aria-label="Selected token"] [aria-label="Players see name"]');
+      check(
+        'Players see name shows them its name',
+        (await waitFor(() => savedTokens()[0]?.nameShown === true)) &&
+          (await waitFor(() =>
+            js(
+              `document.querySelector('[aria-label="Tokens"] [data-token] text')?.textContent === '1'`,
+              player,
+            ),
+          )) === true,
+      );
+      await click('[aria-label="Selected token"] [aria-label="Hidden"]');
+      check(
+        'a hidden token leaves the player screen, and shows faint for the GM',
+        (await waitFor(async () => (await playerTokens()) === 0)) === true &&
+          (await waitFor(() => savedTokens()[0]?.hidden === true)) === true &&
+          (await js(`!!document.querySelector('main [data-token][data-hidden]')`)) === true,
+        JSON.stringify({
+          tokens: savedTokens(),
+          player: await playerTokens(),
+          button: await js(
+            `(() => { const b = document.querySelector('[aria-label="Selected token"] [aria-label="Hidden"]'); return b ? [b.disabled, b.getAttribute('aria-pressed')] : null; })()`,
+          ),
+        }),
+      );
+      await click('[aria-label="Selected token"] [aria-label="Hidden"]');
+      await click('[aria-label="Selected token"] [aria-label="Defeated"]');
+      check(
+        'a defeated token is crossed out for players too',
+        (await waitFor(() =>
+          js(`!!document.querySelector('[aria-label="Tokens"] [data-token][data-defeated]')`, player),
+        )) === true && (await waitFor(() => savedTokens()[0]?.defeated === true)) === true,
+      );
+      await click('[aria-label="Selected token"] [aria-label="Defeated"]');
+
+      // Dragged, it moves square by square while Snap is on
+      const before = savedTokens()[0];
+      await drag(toScreen(before), cell * scale * 1.1, 0);
+      check(
+        'dragging a token moves it a whole square',
+        (await waitFor(() => near(savedTokens()[0]?.x, before.x + cell))) &&
+          near(savedTokens()[0].y, before.y),
+        JSON.stringify({ before, after: savedTokens()[0] }),
+      );
+      // Players see it once it is let go, or as it goes with the setting on
+      await openSettings();
+      await settingsCheck('Show tokens moving as you drag them');
+      await waitFor(() => readIndex().settings.liveTokenDrag === true);
+      await closeSettings();
+      const playerX = () =>
+        js(
+          `Number(document.querySelector('[aria-label="Tokens"] [data-token] circle')?.getAttribute('cx'))`,
+          player,
+        );
+      const moving = savedTokens()[0];
+      const from = toScreen(moving);
+      mouse('mouseDown', from.x, from.y);
+      for (let i = 1; i <= 5; i++) {
+        mouse('mouseMove', from.x + (cell * scale * 1.1 * i) / 5, from.y);
+        await sleep(30);
+      }
+      check(
+        'with Show tokens moving as you drag them, players see a token move before it is let go',
+        (await waitFor(async () => near(await playerX(), moving.x + cell))) === true &&
+          near(savedTokens()[0].x, moving.x),
+        `${await playerX()} (from ${moving.x})`,
+      );
+      mouse('mouseUp', from.x + cell * scale * 1.1, from.y);
+      await waitFor(() => near(savedTokens()[0]?.x, moving.x + cell));
+      await openSettings();
+      await settingsCheck('Show tokens moving as you drag them');
+      await waitFor(() => readIndex().settings.liveTokenDrag === false);
+      await closeSettings();
+
+      // With Snap off it goes where it is dropped
+      await clickText('Snap');
+      await waitFor(() => readIndex().settings.tokenSnap === false);
+      const free = savedTokens()[0];
+      await drag(toScreen(free), cell * scale * 0.3, 0);
+      check(
+        'with Snap off, a token goes where it is dropped, off the squares',
+        (await waitFor(() => !near(savedTokens()[0]?.x, free.x))) && !inSquare(savedTokens()[0].x, gx),
+        JSON.stringify({ free, after: savedTokens()[0] }),
+      );
+      await clickText('Snap');
+      await waitFor(() => readIndex().settings.tokenSnap === true);
+
+      // Delete, undo and right-click
+      await press('Delete');
+      check('Delete removes the selected token', (await waitFor(() => savedTokens().length === 0)) === true);
+      check(
+        'the Undo button offers to undo the token change',
+        (await js(`document.querySelector('[aria-label="Undo"]').title`)).startsWith('Undo token change'),
+      );
+      await press('z', { ctrlKey: true });
+      check('Ctrl+Z brings it back', (await waitFor(() => savedTokens().length === 1)) === true);
+      const onToken = toScreen(savedTokens()[0]);
+      mouse('mouseDown', onToken.x, onToken.y, 'right');
+      mouse('mouseUp', onToken.x, onToken.y, 'right');
+      check('a right-click removes a token', (await waitFor(() => savedTokens().length === 0)) === true);
+
+      // The Tokens tab: a picture is kept small, and tokens of it are numbered
+      await js(
+        `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('Tokens')).click()`,
+      );
+      await sleep(200);
+      check(
+        'the Tokens tab says how to add tokens while it has none',
+        (await js(`document.querySelector('[role="tabpanel"]').textContent.includes('No tokens yet')`)) ===
+          true,
+      );
+      const greyPicture = makePng(800, 600).toString('base64');
+      await js(`(() => {
+        const bytes = Uint8Array.from(atob('${greyPicture}'), (c) => c.charCodeAt(0));
+        const files = new DataTransfer();
+        files.items.add(new File([bytes], 'Grey token.png', { type: 'image/png' }));
+        const input = document.querySelector('input[aria-label="Token pictures"]');
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      const pictures = () => readIndex().tokens ?? [];
+      check(
+        'a picture added is kept shrunk to 512 pixels across, named after its file',
+        (await waitFor(() => pictures().length === 1)) &&
+          pictures()[0].name === 'Grey token' &&
+          pictures()[0].width === 512 &&
+          pictures()[0].height === 384,
+        JSON.stringify(pictures()),
+      );
+      const placePicture = () =>
+        js(
+          `document.querySelector('button[aria-label="Grey token"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+        );
+      await placePicture();
+      await waitFor(() => savedTokens().length === 1);
+      await placePicture();
+      check(
+        'a double-click puts a token of it on the map, a second one numbered 2',
+        (await waitFor(() => savedTokens().length === 2)) &&
+          savedTokens().every((token) => token.tokenId === pictures()[0].id) &&
+          JSON.stringify(savedTokens().map((token) => token.name)) === '["Grey token","Grey token 2"]',
+        JSON.stringify(savedTokens()),
+      );
+      check(
+        'players see its picture',
+        (await waitFor(() =>
+          js(
+            `[...document.querySelectorAll('[aria-label="Tokens"] [data-token] image')].filter((i) => i.getAttribute('href').startsWith('map-media://t_')).length === 2`,
+            player,
+          ),
+        )) === true,
+      );
+      await click('[aria-label="Selected token"] [aria-label="Rotate"]');
+      check(
+        'Rotate turns the selected picture an eighth of a turn',
+        (await waitFor(() => savedTokens()[1]?.rotation === 45)) === true,
+      );
+      await click(`[aria-label="Options for Grey token"]`);
+      await sleep(200);
+      await clickText('Remove…');
+      await sleep(300);
+      await js(
+        `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
+      );
+      check(
+        'a picture removed from the library leaves its tokens on the map, as plain tokens with its name',
+        (await waitFor(() => pictures().length === 0)) &&
+          savedTokens().length === 2 &&
+          (await waitFor(() =>
+            js(
+              `document.querySelectorAll('[aria-label="Tokens"] [data-token] image').length === 0 && document.querySelectorAll('[aria-label="Tokens"] [data-token]').length === 2`,
+              player,
+            ),
+          )) === true,
+      );
+      // Cleared again, with the tool hidden, for the steps after this
+      while (savedTokens().length > 0) {
+        const count = savedTokens().length;
+        const at = toScreen(savedTokens()[count - 1]);
+        mouse('mouseDown', at.x, at.y, 'right');
+        mouse('mouseUp', at.x, at.y, 'right');
+        await waitFor(() => savedTokens().length < count);
+      }
+      await js(
+        `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith('Maps')).click()`,
+      );
+      await openSettings();
+      await settingsCheck('Tokens');
+      await waitFor(() => JSON.stringify(readIndex().settings.hiddenTools) === '["tokens"]');
+      await closeSettings();
+      check(
+        'hidden again, the Tokens tool and tab go, back to the View tool',
+        !(await railHas('Tokens')) && !(await tabHas('Tokens')) && (await currentTool()) === 'View',
+      );
     }
 
     // The View tool's Show grid button steps through off, the player screen,

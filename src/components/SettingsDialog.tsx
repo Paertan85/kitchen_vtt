@@ -56,6 +56,7 @@ const TOOL_NAMES: Record<OptionalTool, string> = {
   shapes: 'Spells',
   measure: 'Measure',
   markers: 'Markers',
+  tokens: 'Tokens',
   grid: 'Grid',
   walls: 'Walls',
 };
@@ -134,6 +135,14 @@ function ToolsSection({ settings }: { settings: GmSettings }) {
           checked={settings.wheelZoomsView}
           onChange={settings.toggleWheelZoomsView}
         />
+        {!settings.hiddenTools.includes('tokens') && (
+          <Check
+            label="Show tokens moving as you drag them"
+            note="Players see a token you drag move with the mouse. Off, they see it once you let go, so they don’t see where you try it first."
+            checked={settings.liveTokenDrag}
+            onChange={settings.toggleLiveTokenDrag}
+          />
+        )}
       </div>
       <FrameColorSetting settings={settings} />
     </section>

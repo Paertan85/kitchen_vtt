@@ -39,6 +39,8 @@ const TOOL_HINTS: Record<Exclude<Tool, 'fog' | 'walls'>, string> = {
   grid: 'Choose how the map’s grid looks above; your window shows it while this tool is on.',
   markers:
     'Click to put down a marker only you see. Drag to move it, right-click to remove it; the mouse wheel sizes it.',
+  tokens:
+    'Drag a token from the Tokens tab onto the map. Drag to move it, right-click to remove it; the mouse wheel sizes it.',
 };
 
 /** The View tool's hint with Settings → Mouse wheel zooms your view on */

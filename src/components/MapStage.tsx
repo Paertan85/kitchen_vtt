@@ -9,6 +9,9 @@
 //         measure tool  drag to measure a distance in feet
 //         markers tool  click puts down a marker only the GM sees, drag
 //                       moves one, right-click removes it (MarkersLayer)
+//         tokens tool   drag moves a token, click selects one, right-click
+//                       removes it (TokensLayer); a token picture dragged
+//                       from the library puts one down where it is dropped
 //         walls tool    draws walls point by point, rooms and doors, and
 //                       right-click removes one (WallEditor); there and in
 //                       the View tool, a door's handle opens or closes it
@@ -27,7 +30,9 @@
 //                       circle (5 ft per notch), else in the Markers tool
 //                       the selected marker, or the one under the pointer,
 //                       or the next one (a square or 10 px per notch), else
-//                       the brush (Fog and
+//                       in the Tokens tool the selected token, or the one
+//                       under the pointer, or the next plain one (a creature
+//                       size or 10 px per notch), else the brush (Fog and
 //                       Effects tools, or while Shift is held), else the player
 //                       view when over the frame (View tool, unless its zoom
 //                       is locked)
@@ -57,6 +62,7 @@ import type {
   MapMarker,
   MapPan,
   MapScene,
+  MapToken,
   MarkerColor,
   MediaType,
   Point,
@@ -67,6 +73,7 @@ import type { EffectLayer } from '../hooks/useEffectLayer';
 import { useFogShapeDrag } from '../hooks/useFogShapeDrag';
 import type { RoomEdits } from '../hooks/useRoomEdits';
 import type { MarkerEdits } from '../hooks/useMarkers';
+import type { TokenEdits } from '../hooks/useTokens';
 import type { SceneEdits } from '../hooks/useScene';
 import { EMPTY_SCENE } from '../lib/scene';
 import { DoorHandles, SceneLines } from './SceneLayer';
@@ -77,11 +84,13 @@ import { EFFECT_STYLES } from '../lib/effects';
 import { areaContains, toDrawnAreas } from '../lib/areas';
 import { rectCorners } from '../lib/rect';
 import { markerAt, markerMinRadius } from '../lib/markers';
+import { tokenAt, tokenMinRadius } from '../lib/tokens';
 import { AreaHandles } from './AreaHandles';
 import { DrawnAreas } from './DrawnAreas';
 import { FogRoomsLayer } from './FogRoomsLayer';
 import { MeasureLayer } from './MeasureLayer';
 import { MarkersLayer } from './MarkersLayer';
+import { TOKEN_DRAG_TYPE, TokensLayer } from './TokensLayer';
 import {
   clamp,
   mapToOriented,
@@ -98,7 +107,7 @@ import { releaseVideo } from '../lib/video';
 import { FRAME_COLOR_STYLES, type FrameColor } from '../lib/frameColors';
 import { gridStroke, gridTilePath } from '../lib/grid';
 
-export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers' | 'grid' | 'walls';
+export type Tool = 'view' | 'fog' | 'effect' | 'shapes' | 'measure' | 'markers' | 'tokens' | 'grid' | 'walls';
 
 /**
  * How the Fog tool draws: a round brush, a freehand lasso, a rectangle, or
@@ -209,6 +218,19 @@ export interface MapStageProps {
   markerColor: MarkerColor;
   markerRadius: number;
   markerEdits: MarkerEdits;
+
+  /** The tokens: drawn over the fog in every tool; players see them under theirs */
+  tokens: MapToken[];
+  selectedTokenId: string | null;
+  /** Whether tokens keep to the grid's squares (Snap, on a map with a grid) */
+  tokenSnap: boolean;
+  tokenEdits: TokenEdits;
+  /** Whether a library picture is still there; a token of one that is gone is drawn plain */
+  hasTokenPicture: (pictureId: string) => boolean;
+  onTokenDragMove: (id: string, center: Point) => void;
+  onTokenDragEnd: (moved: boolean) => void;
+  /** A library token picture dropped on the map, at a point in map pixels; null while the Tokens tool is hidden */
+  onTokenDrop: ((pictureId: string, at: Point) => void) | null;
 
   /** The map's walls, doors and lights (Universal VTT); null for a plain image or video */
   scene: MapScene | null;
@@ -638,6 +660,20 @@ export function MapStage(props: MapStageProps) {
         else current.markerEdits.stepSize(notches);
         return;
       }
+      // The Tokens tool: the selected token, wherever the pointer is; else
+      // the token under the pointer; else the next plain one
+      if (current.tool === 'tokens' && !current.shiftHeld && !event.shiftKey && surface) {
+        event.preventDefault();
+        const notches = notchesFrom(brushWheelRef);
+        if (notches === 0) return;
+        const { toMapPoint: toMap, displayScale: scale } = geometry.current;
+        const pointer = toMap(event.clientX, event.clientY);
+        const under = pointer && tokenAt(current.tokens, pointer, 2 / scale, tokenMinRadius(scale));
+        const target = current.selectedTokenId ?? under?.id;
+        if (target) current.tokenEdits.resize(target, notches);
+        else current.tokenEdits.stepSize(notches);
+        return;
+      }
       // Painting tools (or Shift, which paints fog from any tool): brush size.
       // Shift turns vertical scrolling horizontal in Chromium; wheelPixels reads both axes.
       // (Not the Walls tool, where Shift keeps a wall to 45°: the brush isn't there)
@@ -923,6 +959,19 @@ export function MapStage(props: MapStageProps) {
             if (event.button !== 0) return;
             if (selectedAreaId && !target.closest('[data-area-control]')) props.onSelectArea(null);
           }}
+          // A token picture dragged from the library: put down where it is dropped
+          onDragOver={(event) => {
+            if (!props.onTokenDrop || !event.dataTransfer.types.includes(TOKEN_DRAG_TYPE)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }}
+          onDrop={(event) => {
+            const pictureId = event.dataTransfer.getData(TOKEN_DRAG_TYPE);
+            if (!props.onTokenDrop || !pictureId) return;
+            event.preventDefault();
+            const at = toMapPoint(event.clientX, event.clientY);
+            if (at) props.onTokenDrop(pictureId, at);
+          }}
         >
           <div
             className="absolute"
@@ -1014,6 +1063,24 @@ export function MapStage(props: MapStageProps) {
                 drawsShape ? 'cursor-crosshair' : brushShown ? 'cursor-none' : 'cursor-default'
               }`}
             />
+            {/* Over the fog, so the GM can work with them on fogged parts of the map; players see them under it */}
+            {mediaSize && (
+              <TokensLayer
+                tokens={props.tokens}
+                media={mediaSize}
+                grid={grid}
+                orientation={orientation}
+                displayScale={displayScale}
+                editable={tool === 'tokens' && !shiftHeld && !calibrationPoints}
+                selectedId={props.selectedTokenId}
+                snap={props.tokenSnap}
+                hasPicture={props.hasTokenPicture}
+                toMapPoint={toMapPoint}
+                edits={props.tokenEdits}
+                onDragMove={props.onTokenDragMove}
+                onDragEnd={props.onTokenDragEnd}
+              />
+            )}
             {/* Over the fog, so the GM sees them on fogged parts of the map; players never do */}
             {mediaSize && (
               <MarkersLayer

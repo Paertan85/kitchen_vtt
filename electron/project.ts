@@ -10,8 +10,10 @@ import * as yazl from 'yazl';
 import type {
   FogRoom,
   MapMarker,
+  MapToken,
   SpellArea,
   HandoutMeta,
+  TokenMeta,
   LibrarySettings,
   MapEntryMeta,
   MapGrid,
@@ -27,6 +29,8 @@ import {
   LIBRARY_DIR,
   MAP_ID_PREFIX,
   MAX_NAME_LENGTH,
+  TOKEN_FILE,
+  TOKEN_ID_PREFIX,
   handoutDir,
   loadSnapshot,
   mapDir,
@@ -36,8 +40,11 @@ import {
   normalizeRotation,
   resolveHandoutPath,
   resolveMapMediaPath,
+  resolveTokenPath,
   sortMaps,
   tempPath,
+  tokenDir,
+  tokenPictureSize,
 } from './libraryStore';
 import { HEADER_BYTES, detectExt, isCompletePng, probeImage, readHeader, readVideoSize } from './mediaFiles';
 
@@ -52,6 +59,7 @@ import { HEADER_BYTES, detectExt, isCompletePng, probeImage, readHeader, readVid
 //   maps/<n>/media.<ext>       a map's image or WebM video
 //   maps/<n>/thumb.png         optional, as are fog.png, effects.png and scene.json
 //   handouts/<n>/media.<ext>   a handout's image, and its thumb.png
+//   tokens/<n>/media.png       a token picture
 //
 // Files are stored without compression (the media is compressed already), and
 // copied as streams both ways, so a large video never sits in memory whole.
@@ -111,6 +119,8 @@ interface ProjectMapRecord {
   rooms?: FogRoom[];
   /** GM-only markers; optional, so older readers ignore them (and show players nothing) */
   markers?: MapMarker[];
+  /** Tokens; optional, so older readers ignore them (players see none) */
+  tokens?: ProjectMapToken[];
   /** Time of day and brightness; optional, so older readers show the map as it is */
   timeOfDay?: TimeOfDay;
   brightness?: number;
@@ -121,6 +131,24 @@ interface ProjectMapRecord {
   effects?: string;
   /** Walls, doors and lights (from a Universal VTT file); optional, GM-only, so older readers ignore it */
   scene?: string;
+}
+
+/**
+ * A token on a map: as the library keeps it, but its picture named by its
+ * place in the manifest's `tokens`, counted from 1. Without one, a plain token.
+ */
+interface ProjectMapToken extends Omit<MapToken, 'tokenId'> {
+  token?: number;
+}
+
+interface ProjectTokenRecord {
+  name: string;
+  width: number;
+  height: number;
+  /** The size a token of it was last given: squares on a map with a grid, a radius without */
+  squares?: number;
+  radius?: number;
+  media: string;
 }
 
 interface ProjectHandoutRecord {
@@ -141,6 +169,8 @@ interface ProjectManifest {
   settings: Pick<LibrarySettings, 'playerScreenDiagonal' | 'gridSize' | 'portraitRotation'>;
   maps: ProjectMapRecord[];
   handouts: ProjectHandoutRecord[];
+  /** Token pictures; optional, so files from before tokens still import */
+  tokens?: ProjectTokenRecord[];
 }
 
 const exists = (filePath: string) =>
@@ -162,8 +192,10 @@ async function isPngFile(filePath: string): Promise<boolean> {
  * Write the whole library to `destPath`. Written to a temp file first, so a
  * failed export never leaves a half-written project behind.
  */
-export async function exportProject(destPath: string): Promise<{ maps: number; handouts: number }> {
-  const { maps, handouts, settings } = await loadSnapshot();
+export async function exportProject(
+  destPath: string,
+): Promise<{ maps: number; handouts: number; tokens: number }> {
+  const { maps, handouts, tokens, settings } = await loadSnapshot();
 
   // [path in the archive, file on disk], in the order they are written
   const files: [string, string][] = [];
@@ -186,7 +218,32 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
     },
     maps: [],
     handouts: [],
+    tokens: [],
   };
+  const tokenRecords: ProjectTokenRecord[] = [];
+
+  // Token pictures first: the maps' tokens name them by their place in the list
+  const tokenNumbers = new Map<string, number>();
+  for (const token of tokens) {
+    const mediaPath = await resolveTokenPath(token.id);
+    if (!mediaPath) continue;
+    const media = add(`tokens/${tokenRecords.length + 1}/media.png`, mediaPath);
+    tokenRecords.push({
+      name: token.name,
+      width: token.width,
+      height: token.height,
+      ...(token.squares ? { squares: token.squares } : {}),
+      ...(token.radius ? { radius: token.radius } : {}),
+      media,
+    });
+    tokenNumbers.set(token.id, tokenRecords.length);
+  }
+  manifest.tokens = tokenRecords;
+  const projectTokens = (list: MapToken[]): ProjectMapToken[] =>
+    list.map(({ tokenId, ...rest }) => {
+      const number = tokenId ? tokenNumbers.get(tokenId) : undefined;
+      return number ? { ...rest, token: number } : rest;
+    });
 
   for (const map of maps) {
     const mediaPath = await resolveMapMediaPath(map.id);
@@ -212,6 +269,7 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
       circles: map.circles.map((area) => ({ ...area, color: EFFECT_STYLES[area.kind].color })),
       rooms: map.rooms,
       markers: map.markers,
+      tokens: projectTokens(map.tokens),
       timeOfDay: map.timeOfDay,
       brightness: map.brightness,
       media,
@@ -238,7 +296,7 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
     });
   }
 
-  if (manifest.maps.length === 0 && manifest.handouts.length === 0) {
+  if (manifest.maps.length === 0 && manifest.handouts.length === 0 && tokenRecords.length === 0) {
     throw new ProjectError('The library is empty, so there is nothing to export.');
   }
 
@@ -261,7 +319,7 @@ export async function exportProject(destPath: string): Promise<{ maps: number; h
     await fs.rm(tmp, { force: true });
     throw err;
   }
-  return { maps: manifest.maps.length, handouts: manifest.handouts.length };
+  return { maps: manifest.maps.length, handouts: manifest.handouts.length, tokens: tokenRecords.length };
 }
 
 /** A project file being imported: its manifest, and the files it names. */
@@ -618,7 +676,8 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       Array.isArray(value) ? value.slice(0, MAX_PROJECT_ENTRIES).map(asRecord) : [];
     const mapRecords = records(manifest.maps);
     const handoutRecords = records(manifest.handouts);
-    await checkFreeSpace(source, [...mapRecords, ...handoutRecords]);
+    const tokenRecords = records(manifest.tokens);
+    await checkFreeSpace(source, [...mapRecords, ...handoutRecords, ...tokenRecords]);
 
     /** Extract a media file into `dir` and return its sniffed extension, or null. */
     const extractMedia = async (ref: unknown, dir: string) => {
@@ -698,6 +757,44 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
     let effectsLeftOut = 0;
     const areas: AreaReport = { leftOut: 0, restyled: 0 };
 
+    // Token pictures first, so the maps' tokens can name their new ids
+    const newTokens: TokenMeta[] = [];
+    const tokenIds = new Map<number, string>();
+    for (const [index, record] of tokenRecords.entries()) {
+      const bytes = await source.read(record.media, MAX_SIDECAR_BYTES);
+      const size = bytes && tokenPictureSize(bytes);
+      if (!bytes || !size) {
+        skipped += 1;
+        continue;
+      }
+      const id = newId(TOKEN_ID_PREFIX);
+      const dir = tokenDir(id);
+      await fs.mkdir(dir, { recursive: true });
+      created.push(dir);
+      await fs.writeFile(path.join(dir, TOKEN_FILE), bytes);
+      const { squares, radius } = record;
+      newTokens.push({
+        id,
+        name: cleanName(record.name, 'Imported token'),
+        width: size.width,
+        height: size.height,
+        // Listed newest first: this keeps the file's order
+        addedAt: now - newTokens.length,
+        ...(typeof squares === 'number' && Number.isFinite(squares) && squares > 0 ? { squares } : {}),
+        ...(typeof radius === 'number' && Number.isFinite(radius) && radius > 0 ? { radius } : {}),
+      });
+      tokenIds.set(index + 1, id);
+    }
+    /** A map record's tokens, each naming its picture's new id; a picture that didn't come across leaves a plain token */
+    const withTokenIds = (raw: unknown) =>
+      Array.isArray(raw)
+        ? raw.map((entry) => {
+            const { tokenId: _ignored, token, ...rest } = asRecord(entry);
+            const id = typeof token === 'number' ? tokenIds.get(token) : undefined;
+            return id ? { ...rest, tokenId: id } : rest;
+          })
+        : undefined;
+
     const newMaps: MapEntryMeta[] = [];
     for (const record of mapRecords) {
       const id = newId(MAP_ID_PREFIX);
@@ -721,7 +818,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
         width,
         height,
         hasFog: fog === true,
-        ...mapValuesFrom(record, areas),
+        ...mapValuesFrom({ ...record, tokens: withTokenIds(record.tokens) }, areas),
         addedAt: now,
         ...(hasScene ? { hasScene } : {}),
       });
@@ -748,17 +845,18 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       });
     }
 
-    if (newMaps.length === 0 && newHandouts.length === 0) {
+    if (newMaps.length === 0 && newHandouts.length === 0 && newTokens.length === 0) {
       throw new ProjectError('Nothing in this project file could be imported.');
     }
 
     // Returns an object: a bare `false` would tell mutateIndex to skip the write
     const { settingsApplied } = await mutateIndex((index) => {
-      const wasEmpty = index.maps.length === 0 && index.handouts.length === 0;
+      const wasEmpty = index.maps.length === 0 && index.handouts.length === 0 && index.tokens.length === 0;
       // Imported maps go on top, in the order they had on the other computer
       const existingOrder = sortMaps([...index.maps], index.settings).map((map) => map.id);
       index.maps.push(...newMaps);
       index.handouts.push(...newHandouts);
+      index.tokens.push(...newTokens);
       index.settings.mapOrder = [...newMaps.map((map) => map.id), ...existingOrder];
       const current = index.settings.currentMapId;
       if (!current || !index.maps.some((map) => map.id === current)) {
@@ -783,6 +881,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
     return {
       maps: newMaps.length,
       handouts: newHandouts.length,
+      tokens: newTokens.length,
       skipped,
       areasLeftOut: areas.leftOut,
       areasRestyled: areas.restyled,

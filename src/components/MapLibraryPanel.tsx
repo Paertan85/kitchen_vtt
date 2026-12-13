@@ -1,7 +1,8 @@
-// The library sidebar: maps and handouts in two tabs. Cards show a thumbnail,
-// the name and whether players can see it; everything else lives in the card's
-// menu, so the list stays calm. Files dropped on it, or pictures pasted in the
-// window (Ctrl+V), go to the open tab.
+// The library sidebar: maps and handouts in two tabs, and token pictures in a
+// third while the Tokens tool is shown. Cards show a thumbnail, the name and
+// whether players can see it; everything else lives in the card's menu, so the
+// list stays calm. Files dropped on it, or pictures pasted in the window
+// (Ctrl+V), go to the open tab.
 
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
@@ -12,18 +13,26 @@ import { gridSquares } from '../lib/grid';
 import { UVTT_EXTENSIONS } from '../lib/scene';
 import { keyLabel, shortcutsPaused } from '../lib/platform';
 import { drawThumbnail, toDataUrl } from '../lib/thumbnail';
-import type { GmLibrary, GmPlayerScreen, OrientationChange } from '../hooks/useGmController';
+import { mediaUrlOf } from '../lib/media';
+import { TOKEN_PICTURE_TYPES } from '../lib/tokenPicture';
+import { tokenSizeLabel } from '../lib/tokens';
+import { TOKEN_DRAG_TYPE } from './TokensLayer';
+import type { GmLibrary, GmPlayerScreen, GmTokens, OrientationChange } from '../hooks/useGmController';
 
 interface MapLibraryPanelProps {
   /** The maps and handouts, which are selected, and what can be done with them */
   library: GmLibrary;
+  /** The token pictures, in the Tokens tab while the Tokens tool is shown */
+  tokens: GmTokens;
   /** Cards are marked Live only while the player screen is open, in Blackout's red while it is covered */
   playerScreen: GmPlayerScreen;
   /** Hidden panels keep their state (such as the open tab) */
   hidden: boolean;
 }
 
-type Tab = 'maps' | 'handouts';
+type Tab = 'maps' | 'handouts' | 'tokens';
+
+const TAB_NAMES: Record<Tab, string> = { maps: 'Maps', handouts: 'Handouts', tokens: 'Tokens' };
 
 /** Whether a file's name says it is a Universal VTT file (.dd2vtt, .uvtt, .df2vtt). */
 const isUvttName = (name: string) => UVTT_EXTENSIONS.includes(name.split('.').pop()?.toLowerCase() ?? '');
@@ -34,12 +43,17 @@ type ListProps = Pick<MapLibraryPanelProps, 'library' | 'playerScreen'>;
 // of cards never depends on that
 export const MapLibraryPanel = memo(function MapLibraryPanel({
   library,
+  tokens,
   playerScreen,
   hidden,
 }: MapLibraryPanelProps) {
-  const [tab, setTab] = useState<Tab>('maps');
+  const [chosenTab, setTab] = useState<Tab>('maps');
   const [filesOver, setFilesOver] = useState(false);
+  const tabs: Tab[] = tokens.shown ? ['maps', 'handouts', 'tokens'] : ['maps', 'handouts'];
+  // The Tokens tab goes with the tool; the panel then shows the maps
+  const tab = tabs.includes(chosenTab) ? chosenTab : 'maps';
   const isMaps = tab === 'maps';
+  const pickerRef = useRef<HTMLInputElement>(null);
 
   const hasFiles = (event: React.DragEvent) => event.dataTransfer.types.includes('Files');
 
@@ -48,6 +62,7 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
   // copied in a file manager.
   // Pasting a copied fog room takes the key before this (FogRoomsLayer).
   const { pasteMaps, pasteHandouts } = library;
+  const { addPictures } = tokens;
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       if (shortcutsPaused(event.target)) return;
@@ -59,11 +74,27 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
       if (files.length === 0) return;
       event.preventDefault();
       if (isMaps) pasteMaps(files);
+      else if (tab === 'tokens') addPictures(files);
       else pasteHandouts(files);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [isMaps, pasteMaps, pasteHandouts]);
+  }, [isMaps, tab, pasteMaps, pasteHandouts, addPictures]);
+
+  const count = (name: Tab) =>
+    name === 'maps'
+      ? library.maps.length
+      : name === 'handouts'
+        ? library.handouts.length
+        : tokens.pictures.length;
+  // The other tabs' names, which widen the panel as they would if open
+  const otherNames = tabs
+    .filter((name) => name !== tab)
+    .flatMap((name) =>
+      (name === 'maps' ? library.maps : name === 'handouts' ? library.handouts : tokens.pictures).map(
+        (entry) => entry.name,
+      ),
+    );
 
   return (
     // As wide as the longest name needs, between 244 px and 288 px. 244 px fits
@@ -80,8 +111,7 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
         with the toolbar. The help button sits beside the tabs, not among them */}
       <div className="flex h-12 shrink-0 items-center border-b border-line px-2">
         <div role="tablist" aria-label="Library" className="flex h-full">
-          {(['maps', 'handouts'] as const).map((name) => {
-            const count = name === 'maps' ? library.maps.length : library.handouts.length;
+          {tabs.map((name) => {
             const selected = tab === name;
             return (
               <button
@@ -89,18 +119,19 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setTab(name)}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 text-[13px] font-medium transition-colors ${
-                  selected ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'
-                }`}
+                // Closer together with three, so they fit the panel's width
+                className={`-mb-px flex items-center border-b-2 text-[13px] font-medium transition-colors ${
+                  tabs.length > 2 ? 'gap-1 px-1.5' : 'gap-1.5 px-3'
+                } ${selected ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}
               >
-                {name === 'maps' ? 'Maps' : 'Handouts'}
-                <span className="tabular-nums text-muted">{count}</span>
+                {TAB_NAMES[name]}
+                <span className="tabular-nums text-muted">{count(name)}</span>
               </button>
             );
           })}
         </div>
         <span className="ml-auto">
-          <HelpButton topic={tab} />
+          <HelpButton topic={tab === 'tokens' ? 'tokenLibrary' : tab} />
         </span>
       </div>
 
@@ -124,21 +155,46 @@ export const MapLibraryPanel = memo(function MapLibraryPanel({
           setFilesOver(false);
           const files = Array.from(event.dataTransfer.files);
           if (isMaps) library.dropMaps(files);
+          else if (tab === 'tokens') tokens.addPictures(files);
           else library.dropHandouts(files);
         }}
       >
         {isMaps ? (
           <MapList library={library} playerScreen={playerScreen} />
+        ) : tab === 'tokens' ? (
+          <TokenList tokens={tokens} hasMap={library.currentMapId !== null} />
         ) : (
           <HandoutList library={library} playerScreen={playerScreen} />
         )}
-        <NameWidths names={(isMaps ? library.handouts : library.maps).map((entry) => entry.name)} />
+        <NameWidths names={otherNames} />
       </div>
 
       <div className="shrink-0 border-t border-line p-2">
-        <Button className="w-full" onClick={isMaps ? library.addMaps : library.addHandouts}>
-          {isMaps ? 'Add maps…' : 'Add handouts…'}
-        </Button>
+        {tab === 'tokens' ? (
+          <>
+            <Button className="w-full" onClick={() => pickerRef.current?.click()}>
+              Add tokens…
+            </Button>
+            {/* The pictures are read here, to shrink them before they are kept */}
+            <input
+              ref={pickerRef}
+              type="file"
+              multiple
+              accept={TOKEN_PICTURE_TYPES.join(',')}
+              aria-label="Token pictures"
+              className="hidden"
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = '';
+                if (files.length > 0) tokens.addPictures(files);
+              }}
+            />
+          </>
+        ) : (
+          <Button className="w-full" onClick={isMaps ? library.addMaps : library.addHandouts}>
+            {isMaps ? 'Add maps…' : 'Add handouts…'}
+          </Button>
+        )}
       </div>
     </aside>
   );
@@ -321,6 +377,88 @@ function HandoutList({ library, playerScreen }: ListProps) {
                   danger: true,
                   separated: true,
                   onSelect: () => library.removeHandout(handout.id),
+                },
+              ]}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// ─── Tokens ───────────────────────────────────────────────────────────────────
+
+function TokenList({ tokens, hasMap }: { tokens: GmTokens; hasMap: boolean }) {
+  const { pictures, selectedPictureId } = tokens;
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  if (pictures.length === 0) {
+    return (
+      <EmptyState
+        title="No tokens yet"
+        body={keyLabel(
+          'Add pictures for tokens, drop them here, or paste one with Ctrl+V. Then drag a token onto the map. Plain tokens, with no picture, are added from the toolbar.',
+        )}
+      />
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-1" aria-label="Tokens">
+      {pictures.map((picture) => {
+        const size = picture.squares ? tokenSizeLabel(picture.squares) : null;
+        return (
+          <li
+            key={picture.id}
+            draggable={renamingId !== picture.id && hasMap}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'copy';
+              event.dataTransfer.setData(TOKEN_DRAG_TYPE, picture.id);
+              tokens.selectPicture(picture.id);
+            }}
+          >
+            <Card
+              name={picture.name}
+              selected={picture.id === selectedPictureId}
+              live={false}
+              covered={false}
+              details={size ? [size] : []}
+              thumb={
+                <span className="h-10 w-14 shrink-0 overflow-hidden rounded-xs border border-line bg-ground">
+                  <img
+                    src={mediaUrlOf(picture.id)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-full object-contain"
+                  />
+                </span>
+              }
+              renaming={renamingId === picture.id}
+              renameLabel="Token name"
+              onRename={(name) => {
+                setRenamingId(null);
+                if (name && name !== picture.name) tokens.renamePicture(picture.id, name);
+              }}
+              onClick={() => tokens.selectPicture(picture.id)}
+              onDoubleClick={() => tokens.placePicture(picture.id)}
+              hint={
+                hasMap
+                  ? 'Drag onto the map, or double-click to put one in the player view'
+                  : 'Load a map to put tokens on it'
+              }
+              menu={[
+                {
+                  label: 'Put on the map',
+                  onSelect: () => tokens.placePicture(picture.id),
+                  disabled: !hasMap,
+                },
+                { label: 'Rename', onSelect: () => setRenamingId(picture.id) },
+                {
+                  label: 'Remove…',
+                  danger: true,
+                  separated: true,
+                  onSelect: () => tokens.removePicture(picture.id),
                 },
               ]}
             />

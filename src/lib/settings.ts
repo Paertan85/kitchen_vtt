@@ -62,6 +62,7 @@ export const OPTIONAL_TOOLS: readonly OptionalTool[] = [
   'shapes',
   'measure',
   'markers',
+  'tokens',
   'grid',
   'walls',
 ];
@@ -95,7 +96,8 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   // null: no screen size, so no grid in the frame
   playerScreenDiagonal: { default: null, parse: (value) => (value === null ? null : positive(value)) },
   gridSize: { default: 1, parse: positive },
-  hiddenTools: { default: [], parse: parseHiddenTools },
+  // Tokens are for the few groups that want them: the tool starts hidden
+  hiddenTools: { default: ['tokens'], parse: parseHiddenTools },
   showToolHints: { default: true, parse: boolean },
   wheelZoomsView: { default: false, parse: boolean },
   showLibrary: { default: true, parse: boolean },
@@ -136,6 +138,9 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
   fogThroughWindows: { default: false, parse: boolean },
   // A house rule, on unless turned off: a cone never skips the square at its tip
   coneTipSquare: { default: true, parse: boolean },
+  tokenSnap: { default: true, parse: boolean },
+  // Off: players see a token move once it is let go, as with fog strokes
+  liveTokenDrag: { default: false, parse: boolean },
 };
 
 const KEYS = Object.keys(RULES) as (keyof SettingsPatch)[];
@@ -144,13 +149,18 @@ export const DEFAULT_SETTINGS: LibrarySettings = Object.fromEntries(
   KEYS.map((key) => [key, RULES[key].default]),
 ) as unknown as LibrarySettings;
 
+/** Hidden tools from a library from before the Tokens tool, with it hidden too. */
+const withTokensHidden = (stored: unknown, beforeTokens: boolean) =>
+  beforeTokens && Array.isArray(stored) && !stored.includes('tokens') ? [...stored, 'tokens'] : stored;
+
 /**
  * Stored settings, each missing or invalid one replaced by its default.
  * Libraries written before 1.1 named the screen size `playerViewDiagonal`;
  * before 1.9 Affected squares was on or off (`showAreaSquares`), and on is
  * now the squares over the areas, the Effects and Spells tools were hidden
  * together (`showEffectTools`), and the grid was shown to players or not
- * (`showGridToPlayers`).
+ * (`showGridToPlayers`). Libraries from before tokens had no Tokens tool (nor
+ * `tokenSnap`): it starts hidden for them, as for a new library.
  */
 export function normalizeSettings(stored: unknown): LibrarySettings {
   const raw = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
@@ -158,7 +168,10 @@ export function normalizeSettings(stored: unknown): LibrarySettings {
     ...raw,
     playerScreenDiagonal: raw.playerScreenDiagonal ?? raw.playerViewDiagonal ?? null,
     areaSquares: raw.areaSquares ?? (raw.showAreaSquares === true ? 'over' : undefined),
-    hiddenTools: raw.hiddenTools ?? (raw.showEffectTools === false ? ['effect', 'shapes'] : undefined),
+    hiddenTools: withTokensHidden(
+      raw.hiddenTools ?? (raw.showEffectTools === false ? ['effect', 'shapes'] : undefined),
+      !('tokenSnap' in raw),
+    ),
     showGrid: raw.showGrid ?? (raw.showGridToPlayers === true ? 'players' : undefined),
   };
   const settings = Object.fromEntries(

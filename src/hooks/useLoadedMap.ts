@@ -1,5 +1,5 @@
 // The map loaded in the GM window: its media and the per-map view the GM
-// changes (zoom, orientation, grid, fog rooms, markers, time of day), held as one object.
+// changes (zoom, orientation, grid, fog rooms, markers, tokens, time of day), held as one object.
 //
 // Loading and unloading replace the whole object, so no per-map value can be
 // left over from the previous map: a new field gets its value from the
@@ -8,7 +8,7 @@
 // restored by loadMap in useGmController.
 
 import { useCallback, useState } from 'react';
-import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MapScene, MediaType } from '../types/map';
+import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MapScene, MapToken, MediaType } from '../types/map';
 import type { Size } from '../lib/geometry';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, type TimeOfDay } from '../lib/timeOfDay';
 
@@ -29,6 +29,8 @@ export interface LoadedMap {
   rooms: FogRoom[];
   /** The GM's markers on the map; only the GM sees them */
   markers: MapMarker[];
+  /** The tokens on the map; players see those that aren't hidden */
+  tokens: MapToken[];
   /** Time of day and brightness on the player screen */
   timeOfDay: TimeOfDay;
   brightness: number;
@@ -50,6 +52,7 @@ const NO_MAP: LoadedMap = {
   grid: null,
   rooms: [],
   markers: [],
+  tokens: [],
   timeOfDay: DEFAULT_TIME_OF_DAY,
   brightness: DEFAULT_BRIGHTNESS,
   scene: null,
@@ -69,6 +72,7 @@ const loadedFrom = (meta: MapEntryMeta, mediaUrl: string, scene: MapScene | null
   grid: meta.grid,
   rooms: meta.rooms,
   markers: meta.markers,
+  tokens: meta.tokens,
   timeOfDay: meta.timeOfDay,
   brightness: meta.brightness,
   scene,
@@ -108,6 +112,7 @@ export function useLoadedMap() {
     setGrid: useCallback((grid: MapGrid | null) => set('grid', grid), [set]),
     setRooms: useCallback((change: Change<FogRoom[]>) => set('rooms', change), [set]),
     setMarkers: useCallback((change: Change<MapMarker[]>) => set('markers', change), [set]),
+    setTokens: useCallback((change: Change<MapToken[]>) => set('tokens', change), [set]),
     setTimeOfDay: useCallback((time: TimeOfDay) => set('timeOfDay', time), [set]),
     setBrightness: useCallback((brightness: number) => set('brightness', brightness), [set]),
     setScene: useCallback((change: Change<MapScene | null>) => set('scene', change), [set]),
