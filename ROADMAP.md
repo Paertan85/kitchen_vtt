@@ -7,6 +7,16 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 ## Next
 
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
+- **Tokens** (asked for in December 2026), for groups that put some or all of their figures on the screen instead of the table. Its own tool in the tool rail, one of those Settings can hide, and a **Tokens** tab in the library beside Maps and Handouts. No grid needed:
+  - The library keeps each token picture once, for use on any map, added, pasted or dropped like handouts, and renamed or removed there. Each map saves where its tokens stand, as it does markers, and project export takes them along. A picture is shrunk to a capped size when it is added, and every copy on a map shares it.
+  - Tokens are dragged from the library onto the map and moved by dragging. On a map with a grid they snap to it by default, and the Tokens tool's bar at the top turns snapping off; without a grid they move freely.
+  - Size from Tiny to Gargantuan on a map with a grid, and with a handle on one without. Each library token remembers the size it was last used at.
+  - Plain tokens without a picture, a colour and a letter or number drawn as markers are, so tokens work with no art at all. A round crop and a ring colour (friend or foe) for tokens with one.
+  - Hidden from players, to place an ambush ahead of time and show it when it springs. A token under fog is hidden from players anyway: the player screen draws tokens beneath the fog.
+  - A name the GM always sees, shown to players when the GM chooses. Copies of a token are numbered ("Goblin 3"), to match the GM's notes.
+  - **Defeated:** a token shown greyed and crossed out.
+  - Rotate, remove and undo, as in the other tools.
+  - Players see a move when the token is let go, as with fog strokes. A setting shows the token moving while it is dragged.
 - **Tests the test-suite review asked for** (December 2026). Each closes a gap where a fault put in on purpose passed every test:
   - Lighting on the player screen, and a door opened in the GM window that is saved and lets light through. Seed one map's `scene.json` with a door, a light and darkness; leave Beta in daylight.
   - Mirror horizontally reaching the player screen.
@@ -33,6 +43,18 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 ### Player screen
 
 - **Mirrored handouts:** two copies of a handout side by side, one turned 180°, so both ends of the table can read it. Both copies show the same image, so it costs almost nothing.
+
+### Tokens
+
+Once tokens are in (under **Next**):
+
+- **Lock a token**, so a drag meant for the map doesn't move it.
+- **Bring to front and send back**, for tokens that overlap.
+- **Select and move several tokens at once.**
+- **Conditions** as short text or coloured dots on a token. Icons for them would be art, to be supplied by the user.
+- **A spell area that moves with a token**, as an aura. The emanation shape covers most of this already.
+- **The distance a dragged token moves**, measured as the Measure tool does.
+- **Cropping a token picture** in the app. Until then, pictures are prepared before they are added.
 
 ### Grid and measuring
 
@@ -63,7 +85,10 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 
 - **Showing fog strokes to players while they are painted.** Players see a stroke when the mouse is released, so a room is revealed all at once, and the mask is encoded once per stroke rather than continuously.
 - **Areas snapping to the grid by default.** Some spells start in the middle of a square and others anywhere at all, so areas move freely; holding Ctrl snaps them.
-- **Tokens and line of sight.** The group plays with minis on the table, so the app has no tokens, and without them there is nothing to see from. Walls, doors and lighting (from Universal VTT files, or drawn in the Walls tool) work without them: the walls keep the GM's fog tools inside a room, but nothing reveals what a figure could see.
+- **Line of sight, vision and light from tokens** (what a token can see, how far, and light it carries). These are for online play, where the app has to work out what each player may see; at the table the GM reveals it with the fog tools. Walls, doors and lighting (from Universal VTT files, or drawn in the Walls tool) keep working without them: the walls keep the GM's fog tools inside a room, but nothing reveals what a figure could see.
+- **Online token features:** players moving their own tokens, hit point and resource bars, character sheets, an initiative tracker, targeting and dice rolls. Players move their own minis, and the GM keeps track on paper, as without tokens.
+- **Animated (video) tokens.** Each would keep a video decoder running the whole time it is shown.
+- **Following real minis on the screen**, as some tabletop displays do. It needs a touch screen and tracking that never stops.
 - **“Explored” fog** (areas the party has left shown dimmed) **and weather overlays** (rain, snow or mist over the map). Explored fog needs a second fog mask for every map, and an overlay a second video playing on top of the map, which costs on a low-end laptop. Not planned for Kitchen VTT; a fork is welcome to add them.
 - **A crossfade between maps.** It would hold both maps in the player window at once: twice the memory for a very large map, and two video decoders for video maps. The fade through black holds one at a time.
 - **Drawing on the player screen.** The ruler with **Show players**, and Ping, cover pointing things out.
