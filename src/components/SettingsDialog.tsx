@@ -261,7 +261,7 @@ function SlideshowSection({ settings, app }: { settings: GmSettings; app: GmApp 
       <div className="mt-3 flex flex-col gap-3">
         <Check
           label="Show rule hints"
-          note="A short rules reminder along the bottom of the slideshow and the blackout, a new one with each picture."
+          note="A short rules reminder along the bottom of the slideshow and the blackout, a new one with each picture, or as often as the pictures change during the blackout."
           checked={settings.showRuleHints}
           onChange={settings.toggleRuleHints}
         />

@@ -57,6 +57,7 @@ export function usePlayerOverlays({
   const lastKillPhraseRef = useRef<string | null>(null);
   // The rule hint for the blackout or slideshow: a new one each time either
   // starts, and each time the player screen says the next picture is shown
+  // (or, with no next picture, after the slideshow's time)
   const [loadingHint, setLoadingHint] = useState<string | null>(null);
   const lastLoadingHintRef = useRef<string | null>(null);
   const nextLoadingHint = useCallback(() => {
@@ -96,6 +97,16 @@ export function usePlayerOverlays({
       if (shown === listing) nextLoadingHint();
     });
   }, [api, slideshowListing, nextLoadingHint]);
+
+  // With no next picture to follow (the blackout, or a slideshow of one
+  // picture), a new hint after the slideshow's time instead. One timeout,
+  // started again by each new hint, and none while no hint shows.
+  const hintFollowsPictures = !!playerSlideshow && playerSlideshow.count > 1;
+  useEffect(() => {
+    if (!hintShown || hintFollowsPictures) return;
+    const timer = window.setTimeout(nextLoadingHint, slideshowSeconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [hintShown, hintFollowsPictures, loadingHint, slideshowSeconds, nextLoadingHint]);
 
   // A new random phrase each time, facing the way portrait handouts are turned
   const toggleKillScreen = () => {

@@ -27,6 +27,11 @@ All notable changes to this project are documented here. The format is based on
   window**, the **GM view** zoom, and the screen list's **GM window** hint.
   Saved maps, projects and settings are unchanged.
 
+- **Rule hints change during the blackout too.** The blackout, and a
+  slideshow of a single picture, show a new rule hint as often as the
+  slideshow's pictures change (**Settings → Slideshow**), rather than one
+  for as long as they last.
+
 ### Fixed
 
 - **A missing library list no longer empties the library.** If the
