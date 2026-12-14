@@ -66,6 +66,7 @@ app.whenReady().then(async () => {
   const placementLib = await import('../dist-electron/playerPlacement.test.mjs');
   const lightingLib = await import('../dist-electron/lighting.test.mjs');
   const sceneLib = await import('../dist-electron/scene.test.mjs');
+  const settingsLib = await import('../dist-electron/settings.test.mjs');
   const fixtures = path.join(tmp, 'fixtures');
   await fs.mkdir(fixtures, { recursive: true });
   const fixture = async (name, bytes) => {
@@ -359,6 +360,36 @@ app.whenReady().then(async () => {
         (await lib.saveSettings({ portraitRotation: 45, showLibrary: 'no' })) === false,
       );
       await lib.saveSettings({ playerScreenDiagonal: before.playerScreenDiagonal });
+    }
+    {
+      // Every setting rule, a new one included: it takes its own default and
+      // refuses values of another kind (a boolean only where the default is
+      // one, null only where the default is null)
+      const { DEFAULT_SETTINGS, cleanSettingsPatch, normalizeSettings } = settingsLib;
+      const junk = [{}, ['not a tool'], 'not a setting value', NaN, Infinity, -1, true, null];
+      const kind = (value) => (value === null ? 'null' : typeof value);
+      const wrong = [];
+      for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+        if (JSON.stringify(cleanSettingsPatch({ [key]: value })[key]) !== JSON.stringify(value)) {
+          wrong.push(`${key} refuses its default`);
+        }
+        for (const bad of junk) {
+          const takes = (kind(bad) === 'boolean' || kind(bad) === 'null') && kind(bad) === kind(value);
+          if (key in cleanSettingsPatch({ [key]: bad }) !== takes) {
+            wrong.push(
+              `${key} ${takes ? 'refuses' : 'takes'} ${typeof bad === 'number' ? bad : JSON.stringify(bad)}`,
+            );
+          }
+        }
+        if (JSON.stringify(normalizeSettings({ [key]: junk[0] })[key]) !== JSON.stringify(value)) {
+          wrong.push(`${key} is not its default when stored wrong`);
+        }
+      }
+      check(
+        'every setting takes its own default and refuses values of another kind',
+        Object.keys(DEFAULT_SETTINGS).length >= 30 && wrong.length === 0,
+        wrong.join('; '),
+      );
     }
 
     // ── Slideshow ────────────────────────────────────────────────────────────
@@ -1187,6 +1218,36 @@ app.whenReady().then(async () => {
       cellOf(['map', 'c', 'b', 'a_20x20'], 2000, 2000) === 100 &&
         cellOf(['map', 'd', 'c', 'b', 'a_20x20'], 2000, 2000) === null,
     );
+    {
+      // Each case gives a different answer if its one rule is broken
+      const cases = [
+        ['the nearer name wins when both fit', ['cave_20x20', 'caves_10x10'], 2000, 2000, 100],
+        [
+          'squares in a farther name win over PPI in a nearer one',
+          ['cave_150ppi', 'caves_20x20'],
+          2000,
+          2000,
+          100,
+        ],
+        ['squares win over PPI in the same name', ['cave 150PPI 20x20'], 2000, 2000, 100],
+        ['PPI under 8 is not used', ['cave_5ppi'], 2000, 2000, null],
+        ['PPI over 1000 is not used', ['cave_1200ppi'], 2000, 2000, null],
+        ['PPI of 1000 is used', ['cave_1000ppi'], 2000, 2000, 1000],
+        ['squares over 1000 px are not used', ['cave_2x2'], 2400, 2400, null],
+        ['squares of 1000 px are used', ['cave_2x2'], 2000, 2000, 1000],
+        ['squares under 8 px are not used', ['cave_100x100'], 700, 700, null],
+        ['squares a little off (2%) still fit', ['cave_20x15'], 2000, 1530, 100],
+        ['squares further off do not fit', ['cave_20x15'], 2000, 1540, null],
+        ['a size marked px is not squares', ['cave_20x20 px'], 2000, 2000, null],
+        ['a px size is passed over for the squares', ['cave_20x20_100x100px'], 2000, 2000, 100],
+      ];
+      const wrong = cases.filter(([, names, w, h, cell]) => cellOf(names, w, h) !== cell);
+      check(
+        'each rule for a grid from names decides its own case',
+        wrong.length === 0,
+        wrong.map(([name, names, w, h]) => `${name}: ${cellOf(names, w, h)}`).join('; '),
+      );
+    }
     const sizedDir = path.join(fixtures, 'cellar_4x2');
     await fs.mkdir(sizedDir, { recursive: true });
     await fs.writeFile(path.join(sizedDir, 'cellar.png'), makePng({ width: 80, height: 40 }));
@@ -1934,6 +1995,7 @@ app.whenReady().then(async () => {
         'a long wall past a light’s reach doesn’t darken its lit side',
         lightReaches(light, 60, 10, longWall) &&
           lightReaches(light, -60, 10, longWall) &&
+          lightReaches(light, 60, 18, longWall) &&
           !lightReaches(light, 0, 40, longWall),
       );
       // Two walls crossing in front of a light, as an X: the light reaches up to them
@@ -4418,6 +4480,67 @@ app.whenReady().then(async () => {
         'a door of no length is not added',
         edits.addDoor(room, { x: 30, y: 10 }, { x: 30.2, y: 10 }, 4) === room,
       );
+      {
+        // Two walls: a chain of three segments, and one segment below it
+        const stray = [0, 100, 100, 100];
+        const walls = { ...empty, walls: [[0, 0, 100, 0, 100, 50, 0, 50], stray] };
+        const middle = edits.removeWallSegment(walls, { line: 0, segment: 1 });
+        const first = edits.removeWallSegment(walls, { line: 0, segment: 0 });
+        const alone = edits.removeWallSegment(walls, { line: 1, segment: 0 });
+        check(
+          'removing a wall segment from the middle of a wall leaves two; from its end, one; a lone segment goes',
+          JSON.stringify(middle.walls) === JSON.stringify([[0, 0, 100, 0], [100, 50, 0, 50], stray]) &&
+            JSON.stringify(first.walls) === JSON.stringify([[100, 0, 100, 50, 0, 50], stray]) &&
+            JSON.stringify(alone.walls) === JSON.stringify([[0, 0, 100, 0, 100, 50, 0, 50]]) &&
+            middle.walls[2] === stray,
+          JSON.stringify([middle.walls, first.walls, alone.walls]),
+        );
+        check(
+          'a segment that isn’t there removes nothing',
+          edits.removeWallSegment(walls, { line: 0, segment: 3 }) === walls &&
+            edits.removeWallSegment(walls, { line: 2, segment: 0 }) === walls &&
+            edits.removeWallSegment(walls, { line: 0, segment: -1 }) === walls,
+        );
+        const pick = (point, skip) => JSON.stringify(edits.wallAt(walls, point, 5, skip));
+        check(
+          'a click picks the nearest wall segment within reach, or none',
+          pick({ x: 50, y: 3 }) === '{"line":0,"segment":0}' &&
+            pick({ x: 97, y: 25 }) === '{"line":0,"segment":1}' &&
+            pick({ x: 50, y: 53 }) === '{"line":0,"segment":2}' &&
+            pick({ x: 50, y: 98 }) === '{"line":1,"segment":0}' &&
+            pick({ x: 50, y: 75 }) === 'null' &&
+            pick({ x: 106, y: 25 }) === 'null',
+          [
+            pick({ x: 50, y: 3 }),
+            pick({ x: 97, y: 25 }),
+            pick({ x: 50, y: 53 }),
+            pick({ x: 50, y: 98 }),
+          ].join(' '),
+        );
+        check(
+          'segments with an end being moved are passed over',
+          pick({ x: 97, y: 2 }, (x, y) => x === 100 && y === 0) === 'null' &&
+            pick({ x: 97, y: 2 }, (x, y) => x === 0 && y === 0) === '{"line":0,"segment":1}',
+        );
+        const doors = {
+          ...empty,
+          doors: [
+            { id: 'near', a: { x: 0, y: 10 }, b: { x: 20, y: 10 }, open: false },
+            { id: 'far', a: { x: 0, y: 14 }, b: { x: 20, y: 14 }, open: false, window: true },
+          ],
+        };
+        check(
+          'a click picks the nearest door or window within reach, or none',
+          edits.doorAt(doors, { x: 10, y: 11 }, 5)?.id === 'near' &&
+            edits.doorAt(doors, { x: 10, y: 13 }, 5)?.id === 'far' &&
+            edits.doorAt(doors, { x: 10, y: 20 }, 5) === null &&
+            edits.doorAt(doors, { x: 26, y: 10 }, 5) === null,
+        );
+        check(
+          'removing a door leaves the others',
+          JSON.stringify(edits.removeDoor(doors, 'near').doors.map((d) => d.id)) === '["far"]',
+        );
+      }
     }
 
     // ── Fog stops at walls (src/lib/wallRegion.ts) ───────────────────────────

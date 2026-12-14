@@ -36,6 +36,32 @@ ipcMain.on('player:state', (_event, state) => {
   playerStates += 1;
   lastPlayerState = state;
 });
+// The size the player screen last reported, to send it again as if from there
+let lastViewportSize = null;
+ipcMain.on('viewport:size', (event, ...size) => {
+  if (event.sender) lastViewportSize = size;
+});
+
+/**
+ * What the main process passes on to `target` of a message sent as if from a
+ * window: each message's arguments. The relays are synchronous, so whatever
+ * gets through is sent before emit returns.
+ */
+function relayedTo(target, channel, ...args) {
+  const contents = target.webContents;
+  const send = contents.send;
+  const sent = [];
+  contents.send = (name, ...sentArgs) => {
+    if (name === channel) sent.push(sentArgs);
+    return send.call(contents, name, ...sentArgs);
+  };
+  try {
+    ipcMain.emit(channel, {}, ...args);
+  } finally {
+    contents.send = send;
+  }
+  return sent;
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
@@ -136,7 +162,14 @@ const gamma = {
   timeOfDay: 'night',
   brightness: 0.6,
 };
-for (const id of ['m_alpha', 'm_beta', 'm_gamma']) {
+// Delta is dark, with a torch left of a wall down its middle and a closed
+// door in that wall; added earliest, so it is last in the library
+const delta = {
+  ...mapEntry('m_delta', 'Delta', 1, { x: 0, y: 0 }),
+  addedAt: Date.now() - 120_000,
+  hasScene: true,
+};
+for (const id of ['m_alpha', 'm_beta', 'm_gamma', 'm_delta']) {
   fs.mkdirSync(path.join(libraryDir, id), { recursive: true });
   fs.writeFileSync(path.join(libraryDir, id, 'image.png'), makePng(800, 600));
 }
@@ -152,6 +185,19 @@ fs.writeFileSync(
   }),
 );
 fs.writeFileSync(
+  path.join(libraryDir, 'm_delta', 'scene.json'),
+  JSON.stringify({
+    walls: [
+      [400, 0, 400, 250],
+      [400, 350, 400, 600],
+    ],
+    doors: [{ id: 'd1', a: { x: 400, y: 250 }, b: { x: 400, y: 350 }, open: false }],
+    lights: [{ x: 300, y: 300, range: 300, color: '#ffffff', intensity: 1 }],
+    ambient: '#202020',
+    bakedLighting: false,
+  }),
+);
+fs.writeFileSync(
   path.join(libraryDir, 'index.json'),
   JSON.stringify({
     // Settings in the pre-1.1 format, to check they're migrated
@@ -160,6 +206,7 @@ fs.writeFileSync(
       mapEntry('m_alpha', 'Alpha', 2.5, { x: 50, y: 40 }),
       { ...mapEntry('m_beta', 'Beta', 1, { x: 0, y: 0 }), hasScene: true },
       gamma,
+      delta,
     ],
     handouts: [{ id: 'h_grey', name: 'Grey note', width: 64, height: 32, rotation: 0, addedAt: Date.now() }],
   }),
@@ -542,21 +589,9 @@ app.whenReady().then(async () => {
     }
 
     // The main process checks what the GM window sends for the player screen:
-    // forged messages, sent as if from the GM window, never reach it. The
-    // relays are synchronous, so whatever gets through is sent before emit returns.
+    // forged messages, sent as if from the GM window, never reach it
     {
-      const contents = player.webContents;
-      const send = contents.send;
-      const sent = [];
-      contents.send = (channel, ...args) => {
-        sent.push({ channel, args });
-        return send.call(contents, channel, ...args);
-      };
-      const relayed = (channel, ...args) => {
-        sent.length = 0;
-        ipcMain.emit(channel, {}, ...args);
-        return sent.filter((entry) => entry.channel === channel).map((entry) => entry.args[0]);
-      };
+      const relayed = (channel, ...args) => relayedTo(player, channel, ...args).map((sent) => sent[0]);
       const realState = lastPlayerState;
       const png = 'data:image/png;base64,iVBORw0KGgo=';
       const ruler = {
@@ -625,9 +660,79 @@ app.whenReady().then(async () => {
         cleaned?.killScreen === null && cleaned.mediaUrl === realState.mediaUrl,
         JSON.stringify(cleaned?.killScreen),
       );
+      // Each part of the state the main process cleans: a valid value is kept,
+      // a forged one is left out or takes its default
+      const stateWith = (change) => relayed('player:state', { ...realState, ...change })[0];
+      const areaGrid = { cell: 50, offsetX: 0, offsetY: 0, rule: 'alternate', coneTip: true };
+      const slideshow = { listing: 'zzzz', count: 1, seconds: 20, portraitRotation: 270 };
+      const cleanedParts = {
+        'the grid’s look': [
+          JSON.stringify(stateWith({ gridStyle: { color: 'black', opacity: 0.8, width: 3 } })?.gridStyle) ===
+            JSON.stringify({ color: 'black', opacity: 0.8, width: 3 }),
+          JSON.stringify(stateWith({ gridStyle: { color: 'plaid', opacity: 5, width: 9 } })?.gridStyle) ===
+            JSON.stringify({ color: 'white', opacity: 0.35, width: 1 }) &&
+            JSON.stringify(stateWith({ gridStyle: 'invert' })?.gridStyle) ===
+              JSON.stringify({ color: 'white', opacity: 0.35, width: 1 }),
+        ],
+        'the spell areas’ squares': [
+          JSON.stringify(stateWith({ areaGrid })?.areaGrid) === JSON.stringify(areaGrid) &&
+            stateWith({ areaSquaresOnly: true })?.areaSquaresOnly === true,
+          stateWith({ areaGrid: { ...areaGrid, rule: 'bogus' } })?.areaGrid === null &&
+            stateWith({ areaGrid: { ...areaGrid, cell: 2 } })?.areaGrid === null &&
+            stateWith({ areaGrid: { ...areaGrid, offsetX: '0' } })?.areaGrid === null &&
+            stateWith({ areaSquaresOnly: 'yes' })?.areaSquaresOnly === false,
+        ],
+        // A slideshow of a listing the main process never made (the real one is checked with the slideshow)
+        'a slideshow': [true, stateWith({ slideshow })?.slideshow === null],
+      };
+      const lighting = {
+        mapId: 'm_alpha',
+        segments: [0, 0, 10, 0],
+        lights: [{ x: 5, y: 5, range: 10, color: '#ffffff', intensity: 1 }],
+        ambient: '#202020',
+        bakedLighting: false,
+      };
+      cleanedParts.lighting = [
+        relayed('scene:lighting', lighting).length === 1 && relayed('scene:lighting', null).length === 1,
+        [
+          { ...lighting, mapId: '../x' },
+          { ...lighting, segments: [0, 0, 10] },
+          { ...lighting, lights: [{ ...lighting.lights[0], color: 'red' }] },
+          'lighting',
+        ].every((forgedLighting) => relayed('scene:lighting', forgedLighting).length === 0),
+      ];
+      // The player screen's size goes to the GM window
+      const toGm = (...size) => relayedTo(main, 'viewport:size', ...size).length;
+      cleanedParts['the player screen’s size'] = [
+        !!lastViewportSize && toGm(...lastViewportSize) === 1,
+        toGm(0, 600) + toGm(800, NaN) + toGm('800', 600) + toGm(-800, 600) === 0,
+      ];
+      // A screen to open the player window on that isn't one of the displays
+      const chosenScreen = readIndex().settings.playerDisplayId;
+      const playerBounds = JSON.stringify(player.getBounds());
+      const openedOn = await js(
+        `Promise.all(['1', 1.5, -12345, null].map((id) => window.electronAPI.openPlayerOn(id)))`,
+      );
+      cleanedParts['a screen that isn’t there'] = [
+        true,
+        openedOn.every((opened) => opened === false) &&
+          readIndex().settings.playerDisplayId === chosenScreen &&
+          JSON.stringify(player.getBounds()) === playerBounds,
+      ];
+      const kept = Object.entries(cleanedParts).filter(([, [valid]]) => !valid);
+      const notCleaned = Object.entries(cleanedParts).filter(([, [, refused]]) => !refused);
+      check(
+        'what the GM window sends for each of these is kept',
+        kept.length === 0,
+        kept.map(([name]) => name).join(', '),
+      );
+      check(
+        'and a forged value is left out',
+        notCleaned.length === 0,
+        notCleaned.map(([name]) => name).join(', '),
+      );
       // The GM window's own state again
       relayed('player:state', realState);
-      contents.send = send;
     }
 
     // Time of day: Night tints and darkens the map on the player screen with
@@ -815,6 +920,15 @@ app.whenReady().then(async () => {
     await press('b', { ctrlKey: true });
     check(
       'Ctrl+B shows the panel again',
+      (await waitFor(panelShown)) === true &&
+        (await waitFor(() => readIndex().settings.showLibrary === true)) === true,
+    );
+    // Cmd on a Mac: every shortcut takes Cmd for Ctrl
+    await press('b', { metaKey: true });
+    check('Cmd+B hides it', (await waitFor(async () => (await panelShown()) === false)) === true);
+    await press('b', { metaKey: true });
+    check(
+      'and shows it again',
       (await waitFor(panelShown)) === true &&
         (await waitFor(() => readIndex().settings.showLibrary === true)) === true,
     );
@@ -2462,6 +2576,22 @@ app.whenReady().then(async () => {
         onLine(gridPan.x, frameGrid.offsetX) && onLine(gridPan.y, frameGrid.offsetY),
         JSON.stringify({ pan: gridPan, grid: frameGrid }),
       );
+      // Cmd on a Mac, held with the mouse as a real drag has it
+      const panBeforeCmd = JSON.stringify(alpha().pan);
+      // More than a square each way, so the snapped corner is another one
+      await drag(await centerOf('[aria-label="Player view"]'), 100, 90, 'left', ['meta']);
+      await waitFor(() => JSON.stringify(alpha().pan) !== panBeforeCmd);
+      const cmdPan = alpha().pan;
+      check(
+        'and so does Cmd + drag',
+        JSON.stringify(cmdPan) !== panBeforeCmd &&
+          onLine(cmdPan.x, frameGrid.offsetX) &&
+          onLine(cmdPan.y, frameGrid.offsetY),
+        JSON.stringify({ pan: cmdPan, before: panBeforeCmd }),
+      );
+      // Back where it was: later steps put tokens in the middle of the player view
+      await drag(await centerOf('[aria-label="Player view"]'), -100, -90, 'left', ['meta']);
+      await waitFor(() => JSON.stringify(alpha().pan) === panBeforeCmd);
     }
 
     // Markers (K): put down on the grid's squares, moved, resized, recoloured
@@ -3101,15 +3231,31 @@ app.whenReady().then(async () => {
         JSON.stringify({ stroke: 'rgb(255 255 255 / 0.6)', width: 3, blend: 'difference' }),
       JSON.stringify(await gridLook()),
     );
+    // Held, the player screen keeps its map, but settings and what covers the map still reach it
+    const holdPressed = () =>
+      js(
+        `[...document.querySelectorAll('[aria-label="Player screen"] button')].find((b) => b.textContent.includes('Hold')).getAttribute('aria-pressed') === 'true'`,
+      );
+    await press('h');
+    await waitFor(holdPressed);
     await click('[aria-label="Grid colour"] [aria-label="Black"]');
     check(
-      'Black draws black lines, without blending',
+      'Black draws black lines, without blending, on a held player screen too',
       await waitFor(async () => {
         const look = await gridLook(player);
         return look?.stroke === 'rgb(0 0 0 / 0.6)' && !look.blend;
       }),
       JSON.stringify(await gridLook(player)),
     );
+    await press('b');
+    check(
+      'and Blackout still covers a held player screen',
+      (await waitFor(() => js(`!!document.querySelector('[aria-label="Blackout"]')`, player))) === true,
+    );
+    await press('b');
+    await waitFor(() => js(`!document.querySelector('[aria-label="Blackout"]')`, player));
+    await press('h');
+    await waitFor(async () => !(await holdPressed()));
     // Back as it was, and out of the tool: the grid leaves the GM window
     await click('[aria-label="Grid colour"] [aria-label="White"]');
     await click('[aria-label="Grid line width"] [aria-label="1 px"]');
@@ -3377,6 +3523,23 @@ app.whenReady().then(async () => {
       !!rightHint && centred(rightHint, true),
       JSON.stringify(rightHint),
     );
+    // The kill screen turns with the setting too (Ctrl+K waits for the dialog to close)
+    const killScreen = () =>
+      js(
+        `(() => { const el = document.querySelector('[aria-label="Kill screen"]');
+          return el && { text: el.textContent, transform: el.firstElementChild.style.transform }; })()`,
+        player,
+      );
+    await closeSettings();
+    await press('k', { ctrlKey: true });
+    const rightKill = await waitFor(async () => {
+      const kill = await killScreen();
+      return kill?.transform.includes('rotate(90deg)') && kill;
+    });
+    check('so is the kill screen', !!rightKill, JSON.stringify(await killScreen()));
+    await press('k', { ctrlKey: true });
+    await waitFor(async () => (await killScreen()) === null);
+    await openSettings();
     await clickText('Rotate left');
     await waitFor(() => readIndex().settings.portraitRotation === 270);
     await closeSettings();
@@ -3445,12 +3608,6 @@ app.whenReady().then(async () => {
     await waitFor(() => js(`!document.querySelector('[aria-label="Blackout"]')`, player));
 
     // Ctrl+K shows the kill screen with a random phrase, turned like a portrait handout
-    const killScreen = () =>
-      js(
-        `(() => { const el = document.querySelector('[aria-label="Kill screen"]');
-          return el && { text: el.textContent, transform: el.firstElementChild.style.transform }; })()`,
-        player,
-      );
     await press('k', { ctrlKey: true });
     const shownKill = await waitFor(killScreen);
     check(
@@ -3589,6 +3746,35 @@ app.whenReady().then(async () => {
       !!nextSlideHint,
       `${firstSlideHint} → ${nextSlideHint}`,
     );
+    // The main process lets through only the folder's latest listing, with a
+    // known picture time and turn; and tells the GM window of a picture shown
+    // only for the slideshow on screen
+    {
+      const realState = lastPlayerState;
+      const shownSlideshow = (change) =>
+        relayedTo(player, 'player:state', {
+          ...realState,
+          slideshow: { ...realState.slideshow, ...change },
+        })[0]?.[0]?.slideshow;
+      const kept = shownSlideshow({});
+      check(
+        'the slideshow players see is checked: its listing, picture count, time and turn',
+        !!kept &&
+          kept.listing === realState.slideshow.listing &&
+          shownSlideshow({ listing: 'zzzz' }) === null &&
+          shownSlideshow({ count: realState.slideshow.count + 1 }) === null &&
+          shownSlideshow({ seconds: 15 }) === null &&
+          shownSlideshow({ portraitRotation: 180 }) === null,
+        JSON.stringify(realState.slideshow),
+      );
+      relayedTo(player, 'player:state', realState);
+      check(
+        'a picture shown is passed on to the GM window only for the slideshow on screen',
+        relayedTo(main, 'slideshow:pictureShown', realState.slideshow.listing).length === 1 &&
+          relayedTo(main, 'slideshow:pictureShown', 'zzzz').length === 0 &&
+          relayedTo(main, 'slideshow:pictureShown', realState.slideshow.listing.toUpperCase()).length === 0,
+      );
+    }
     // A folder the GM chooses takes over at once while the slideshow is on
     const chosenSlides = path.join(userData, 'Chosen');
     fs.mkdirSync(chosenSlides, { recursive: true });
@@ -3735,6 +3921,15 @@ app.whenReady().then(async () => {
         foggedFirst && revealed === true && results.pastWall > 0 && results.aboveStroke > 0,
         JSON.stringify(results),
       );
+      check(
+        'its walls in daylight give players no light map',
+        (await waitFor(
+          async () =>
+            (await js(`document.querySelector('main img')?.getAttribute('src')`, player)) ===
+            'map-media://m_beta',
+        )) === true &&
+          (await js(`!document.querySelector('canvas[aria-label="Lighting"]')`, player)) === true,
+      );
       await press('z', { ctrlKey: true });
       await sleep(300);
       await press('Escape');
@@ -3809,6 +4004,64 @@ app.whenReady().then(async () => {
       );
     }
 
+    // Lighting: Delta is dark, with a torch left of its wall. Players see the
+    // light map, cut off by the closed door; the GM opens the door with a
+    // click, which is saved and lets the light through
+    {
+      const sceneFile = path.join(libraryDir, 'm_delta', 'scene.json');
+      // Red of the player screen's light map at map pixel (x, y), or null without one
+      const lightAt = (x, y) =>
+        js(
+          `(() => { const c = document.querySelector('canvas[aria-label="Lighting"]');
+            if (!c || c.width === 0) return null;
+            return c.getContext('2d').getImageData(Math.floor(c.width * ${x / 800}), Math.floor(c.height * ${y / 600}), 1, 1).data[0]; })()`,
+          player,
+        );
+      await loadMap('Delta');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_delta');
+      await waitFor(
+        async () =>
+          (await js(`document.querySelector('main img')?.getAttribute('src')`, player)) ===
+          'map-media://m_delta',
+      );
+      await waitFor(playerShowsMap);
+      const litBefore = await waitFor(async () => {
+        const values = [await lightAt(350, 300), await lightAt(460, 300), await lightAt(460, 100)];
+        return values.every((value) => value !== null) && values;
+      });
+      check(
+        'players see a dark map lit by its torch, and nothing past the closed door',
+        !!litBefore && litBefore[0] > 120 && litBefore[1] < 60 && litBefore[2] < 60,
+        JSON.stringify(litBefore),
+      );
+      await press('v');
+      await click('button[data-door="d1"]');
+      const doorSaved = () => JSON.parse(fs.readFileSync(sceneFile, 'utf8')).doors[0]?.open === true;
+      check(
+        'a click opens the door in the GM window, and it is saved',
+        (await waitFor(() =>
+          js(`document.querySelector('button[data-door="d1"]')?.dataset.open === 'true'`),
+        )) === true && (await waitFor(doorSaved)) === true,
+      );
+      const litAfter = await waitFor(async () => {
+        const values = [await lightAt(460, 300), await lightAt(460, 100)];
+        return values[0] > 120 && values;
+      });
+      check(
+        'and the light reaches players through the open door, not through the wall',
+        !!litAfter && litAfter[1] < 60,
+        JSON.stringify(litAfter ?? [await lightAt(460, 300), await lightAt(460, 100)]),
+      );
+      await loadMap('Alpha');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
+      await waitFor(async () => (await zoomText()) === '150');
+      await waitFor(playerShowsMap);
+      check(
+        'another map leaves the light map behind',
+        (await waitFor(async () => (await lightAt(300, 300)) === null)) === true,
+      );
+    }
+
     // Another map picked, then the one on screen again before the other has
     // loaded: the latest pick counts, and the map on screen stays
     await js(`(() => {
@@ -3851,6 +4104,37 @@ app.whenReady().then(async () => {
       'rotating a map from its menu is saved',
       (await waitFor(() => readIndex().maps.find((m) => m.id === 'm_beta').rotation === 90)) === true,
     );
+    // Mirror left to right reaches the player screen, which turns its whole stage
+    {
+      const loadedId = readIndex().settings.currentMapId;
+      const loadedName = readIndex().maps.find((m) => m.id === loadedId).name;
+      const mirror = async () => {
+        await click(`[aria-label="Options for ${loadedName}"]`);
+        await sleep(200);
+        await js(
+          `[...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.includes('Mirror left to right')).click()`,
+        );
+      };
+      const playerStage = () =>
+        js(
+          `[...document.querySelectorAll('main div')].find((el) => el.style.transform.includes('scaleX('))?.style.transform ?? null`,
+          player,
+        );
+      await mirror();
+      check(
+        'Mirror left to right is saved, and players see the map mirrored',
+        (await waitFor(() => readIndex().maps.find((m) => m.id === loadedId).mirrorHorizontal === true)) &&
+          (await waitFor(async () => (await playerStage())?.includes('scaleX(-1) scaleY(1)'))) === true,
+        String(await playerStage()),
+      );
+      await mirror();
+      check(
+        'and again turns it back',
+        (await waitFor(() => readIndex().maps.find((m) => m.id === loadedId).mirrorHorizontal === false)) &&
+          (await waitFor(async () => (await playerStage())?.includes('scaleX(1) scaleY(1)'))) === true,
+        String(await playerStage()),
+      );
+    }
 
     // Set map grid… in a map's menu loads that map and starts setting its grid
     const wasLoaded = readIndex().settings.currentMapId;
@@ -4289,6 +4573,41 @@ app.whenReady().then(async () => {
       readIndex().maps.some((m) => m.id === 'm_beta'),
     );
 
+    // Menu → Export project…, with the save dialog answered: the whole library
+    // in one file. Imported again after New project… below, while every map's
+    // file is still here (one goes missing on purpose further on)
+    const projectFile = path.join(userData, 'exported.kitchenvtt');
+    const fogSha = (id) => {
+      const file = path.join(libraryDir, id, 'fog.png');
+      return fs.existsSync(file)
+        ? crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex')
+        : null;
+    };
+    let exported = null;
+    {
+      const showSaveDialog = dialog.showSaveDialog;
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: projectFile });
+      try {
+        await click('[aria-label="Menu"]');
+        await sleep(100);
+        await clickText('Export project…');
+        const said = await waitFor(() =>
+          js(`document.body.textContent.includes('to “exported.kitchenvtt”')`),
+        );
+        check(
+          'Menu → Export project… writes the file it is given',
+          said === true && fs.existsSync(projectFile),
+        );
+        const index = readIndex();
+        exported = {
+          maps: index.maps.map((m) => ({ name: m.name, fog: m.hasFog ? fogSha(m.id) : null })),
+          handouts: index.handouts.map((h) => h.name).sort(),
+        };
+      } finally {
+        dialog.showSaveDialog = showSaveDialog;
+      }
+    }
+
     // Removing the loaded map unloads it in both windows, deletes it and loads the next
     await click('[aria-label="Options for Alpha"]');
     await sleep(200);
@@ -4514,6 +4833,48 @@ app.whenReady().then(async () => {
           readIndex().settings.gridSize === before.settings.gridSize &&
           readIndex().settings.playerScreenDiagonal === before.settings.playerScreenDiagonal,
       );
+
+      // Menu → Import project…, with the open dialog answered: the exported
+      // maps, handouts and fog come back, and a map loads
+      {
+        const showOpenDialog = dialog.showOpenDialog;
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [projectFile] });
+        try {
+          await click('[aria-label="Menu"]');
+          await sleep(100);
+          await clickText('Import project…');
+          const imported = await waitFor(() => {
+            const index = readIndex();
+            return index.maps.length === exported.maps.length && index;
+          });
+          const lost = exported.maps.filter(
+            (map) =>
+              !imported?.maps.some(
+                (m) => m.name === map.name && (m.hasFog ? fogSha(m.id) : null) === map.fog,
+              ),
+          );
+          check(
+            'Menu → Import project… brings back every map, with its fog, and the handouts',
+            !!imported &&
+              exported.maps.some((map) => map.fog) &&
+              lost.length === 0 &&
+              JSON.stringify(imported.handouts.map((h) => h.name).sort()) ===
+                JSON.stringify(exported.handouts),
+            lost.map((map) => map.name).join(', '),
+          );
+          check(
+            'and loads a map',
+            (await waitFor(() => readIndex().settings.currentMapId !== null)) === true &&
+              (await waitFor(() => js(`!!document.querySelector('main img')?.complete`))) === true,
+          );
+        } finally {
+          dialog.showOpenDialog = showOpenDialog;
+        }
+        await sleep(600);
+        await newProject('Remove all');
+        await waitFor(() => readIndex().maps.length === 0 && readIndex().handouts.length === 0);
+        await waitFor(async () => !(await js(`!!document.querySelector('main img')`)));
+      }
 
       // A map again, for the last check
       await tab('Maps');

@@ -7,18 +7,6 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 ## Next
 
 - **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
-- **Tests the test-suite review asked for** (December 2026). Each closes a gap where a fault put in on purpose passed every test:
-  - Lighting on the player screen, and a door opened in the GM window that is saved and lets light through. Seed one map's `scene.json` with a door, a light and darkness; leave Beta in daylight.
-  - Mirror horizontally reaching the player screen.
-  - While the player screen is held, settings (such as the grid's look) and Blackout still reach players.
-  - The kill screen turning with the portrait setting (fold it into the Rotate right step).
-  - The long-wall lighting check also asking for the point (60, 18), so it catches the corner ray it was written for.
-  - One check over every setting rule: each refuses values of the wrong kind and takes its own, so a new setting is covered by itself. Needs `src/lib/settings.ts` in `test:build`.
-  - Grid from a file or folder name: one check whose cases each need a different rule (nearer name wins, squares over PPI, PPI range, 1000 px limit, a little off still fits, `px`).
-  - Forged player-screen messages for the parts `main.ts` cleans that no test sends: the grid's look, spell area squares, lighting, viewport size, the slideshow picture and the screen to open on.
-  - Removing a wall segment, and picking a wall or a door, in the library test.
-  - Cmd (meta) in one key press and one pointer drag, besides the Ctrl ones, so the Mac's paths run on macOS CI.
-  - Project export and import from the menu, with the save and open dialogs stubbed: one round trip, maps, handouts and fog back, and a map loads.
 
 ## Ideas
 

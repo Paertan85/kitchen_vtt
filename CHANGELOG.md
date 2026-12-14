@@ -85,6 +85,15 @@ All notable changes to this project are documented here. The format is based on
   in the tool rail and the **?** buttons). It also makes clear that only a
   few features need setting up first.
 
+- **More tests** (for contributors), each for a gap where a fault put in on
+  purpose had passed every test: lighting and an opened door on the player
+  screen, mirroring, settings and Blackout reaching a held player screen,
+  the kill screen turning with the portrait setting, project export and
+  import from the menu, Cmd in place of Ctrl for a key and a drag, forged
+  player-screen messages for every part the main process checks, every
+  setting rule, the rules for a grid from file names, and removing and
+  picking walls and doors.
+
 ### Fixed
 
 - **A missing library list no longer empties the library.** If the
