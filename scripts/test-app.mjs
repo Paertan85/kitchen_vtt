@@ -418,7 +418,13 @@ app.whenReady().then(async () => {
     );
     await js(`${playerButton}.click()`);
     await waitFor(() => BrowserWindow.getAllWindows().length === 2);
-    check('Player screen opens the player window', BrowserWindow.getAllWindows().length === 2);
+    // The GM window knows it is open once the main process answers, which on a
+    // slow machine comes a moment after the window itself
+    check(
+      'Player screen opens the player window',
+      BrowserWindow.getAllWindows().length === 2 &&
+        (await waitFor(async () => (await js(`${playerButton}.title`)).startsWith('Close'))) === true,
+    );
     await js(`${playerButton}.click()`);
     check(
       'clicking Player screen again closes it',
