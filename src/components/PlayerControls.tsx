@@ -168,25 +168,26 @@ const TRUE_SCALE_NOTES: Record<TrueScaleNeed, { text: string; action: string }> 
 };
 
 // The container widths at which the bar changes (Tailwind needs them written
-// out in each class): at 43rem Player screen, Blackout, Slideshow and Hold show their
-// names; at 55rem the other buttons too; and at 67rem the line saying what
+// out in each class): at 45rem Player screen, Blackout, Slideshow and Hold show their
+// names; at 60rem the other buttons too; and at 72rem the line saying what
 // players see instead of the map is shown too. Each is the width the names
 // then take, measured with the longest time of day (Night), so a name never
-// breaks onto two lines: the app test checks it at each of them.
+// breaks onto two lines: the app test checks it at each of them. A button
+// added to the bar needs them measured again.
 
 /** A button's name: shown where the bar has room, else read out only (the icon shows). */
 const Label = ({ children }: { children: string }) => (
-  <span className="sr-only @min-[55rem]:not-sr-only">{children}</span>
+  <span className="sr-only @min-[60rem]:not-sr-only">{children}</span>
 );
 
 /** The name of Player screen, Blackout or Slideshow, which keep theirs longest. */
 const MainLabel = ({ children }: { children: string }) => (
-  <span className="sr-only @min-[43rem]:not-sr-only">{children}</span>
+  <span className="sr-only @min-[45rem]:not-sr-only">{children}</span>
 );
 
 /** Narrower sides for a button while it shows only its icon */
-const COMPACT_PADDING = 'px-2! @min-[55rem]:px-3!';
-const MAIN_COMPACT_PADDING = 'px-2! @min-[43rem]:px-3!';
+const COMPACT_PADDING = 'px-2! @min-[60rem]:px-3!';
+const MAIN_COMPACT_PADDING = 'px-2! @min-[45rem]:px-3!';
 
 // Memoized: the GM window re-renders on every frame of a drag, and these
 // never depend on that
@@ -220,7 +221,7 @@ export const PlayerControls = memo(function PlayerControls({
       {/* Only where the toolbar has room for it; the crimson still says
         players don't see the map, and the group's tooltip what they see */}
       {status && (
-        <span className="hidden min-w-0 items-center gap-2 pl-1 @min-[67rem]:flex">
+        <span className="hidden min-w-0 items-center gap-2 pl-1 @min-[72rem]:flex">
           <StatusMessage status={status} inBar />
         </span>
       )}

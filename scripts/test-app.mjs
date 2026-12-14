@@ -984,11 +984,16 @@ app.whenReady().then(async () => {
       const shown = time?.textContent;
       if (time) time.textContent = 'Night';
       const misfits = [];
-      for (const rem of [43, 55]) {
+      for (const rem of [45, 60]) {
         box.style.flex = '0 0 ' + rem + 'rem';
         box.style.width = rem + 'rem';
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const broken = [...group.querySelectorAll('button')].some((b) => b.getBoundingClientRect().height > 33);
+        // A shown name wraps inside its button, which keeps its height: a
+        // name taller than two font sizes is on two lines
+        const broken = [...group.querySelectorAll('button span')].some((s) => {
+          const fontSize = parseFloat(getComputedStyle(s).fontSize);
+          return s.getBoundingClientRect().height > fontSize * 2;
+        });
         if (broken || group.scrollWidth > box.clientWidth + 0.5) misfits.push(rem);
       }
       box.style.flex = '';
