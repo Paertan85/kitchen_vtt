@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+## 1.10.0 - 2026-12-14
+
 ### Added
 
 - **Tokens (T).** Figures on the map that the players see, for groups that
