@@ -5035,7 +5035,8 @@ app.whenReady().then(async () => {
           resolve(readIndex().maps.find((m) => m.id === loadedId)?.rotation);
         }),
       );
-      const fogBeforeStroke = fogFileHash();
+      // The new map starts fully fogged: its first mask is saved a moment after it loads
+      const fogBeforeStroke = await waitFor(fogFileHash);
       await press('f');
       await sleep(200);
       await clickText('Brush');
@@ -5062,6 +5063,7 @@ app.whenReady().then(async () => {
       check(
         'and so is a fog stroke still being encoded',
         !!fogBeforeStroke && !!fogAtExit && fogAtExit !== 'unread' && fogAtExit !== fogBeforeStroke,
+        JSON.stringify({ before: fogBeforeStroke, atExit: fogAtExit }),
       );
     }
   } catch (err) {
