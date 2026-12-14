@@ -55,16 +55,16 @@ You run Kitchen VTT on your laptop. The **GM window** stays on your screen, wher
 ## About
 
 Welcome to my hobby project Kitchen VTT that I created because I wanted a basic, low resource VTT that me and my friends use when we play.
-We only play locally with mini figures on my kitchen table at home, hence the name. We do not need tokens, online capabilities, initiative tracker etc., so I wanted to create something that fit how we play.
-First of all I have used AI to generated code for this project. But no AI art, music or other artistic assets are AI generated nor will there be any. Yes I drew the icon myself. In Paint.
+We only play locally with mini figures on my kitchen table at home, hence the name. We do not need online capabilities, initiative tracker etc., so I wanted to create something that fit how we play. We usually don't use tokens either, but I added them for when I use my small portable monitor, and because another user asked for them.
+First of all I have used AI to generate code for this project. But no AI art, music or other artistic assets are AI generated nor will there be any. Yes I drew the icon myself. In Paint.
 
-I am an senior engineer but I program VHDL mostly. Or System Verilog. Even though a FPGA based VTT sound interesting it would be far from practical.
+I am a senior engineer but I program VHDL mostly. Or System Verilog. Even though an FPGA-based VTT sounds interesting it would be far from practical.
 So while I am quite experienced in designing robust firmware I lack the skills to make something like this within any reasonable time without AI.
 
-Also this is based upon Lazy DM Companion I found on github https://github.com/felipeabviana/lazy_dm_companion if you want an even more basic great little software.
+Also this is based upon Lazy DM Companion I found on github https://github.com/felipeabviana/lazy_dm_companion if you want an even more basic, great little program.
 Not much code is still the same and I have added a lot. But still thanks to Felipe for giving me something to start from.
 
-So this is a VTT I wanted to make because my group play local only with a weak laptop and an OLED TV laying flat connected by HDMI. No tokens. No online.
+So this is a VTT I wanted to make because my group play locally only with a weak laptop and an OLED TV lying flat connected by HDMI.
 I wanted just maps and fog of war basically. Focus of the software is low system resource usage. Features have been added but I am trying to keep it simple.
 
 I will write more of the text myself when it is more feature complete but from here the rest of the text is mostly AI generated that gets updated as features change or gets added.
