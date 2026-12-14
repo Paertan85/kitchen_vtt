@@ -47,7 +47,8 @@ export type Command =
   | 'pingCircle'
   | 'pingDot'
   | 'hold'
-  | 'killScreen';
+  | 'killScreen'
+  | 'textPanel';
 
 export interface KeyBinding {
   command: Command;
@@ -118,7 +119,9 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'pingCircle', key: 'p', label: 'P' },
   { command: 'pingDot', key: 'd', label: 'D' },
   { command: 'hold', key: 'h', label: 'H' },
-  { command: 'killScreen', key: 'k', ctrl: true, label: 'Ctrl+K' },
+  { command: 'killScreen', key: 'k', ctrl: true, shift: false, label: 'Ctrl+K' },
+  // The kill screen's neighbour: your own words on black
+  { command: 'textPanel', key: 'k', ctrl: true, shift: true, label: 'Ctrl+Shift+K' },
 ];
 
 /** The modifier and key fields of a KeyboardEvent. */
@@ -194,7 +197,16 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         [keys('hold')],
         'Players keep the map as it is while you get the next one ready',
       ],
-      ['Show or hide the kill screen', [keys('killScreen')], 'Red words on black, for a kill'],
+      [
+        'Show or hide the kill screen',
+        [keys('killScreen')],
+        'Red words on black, for a kill; hides your own text too',
+      ],
+      [
+        'Your own text on the player screen',
+        [keys('textPanel')],
+        'Opens the list of your lines, and a box to type one',
+      ],
       ['Hide or show everything but the map', [keys('toggleInterface')], 'For small screens'],
       ['Undo', [keys('undo')], 'Fog changes; in the Effects, Markers or Tokens tool, their changes'],
       ['Redo', [keys('redo')]],

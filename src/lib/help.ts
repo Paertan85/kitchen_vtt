@@ -304,7 +304,14 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
         'Lock and zoom',
         'The padlock (Space) stops the zoom from changing by accident. To zoom, type a percentage, or press + and −.',
       ],
-      ['Kill screen (Ctrl+K)', 'Show red words on black, for the moment an enemy falls.'],
+      [
+        'Text (Ctrl+Shift+K)',
+        'Show your own words on black, such as a title card or “Short rest”. Keep lines ready in its list, or type one. The skull marks a kill line: red, and one Ctrl+K can pick.',
+      ],
+      [
+        'Kill screen (Ctrl+K)',
+        'Show red words on black, for the moment an enemy falls. Ctrl+K also hides your own text.',
+      ],
     ],
   },
   maps: {

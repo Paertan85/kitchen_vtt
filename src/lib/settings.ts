@@ -12,6 +12,7 @@ import { DEFAULT_FRAME_COLOR, isFrameColor } from './frameColors';
 import { DEFAULT_PING_COLOR, isPingColor } from './ping';
 import { DEFAULT_SLIDESHOW_SECONDS, isSlideshowSeconds } from './slideshow';
 import { isAreaSquaresMode } from './areas';
+import { parseScreenTexts } from './textScreen';
 
 const LIBRARY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -132,6 +133,8 @@ const RULES: { [K in keyof SettingsPatch]-?: Rule<LibrarySettings[K]> } = {
     parse: (value) => (isSlideshowSeconds(value) ? value : undefined),
   },
   showRuleHints: { default: true, parse: boolean },
+  // The GM's own text for the player screen: none until a line is saved
+  screenTexts: { default: [], parse: parseScreenTexts },
   showLighting: { default: true, parse: boolean },
   // Off: revealing a room doesn't show the street through its windows
   fogThroughWindows: { default: false, parse: boolean },

@@ -17,7 +17,6 @@ import { Maximize2, Minimize2, X } from 'lucide-react';
 import type {
   EffectSnapshot,
   FogSnapshot,
-  KillScreen,
   LoadingHint,
   MapState,
   GridStyle,
@@ -26,6 +25,7 @@ import type {
   Point,
   RulerState,
   Slideshow,
+  TextScreen,
   TokenDrag,
 } from '../types/map';
 import { mediaUrlOf } from '../lib/media';
@@ -43,6 +43,7 @@ import { slideshowPictureUrl } from '../lib/slideshow';
 import { PING_COLOR_STYLES, PingTrail, type PingMark } from '../lib/ping';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, lightColor } from '../lib/timeOfDay';
 import { drawLighting, lightingCanvasSize } from '../lib/lighting';
+import { screenTextSize } from '../lib/textScreen';
 
 const PLAYER_FOG_COLOR = '#000000';
 const MIN_HANDOUT_ZOOM = 0.1;
@@ -70,7 +71,7 @@ const INITIAL_STATE: MapState = {
   handoutUrl: null,
   handoutRotation: 0,
   blackout: false,
-  killScreen: null,
+  textScreen: null,
   slideshow: null,
   hint: null,
   areas: [],
@@ -133,10 +134,10 @@ export function PlayerScreen() {
   const latestLightingRef = useRef<PlayerLighting | null>(null);
   const [shownLighting, setShownLighting] = useState<PlayerLighting | null>(null);
   const lightingCanvasRef = useRef<HTMLCanvasElement>(null);
-  // The kill screen shown, and the one fading out after the GM hid it
-  const killScreenRef = useRef<KillScreen | null>(null);
-  const [leavingKillScreen, setLeavingKillScreen] = useState<KillScreen | null>(null);
-  const endKillScreen = useCallback(() => setLeavingKillScreen(null), []);
+  // The text screen shown, and the one fading out after the GM hid it
+  const textScreenRef = useRef<TextScreen | null>(null);
+  const [leavingTextScreen, setLeavingTextScreen] = useState<TextScreen | null>(null);
+  const endTextScreen = useCallback(() => setLeavingTextScreen(null), []);
   // The map rendered, which during a fade-out is still the old one, while
   // currentMediaUrlRef already names the one coming
   const shownMediaUrlRef = useRef<string | null>(null);
@@ -316,10 +317,10 @@ export function PlayerScreen() {
       // No map to fade in
       if (!next.mediaUrl && fadeRef.current) changeFade(null);
     }
-    // A hidden kill screen stays while it fades back to the map
-    if (!next.killScreen && killScreenRef.current) setLeavingKillScreen(killScreenRef.current);
-    else if (next.killScreen) setLeavingKillScreen(null);
-    killScreenRef.current = next.killScreen;
+    // A hidden text screen stays while it fades back to the map
+    if (!next.textScreen && textScreenRef.current) setLeavingTextScreen(textScreenRef.current);
+    else if (next.textScreen) setLeavingTextScreen(null);
+    textScreenRef.current = next.textScreen;
     setState(next);
   };
 
@@ -475,7 +476,7 @@ export function PlayerScreen() {
   }, []);
 
   // Pause a video map while it is covered, to save power
-  const mapCovered = !!(state.handoutUrl || state.blackout || state.slideshow || state.killScreen);
+  const mapCovered = !!(state.handoutUrl || state.blackout || state.slideshow || state.textScreen);
   // A ping belongs to the map it was made on, and goes when the map is covered
   useEffect(() => {
     setPings([]);
@@ -744,11 +745,11 @@ export function PlayerScreen() {
 
       {state.hint && <LoadingHintLine hint={state.hint} centered={!state.slideshow} />}
 
-      {(state.killScreen ?? leavingKillScreen) && (
-        <KillScreenOverlay
-          killScreen={(state.killScreen ?? leavingKillScreen) as KillScreen}
-          leaving={!state.killScreen}
-          onGone={endKillScreen}
+      {(state.textScreen ?? leavingTextScreen) && (
+        <TextScreenOverlay
+          screen={(state.textScreen ?? leavingTextScreen) as TextScreen}
+          leaving={!state.textScreen}
+          onGone={endTextScreen}
         />
       )}
 
@@ -926,13 +927,13 @@ function LoadingHintLine({ hint: { text, rotation }, centered }: { hint: Loading
   );
 }
 
-// ─── Kill screen ──────────────────────────────────────────────────────────────
+// ─── Text screen ──────────────────────────────────────────────────────────────
 
-/** How long the kill screen takes to fade back to the map; as .kill-screen-leaving in index.css */
-const KILL_SCREEN_FADE_OUT_MS = 700;
+/** How long the text screen takes to fade back to the map; as .kill-screen-leaving in index.css */
+const TEXT_SCREEN_FADE_OUT_MS = 700;
 
-interface KillScreenProps {
-  killScreen: KillScreen;
+interface TextScreenProps {
+  screen: TextScreen;
   /** Hidden by the GM: fading back to the map */
   leaving: boolean;
   /** The fade back is over */
@@ -940,23 +941,24 @@ interface KillScreenProps {
 }
 
 /**
- * Over everything, the window's buttons too: a fade to black, then the red
- * words, turned like a portrait handout; when hidden, a fade back to the map.
+ * Over everything, the window's buttons too: a fade to black, then the words
+ * (red capitals for the kill screen, white as typed for the GM's own text),
+ * turned like a portrait handout; when hidden, a fade back to the map.
  * CSS fades on opacity (index.css), so nothing runs once they have played.
  * The fade back ends on a timer rather than animationend, which a hidden
  * window may never fire.
  */
-function KillScreenOverlay({ killScreen, leaving, onGone }: KillScreenProps) {
+function TextScreenOverlay({ screen, leaving, onGone }: TextScreenProps) {
   useEffect(() => {
     if (!leaving) return;
-    const timer = window.setTimeout(onGone, KILL_SCREEN_FADE_OUT_MS);
+    const timer = window.setTimeout(onGone, TEXT_SCREEN_FADE_OUT_MS);
     return () => window.clearTimeout(timer);
   }, [leaving, onGone]);
 
-  const sideways = killScreen.rotation % 180 !== 0;
+  const sideways = screen.rotation % 180 !== 0;
   return (
     <div
-      aria-label={leaving ? undefined : 'Kill screen'}
+      aria-label={leaving ? undefined : screen.kill ? 'Kill screen' : 'Your text'}
       className={`${leaving ? 'kill-screen-leaving pointer-events-none' : 'kill-screen'} absolute inset-0 z-40 bg-black`}
     >
       <div
@@ -964,15 +966,16 @@ function KillScreenOverlay({ killScreen, leaving, onGone }: KillScreenProps) {
         style={{
           width: sideways ? '100vh' : '100vw',
           height: sideways ? '100vw' : '100vh',
-          transform: `translate(-50%, -50%) rotate(${killScreen.rotation}deg)`,
+          transform: `translate(-50%, -50%) rotate(${screen.rotation}deg)`,
         }}
       >
-        {/* Keyed, so a new phrase fades in too when shown again mid-fade */}
+        {/* Keyed, so a new line fades in too when shown again mid-fade. As text, never markup */}
         <p
-          key={killScreen.text}
-          className="kill-screen-text px-[6vmin] text-center text-[11vmin] leading-tight font-semibold uppercase tracking-wide"
+          key={`${screen.kill}:${screen.text}`}
+          className={`${screen.kill ? 'kill-screen-text uppercase tracking-wide' : 'own-screen-text'} px-[6vmin] text-center leading-tight font-semibold [overflow-wrap:anywhere]`}
+          style={{ fontSize: `${screenTextSize(screen.text)}vmin` }}
         >
-          {killScreen.text}
+          {screen.text}
         </p>
       </div>
     </div>

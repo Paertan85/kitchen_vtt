@@ -72,8 +72,9 @@ I will write more of the text myself when it is more feature complete but from h
 - **Tokens**, for figures you'd rather show on the screen: your own pictures
   or plain numbered discs, with or without a grid, hidden from players until
   you show them. Off until you turn the tool on.
-- **Blackout, slideshow and kill screen**, with a short 5E rules reminder on
-  the blackout and the slideshow.
+- **Blackout, slideshow, kill screen and your own text** (title cards,
+  “Short rest”), with a short 5E rules reminder on the blackout and the
+  slideshow.
 - **Handouts.** Letters, portraits and clues shown full screen.
 - **Universal VTT maps** from Dungeondraft and other map makers, with their
   grid, walls, doors, windows and lights. The fog stops at walls, and the

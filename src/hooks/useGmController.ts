@@ -34,6 +34,7 @@ import type {
   PlayerScreenOption,
   Point,
   RulerState,
+  ScreenText,
   TokenColor,
   TokenMeta,
 } from '../types/map';
@@ -58,6 +59,7 @@ import { useLightingSync } from './useLightingSync';
 import { blockingSegments, NO_DARKNESS } from '../lib/scene';
 import { DEFAULT_LIGHT, pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
 import { commandFor, type Command } from '../lib/shortcuts';
+import { cleanScreenText, MAX_SCREEN_TEXT, MAX_SCREEN_TEXTS } from '../lib/textScreen';
 import {
   clamp,
   clampZoom,
@@ -255,8 +257,21 @@ export interface GmPlayerScreen {
   activeHandoutId: string | null;
   activeHandoutName: string | null;
   hideHandout: () => void;
-  /** Whether players see the kill screen (shown and hidden with Ctrl+K) */
-  killScreen: boolean;
+  /** The words on black players see: the kill screen (Ctrl+K) or the GM's own text; null when none */
+  textScreen: { text: string; kill: boolean } | null;
+  /** The GM's own lines kept ready to show (a setting) */
+  screenTexts: ScreenText[];
+  /** Shows a line in place of whatever text players see: red for a kill line, white otherwise */
+  showText: (text: string, kill: boolean) => void;
+  hideText: () => void;
+  /** Keeps a line ready to show; false if it can't be kept (it says why) */
+  saveText: (text: string) => boolean;
+  removeText: (text: string) => void;
+  /** Marks a saved line as a kill line (red, and one Ctrl+K picks from) or not */
+  setTextKill: (text: string, kill: boolean) => void;
+  /** Whether the Text popover in the player controls is open (Ctrl+Shift+K) */
+  textPanelOpen: boolean;
+  setTextPanelOpen: (open: boolean) => void;
   /** The slideshow players see in place of the map, or null */
   slideshow: { folderName: string; count: number } | null;
   /** Starts the slideshow (it replaces a blackout), or stops it */
@@ -645,6 +660,8 @@ export function useGmController(): GmController {
     tokenSnap,
     // Players see a token move while it is dragged, not only once it is let go
     liveTokenDrag,
+    // The GM's own lines for the player screen; kill lines join the kill screen's phrases
+    screenTexts,
   } = settings;
   // Fog strokes and shapes stop at the map's walls and closed doors, and at
   // its windows unless the setting lets the fog through them
@@ -701,10 +718,15 @@ export function useGmController(): GmController {
   const [fillScreen, setFillScreen] = useState(false);
   // What players see in place of the map or over it: blackout, slideshow,
   // kill screen and the rule hint (usePlayerOverlays)
-  const overlays = usePlayerOverlays({ portraitRotation, slideshowSeconds, showRuleHints });
+  const killLines = useMemo(
+    () => screenTexts.filter((line) => line.kill).map((line) => line.text),
+    [screenTexts],
+  );
+  const overlays = usePlayerOverlays({ portraitRotation, killLines, slideshowSeconds, showRuleHints });
+  const [textPanelOpen, setTextPanelOpen] = useState(false);
   // The map's lights and darkness, sent when the map, a door or the setting changes
   useLightingSync(currentMapId, scene, showLighting);
-  const { sent: overlayState, blackout, killScreen, slideshowListing } = overlays;
+  const { sent: overlayState, blackout, textScreen, slideshowListing } = overlays;
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
   );
@@ -1918,6 +1940,21 @@ export function useGmController(): GmController {
     });
   const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
   const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
+  // A line kept ready for the player screen, after the others; the same line twice is kept once
+  const handleSaveText = (line: string) => {
+    const text = cleanScreenText(line);
+    if (!text) {
+      notify(`A line on the player screen is one line of up to ${MAX_SCREEN_TEXT} characters.`, 'error');
+      return false;
+    }
+    if (screenTexts.some((saved) => saved.text === text)) return true;
+    if (screenTexts.length >= MAX_SCREEN_TEXTS) {
+      notify(`Up to ${MAX_SCREEN_TEXTS} lines can be kept. Remove one to keep another.`, 'error');
+      return false;
+    }
+    updateSettings({ screenTexts: [...screenTexts, { text, kill: false }] });
+    return true;
+  };
   const handleToggleLighting = () => updateSettings({ showLighting: !showLighting });
   const handleToggleFogThroughWindows = () => updateSettings({ fogThroughWindows: !fogThroughWindows });
   const handleToggleConeTipSquare = () => updateSettings({ coneTipSquare: !coneTipSquare });
@@ -2069,6 +2106,9 @@ export function useGmController(): GmController {
     // A held Ctrl+K toggles once
     killScreen: (event) => {
       if (!event.repeat) overlays.toggleKillScreen();
+    },
+    textPanel: (event) => {
+      if (!event.repeat) setTextPanelOpen((open) => !open);
     },
   };
   // Read by the key listener, which is registered once
@@ -2326,10 +2366,27 @@ export function useGmController(): GmController {
     hideHandout: () => setActiveHandout(null),
     toggleSlideshow: () => void overlays.toggleSlideshow(),
     toggleHold: () => void handleToggleHold(),
+    showText: (text: string, kill: boolean) => {
+      if (!overlays.showText(text, kill)) {
+        notify(`A line on the player screen is one line of up to ${MAX_SCREEN_TEXT} characters.`, 'error');
+      }
+    },
+    hideText: overlays.hideText,
+    saveText: handleSaveText,
+    removeText: (text: string) =>
+      updateSettings({ screenTexts: screenTexts.filter((line) => line.text !== text) }),
+    setTextKill: (text: string, kill: boolean) =>
+      updateSettings({
+        screenTexts: screenTexts.map((line) => (line.text === text ? { ...line, kill } : line)),
+      }),
+    setTextPanelOpen,
   });
   const activeHandoutId = activeHandout?.id ?? null;
   const activeHandoutName = handouts.find((entry) => entry.id === activeHandoutId)?.name ?? null;
-  const killScreenShown = killScreen !== null;
+  const textShown = useMemo(
+    () => textScreen && { text: textScreen.text, kill: textScreen.kill },
+    [textScreen],
+  );
   const slideshow = useMemo(
     () => slideshowListing && { folderName: slideshowListing.folderName, count: slideshowListing.count },
     [slideshowListing],
@@ -2340,7 +2397,9 @@ export function useGmController(): GmController {
       blackout,
       activeHandoutId,
       activeHandoutName,
-      killScreen: killScreenShown,
+      textScreen: textShown,
+      screenTexts,
+      textPanelOpen,
       slideshow,
       held,
       ...playerScreenActions,
@@ -2351,7 +2410,9 @@ export function useGmController(): GmController {
       blackout,
       activeHandoutId,
       activeHandoutName,
-      killScreenShown,
+      textShown,
+      screenTexts,
+      textPanelOpen,
       slideshow,
       playerScreenActions,
     ],

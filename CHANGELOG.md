@@ -59,6 +59,14 @@ All notable changes to this project are documented here. The format is based on
   shows the grid too. **Set grid** measures the map's grid. The grid starts
   as it always was, thin white lines at 35%.
 
+- **Your own text on the player screen.** **Text** in the player controls
+  (Ctrl+Shift+K) shows your own words on black, the way the kill screen
+  does but in white: a title card (“Chapter 3: The Sunken Keep”), “Short
+  rest”, or any line up to 120 characters. Type a line and show it, or keep
+  it in a list to have it ready; a click shows a kept line. The skull marks
+  a kept line as a kill line: shown in red, and one Ctrl+K picks from with
+  its own phrases. Ctrl+K hides whatever text players see.
+
 ### Changed
 
 - **Delete in the library.** With a map, handout or token picture selected

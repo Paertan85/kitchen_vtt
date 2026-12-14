@@ -36,8 +36,8 @@ export interface MapState {
   handoutRotation: number;
   /** When true the player screen shows nothing but black */
   blackout: boolean;
-  /** Red words on black over everything after a kill, or null */
-  killScreen: KillScreen | null;
+  /** Words on black over everything: the kill screen, or the GM's own text; or null */
+  textScreen: TextScreen | null;
   /** Pictures shown one after another in place of the map, or null */
   slideshow: Slideshow | null;
   /** A rule hint: in the middle of the blackout, along the bottom of the slideshow; or null */
@@ -68,11 +68,23 @@ export interface MapState {
   brightness: number;
 }
 
-/** The kill screen: one of KILL_PHRASES (src/lib/killScreen.ts), turned like a portrait handout. */
-export interface KillScreen {
+/**
+ * Words on black over everything on the player screen, turned like a portrait
+ * handout (src/lib/textScreen.ts): the kill screen in red, or the GM's own text in white.
+ */
+export interface TextScreen {
+  /** One line, as cleanScreenText leaves it */
   text: string;
   /** Clockwise: 0, 90, 180 or 270 */
   rotation: number;
+  /** The kill screen's red (Ctrl+K, or a kill line); white otherwise */
+  kill: boolean;
+}
+
+/** A line the GM keeps ready to show on the player screen; a kill line is also one Ctrl+K picks from. */
+export interface ScreenText {
+  text: string;
+  kill: boolean;
 }
 
 /**
@@ -481,6 +493,8 @@ export interface LibrarySettings {
   slideshowSeconds: number;
   /** Whether the blackout and slideshow show a rule hint along the bottom of the player screen */
   showRuleHints: boolean;
+  /** The GM's own lines kept ready to show on the player screen, in the order they were saved */
+  screenTexts: ScreenText[];
   /**
    * Whether the lights and darkness of maps from Universal VTT files are drawn
    * on the player screen; off on slower computers, so nothing is drawn or run

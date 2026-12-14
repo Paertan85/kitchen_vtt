@@ -16,7 +16,7 @@ import type {
   FogSnapshot,
   GridStyle,
   ImportResult,
-  KillScreen,
+  TextScreen,
   LoadingHint,
   LibrarySnapshot,
   MapState,
@@ -32,7 +32,7 @@ import type {
   TokenDrag,
 } from '../src/types/map';
 import { mediaUrlOf } from '../src/lib/media';
-import { isKillPhrase } from '../src/lib/killScreen';
+import { isScreenText } from '../src/lib/textScreen';
 import { isLoadingHint } from '../src/lib/loadingHints';
 import { normalizeLighting } from '../src/lib/lighting';
 import { UVTT_EXTENSIONS } from '../src/lib/scene';
@@ -376,7 +376,7 @@ function normalizeMapState(value: unknown): MapState | null {
     handoutUrl,
     handoutRotation,
     blackout,
-    killScreen: normalizeKillScreen(state.killScreen),
+    textScreen: normalizeTextScreen(state.textScreen),
     slideshow,
     // Only over the blackout or slideshow
     hint: blackout || slideshow ? normalizeLoadingHint(state.hint) : null,
@@ -395,12 +395,12 @@ function normalizeMapState(value: unknown): MapState | null {
   };
 }
 
-/** A kill screen with one of the known phrases and a quarter turn, or null. */
-function normalizeKillScreen(value: unknown): KillScreen | null {
+/** Words on black: one line of plain text, a quarter turn, and red or not; or null. */
+function normalizeTextScreen(value: unknown): TextScreen | null {
   if (!value || typeof value !== 'object') return null;
-  const { text, rotation } = value as Record<string, unknown>;
-  if (!isKillPhrase(text) || !isFiniteNumber(rotation) || !QUARTER_TURNS.includes(rotation)) return null;
-  return { text, rotation };
+  const { text, rotation, kill } = value as Record<string, unknown>;
+  if (!isScreenText(text) || !isFiniteNumber(rotation) || !QUARTER_TURNS.includes(rotation)) return null;
+  return { text, rotation, kill: kill === true };
 }
 
 /** A rule hint with one of the known texts and a portrait turn, or null. */
@@ -519,7 +519,7 @@ const isShown = (mapId: string) => latest.state?.mediaUrl === mediaUrlOf(mapId);
 // Held, the player screen keeps the map, framing, fog, effects and spell areas
 // it had, while the GM loads and prepares another map (or the same one). What
 // covers the map still gets through: a handout, the blackout, the slideshow and
-// the kill screen. Everything else is kept in `latest` as usual (and fog and
+// the text screen. Everything else is kept in `latest` as usual (and fog and
 // effects saved), and sent all at once when the hold is let go.
 
 /**
@@ -548,7 +548,7 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   handoutUrl: 'live',
   handoutRotation: 'live',
   blackout: 'live',
-  killScreen: 'live',
+  textScreen: 'live',
   slideshow: 'live',
   hint: 'live',
   effectOpacity: 'live',

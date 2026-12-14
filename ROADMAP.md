@@ -6,7 +6,7 @@ Have an idea? Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues).
 
 ## Next
 
-- **Your own text on the player screen:** title cards (“Chapter 3: The Sunken Keep”), “Short rest”, or your own lines for the kill screen, shown the way the kill screen is.
+Nothing is planned right now; the ideas below are next in line.
 
 ## Ideas
 

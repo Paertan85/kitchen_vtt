@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
   const rectLib = await import('../dist-electron/rect.test.mjs');
   const geometryLib = await import('../dist-electron/geometry.test.mjs');
   const shortcutsLib = await import('../dist-electron/shortcuts.test.mjs');
-  const killLib = await import('../dist-electron/killScreen.test.mjs');
+  const textLib = await import('../dist-electron/textScreen.test.mjs');
   const hintsLib = await import('../dist-electron/loadingHints.test.mjs');
   const placementLib = await import('../dist-electron/playerPlacement.test.mjs');
   const lightingLib = await import('../dist-electron/lighting.test.mjs');
@@ -1674,25 +1674,82 @@ app.whenReady().then(async () => {
       );
     }
 
-    // Kill screen phrases: random, never the same twice in a row, and only known ones pass
+    // The text screen: kill phrases are random and never the same twice in a
+    // row; the GM's own lines are one line of plain text
     {
-      const { KILL_PHRASES, isKillPhrase, pickKillPhrase } = killLib;
+      const {
+        KILL_PHRASES,
+        MAX_SCREEN_TEXT,
+        cleanScreenText,
+        isScreenText,
+        parseScreenTexts,
+        pickKillPhrase,
+      } = textLib;
       check(
         'a kill screen phrase is never the one just shown',
         KILL_PHRASES.every((previous) =>
           [0, 0.5, 0.999999].every((r) => {
-            const next = pickKillPhrase(previous, () => r);
+            const next = pickKillPhrase(previous, [], () => r);
             return next !== previous && KILL_PHRASES.includes(next);
           }),
         ),
       );
       check(
         'the first kill screen can be any phrase',
-        KILL_PHRASES.every((phrase, i) => pickKillPhrase(null, () => i / KILL_PHRASES.length) === phrase),
+        KILL_PHRASES.every((phrase, i) => pickKillPhrase(null, [], () => i / KILL_PHRASES.length) === phrase),
+      );
+      const own = ['Bones crack', 'FINISH IT!'];
+      const picked = new Set([0, 0.3, 0.6, 0.9].map((r) => pickKillPhrase(null, own, () => r)));
+      check(
+        'the GM’s own kill lines join the pick, each once',
+        picked.size === 3 &&
+          picked.has('Bones crack') &&
+          [...picked].every((p) => [...KILL_PHRASES, ...own].includes(p)),
+        JSON.stringify([...picked]),
+      );
+      const long = 'x'.repeat(MAX_SCREEN_TEXT);
+      check(
+        'a line is tidied: its ends trimmed and spaces run together',
+        cleanScreenText('  Chapter 3:   The Sunken Keep ') === 'Chapter 3: The Sunken Keep' &&
+          cleanScreenText(long) === long &&
+          isScreenText('Short rest') &&
+          !isScreenText(' Short rest'),
       );
       check(
-        'only known phrases count',
-        isKillPhrase(KILL_PHRASES[0]) && !isKillPhrase('<b>hi</b>') && !isKillPhrase(null),
+        'and refused when empty, too long, of two lines, turned around, or not text',
+        [
+          '',
+          '   ',
+          long + 'x',
+          'Line one\nline two',
+          'tab\there',
+          '\u202eesrever',
+          null,
+          5,
+          ['Short rest'],
+        ].every((value) => cleanScreenText(value) === null && !isScreenText(value)),
+      );
+      check(
+        'the kept lines are a list of clean lines, each once, marked kill or not',
+        JSON.stringify(parseScreenTexts([{ text: 'Short rest', kill: false }])) ===
+          '[{"text":"Short rest","kill":false}]' &&
+          parseScreenTexts([{ text: 'Short rest' }]) === undefined &&
+          parseScreenTexts([{ text: ' Short rest', kill: false }]) === undefined &&
+          parseScreenTexts([
+            { text: 'Short rest', kill: false },
+            { text: 'Short rest', kill: true },
+          ]) === undefined &&
+          parseScreenTexts(Array.from({ length: 51 }, (_, i) => ({ text: `Line ${i}`, kill: false }))) ===
+            undefined &&
+          parseScreenTexts('Short rest') === undefined,
+      );
+      check(
+        'and saved with the settings, none until one is kept',
+        (await lib.loadSnapshot()).settings.screenTexts.length === 0 &&
+          (await lib.saveSettings({ screenTexts: [{ text: '<b>Bold</b>', kill: 'yes' }] })) === false &&
+          (await lib.saveSettings({ screenTexts: [{ text: 'Chapter 3', kill: false }] })) === true &&
+          (await lib.loadSnapshot()).settings.screenTexts[0]?.text === 'Chapter 3' &&
+          (await lib.saveSettings({ screenTexts: [] })) === true,
       );
     }
 
@@ -2149,6 +2206,7 @@ app.whenReady().then(async () => {
           press('d') === 'pingDot' &&
           press('b', { ctrlKey: true }) === 'toggleLibrary' &&
           press('k', { ctrlKey: true }) === 'killScreen' &&
+          press('K', { ctrlKey: true, shiftKey: true }) === 'textPanel' &&
           // Plain K picks the Markers tool; only Ctrl+K shows the kill screen
           press('k') === 'markersTool' &&
           press('V', { shiftKey: true }) === 'viewTool' &&

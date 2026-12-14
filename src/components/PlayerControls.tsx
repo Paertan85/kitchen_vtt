@@ -2,7 +2,7 @@
 // moves, whatever the tool. The tools' options are the GM's own; these are the
 // player screen's, much as a presenter view keeps the audience's controls
 // apart from the speaker's. In order: the player screen (open or close it, and
-// beside it a menu of the screens to put it on), Blackout, Slideshow and Hold,
+// beside it a menu of the screens to put it on), Blackout, Slideshow, Text and Hold,
 // then the map's time of day, True scale, Fill screen, the zoom lock, the
 // player view's zoom, and ? for their help.
 //
@@ -14,8 +14,8 @@
 // + and − keys and the mouse wheel step it. Pure CSS, so nothing runs on
 // resize.
 //
-// While players see something other than the map (the kill screen, the
-// slideshow, a blackout or a handout), the group turns crimson and says what
+// While players see something other than the map (the kill screen or your
+// own text, the slideshow, a blackout or a handout), the group turns crimson and says what
 // they see and how to go back. In the toolbar, not a banner above the map, so
 // the map area keeps its size and the map doesn't jump. With the interface
 // hidden (Ctrl+Shift+B) only that message stays, in PlayerStatusBar, so the GM
@@ -33,9 +33,12 @@ import {
   MonitorOff,
   Moon,
   Pause,
+  Skull,
   Sun,
   Sunrise,
   Sunset,
+  Type,
+  X,
 } from 'lucide-react';
 import { Button, Divider, Slider, inputClass } from '../ui/controls';
 import { HelpButton } from './HelpButton';
@@ -43,6 +46,7 @@ import { Menu, type MenuItem } from '../ui/Menu';
 import { Popover } from '../ui/Popover';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from '../lib/geometry';
 import { keyLabel } from '../lib/platform';
+import { MAX_SCREEN_TEXT } from '../lib/textScreen';
 import type { GmPlayerScreen, GmPlayerView, TrueScaleNeed } from '../hooks/useGmController';
 import type { PlayerScreenOption } from '../types/map';
 import {
@@ -78,11 +82,19 @@ interface PlayerStatus {
 }
 
 function playerStatus(playerScreen: GmPlayerScreen): PlayerStatus | null {
-  const { killScreen, slideshow, blackout, activeHandoutId, held } = playerScreen;
-  if (killScreen) {
+  const { textScreen, slideshow, blackout, activeHandoutId, held } = playerScreen;
+  if (textScreen?.kill) {
     return {
       text: keyLabel('Players see the kill screen (Ctrl+K hides it)'),
       detail: keyLabel('Players see the kill screen. Ctrl+K hides it.'),
+      action: { label: 'Hide', onClick: playerScreen.hideText, inBar: false },
+    };
+  }
+  if (textScreen) {
+    return {
+      text: `Players see your text “${textScreen.text}”`,
+      detail: keyLabel(`Players see your text “${textScreen.text}”. Ctrl+K, or Hide, hides it.`),
+      action: { label: 'Hide', onClick: playerScreen.hideText, inBar: false },
     };
   }
   if (slideshow) {
@@ -252,6 +264,7 @@ export const PlayerControls = memo(function PlayerControls({
         <Images aria-hidden="true" className="h-4 w-4" />
         <MainLabel>Slideshow</MainLabel>
       </Button>
+      <TextControl playerScreen={playerScreen} />
       <Button
         tone={playerScreen.held ? 'live' : 'plain'}
         className={MAIN_COMPACT_PADDING}
@@ -406,6 +419,129 @@ function TimeOfDayControl({ playerView, hasMap }: { playerView: GmPlayerView; ha
           />
           <span className="w-10 text-right tabular-nums text-ink">{percent}%</span>
         </label>
+      </Popover>
+    </>
+  );
+}
+
+/**
+ * Your own text on the player screen: a button that opens the lines kept
+ * ready, each shown with a click (red if it is a kill line), and a box to
+ * type a line, show it, and keep it. Crimson while players see text.
+ */
+function TextControl({ playerScreen }: { playerScreen: GmPlayerScreen }) {
+  const { textScreen, screenTexts, textPanelOpen, setTextPanelOpen } = playerScreen;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [typed, setTyped] = useState('');
+  const close = useCallback(() => setTextPanelOpen(false), [setTextPanelOpen]);
+  // Showing a line closes the popover, so the keys (Ctrl+K to hide it) go back to the map
+  const show = (text: string, kill: boolean) => {
+    playerScreen.showText(text, kill);
+    close();
+  };
+  const showTyped = () => {
+    if (typed.trim()) show(typed, false);
+  };
+  return (
+    <>
+      <Button
+        ref={buttonRef}
+        tone={textScreen ? 'live' : 'plain'}
+        className={COMPACT_PADDING}
+        aria-haspopup="dialog"
+        aria-expanded={textPanelOpen}
+        onClick={() => setTextPanelOpen(!textPanelOpen)}
+        title={keyLabel(
+          'Text (Ctrl+Shift+K): show your own words on black on the player screen, such as a title card or “Short rest”. Keep lines ready, or type one. Ctrl+K hides it.',
+        )}
+      >
+        <Type aria-hidden="true" className="h-4 w-4" />
+        <Label>Text</Label>
+      </Button>
+      <Popover open={textPanelOpen} onClose={close} anchorRef={buttonRef} label="Your text">
+        <p className="mb-2 text-muted">Words on black on the player screen</p>
+        {screenTexts.length === 0 ? (
+          <p className="mb-2 text-muted">No lines kept yet. Type one below and Keep it to have it ready.</p>
+        ) : (
+          <ul aria-label="Your lines" className="mb-2 max-h-64 overflow-y-auto">
+            {screenTexts.map((line) => {
+              const shown = textScreen?.text === line.text && textScreen.kill === line.kill;
+              return (
+                <li key={line.text} className="flex items-center gap-1">
+                  <Button
+                    tone={shown ? 'live' : 'plain'}
+                    aria-pressed={shown}
+                    className={`min-w-0 flex-1 justify-start! px-2! ${line.kill ? 'text-crimson-text' : ''}`}
+                    onClick={() => (shown ? playerScreen.hideText() : show(line.text, line.kill))}
+                    title={
+                      shown ? 'Players see this line: click to hide it' : 'Show this line to the players'
+                    }
+                  >
+                    <span className="truncate">{line.text}</span>
+                  </Button>
+                  <Button
+                    square
+                    tone={line.kill ? 'on' : 'quiet'}
+                    aria-pressed={line.kill}
+                    aria-label={`Kill line: ${line.text}`}
+                    onClick={() => playerScreen.setTextKill(line.text, !line.kill)}
+                    title={keyLabel(
+                      'Kill line: shown in the kill screen’s red, and one Ctrl+K picks from with its own phrases',
+                    )}
+                  >
+                    <Skull className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    square
+                    tone="quiet"
+                    aria-label={`Remove ${line.text}`}
+                    onClick={() => playerScreen.removeText(line.text)}
+                    title="Remove this line from the list"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <input
+          type="text"
+          aria-label="Type a line"
+          placeholder="Type a line, such as Short rest"
+          maxLength={MAX_SCREEN_TEXT}
+          value={typed}
+          autoFocus
+          onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') showTyped();
+          }}
+          className={`${inputClass} w-full`}
+        />
+        <div className="mt-2 flex justify-end gap-2">
+          {textScreen && (
+            <Button tone="plain" onClick={playerScreen.hideText} title={keyLabel('Hide the text (Ctrl+K)')}>
+              Hide
+            </Button>
+          )}
+          <Button
+            disabled={!typed.trim()}
+            onClick={() => {
+              if (playerScreen.saveText(typed)) setTyped('');
+            }}
+            title="Keep this line in the list, ready to show"
+          >
+            Keep
+          </Button>
+          <Button
+            tone="active"
+            disabled={!typed.trim()}
+            onClick={showTyped}
+            title="Show this line to the players"
+          >
+            Show
+          </Button>
+        </div>
       </Popover>
     </>
   );

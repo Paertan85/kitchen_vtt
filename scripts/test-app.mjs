@@ -651,14 +651,28 @@ app.whenReady().then(async () => {
         passed && leaked.length === 0,
         leaked.join(', '),
       );
-      const [cleaned] = relayed('player:state', {
-        ...realState,
-        killScreen: { text: '<b>Gone</b>', rotation: 0 },
-      });
+      // The text screen takes the GM's own words, so only one line of plain text
+      const textWith = (textScreen) => relayed('player:state', { ...realState, textScreen })[0]?.textScreen;
+      const ownText = { text: '<b>Short</b> rest', rotation: 270, kill: false };
       check(
-        'a kill screen with a phrase of its own is left out of the state',
-        cleaned?.killScreen === null && cleaned.mediaUrl === realState.mediaUrl,
-        JSON.stringify(cleaned?.killScreen),
+        'a text screen of the GM’s own words is kept as it is',
+        JSON.stringify(textWith(ownText)) === JSON.stringify(ownText) &&
+          textWith({ ...ownText, kill: true })?.kill === true,
+        JSON.stringify(textWith(ownText)),
+      );
+      const forgedText = [
+        { ...ownText, text: 'two\nlines' },
+        { ...ownText, text: 'x'.repeat(121) },
+        { ...ownText, text: ' untidy ' },
+        { ...ownText, text: '' },
+        { ...ownText, text: 5 },
+        { ...ownText, rotation: 45 },
+        'FINISH IT!',
+      ].filter((forgedScreen) => textWith(forgedScreen) !== null);
+      check(
+        'a text screen of more than one line of text, or turned some other way, is left out of the state',
+        forgedText.length === 0,
+        JSON.stringify(forgedText),
       );
       // Each part of the state the main process cleans: a valid value is kept,
       // a forged one is left out or takes its default
@@ -3627,6 +3641,108 @@ app.whenReady().then(async () => {
     check('the next one says something else', nextKill && nextKill.text !== shownKill?.text, nextKill?.text);
     await press('k', { ctrlKey: true });
     await waitFor(async () => (await killScreen()) === null);
+
+    // Your own text (Ctrl+Shift+K, or Text): a line typed and shown in white,
+    // kept in the list, marked a kill line to show in red, hidden with Ctrl+K
+    {
+      const ownText = () =>
+        js(
+          `(() => { const el = document.querySelector('[aria-label="Your text"], [aria-label="Kill screen"]');
+            const p = el?.querySelector('p');
+            return p ? { kill: el.getAttribute('aria-label') === 'Kill screen', text: p.textContent,
+              color: getComputedStyle(p).color, transform: el.firstElementChild.style.transform } : null; })()`,
+          player,
+        );
+      const panel = '[role="dialog"][aria-label="Your text"]';
+      const panelOpen = () => js(`!!document.querySelector('${panel}')`);
+      const typeLine = (text) =>
+        js(`(() => {
+          const input = document.querySelector('${panel} input');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(text)});
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        })()`);
+      const panelButton = (selector) => js(`document.querySelector('${panel} ${selector}').click()`);
+      const panelText = (text) =>
+        js(
+          `[...document.querySelectorAll('${panel} button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`,
+        );
+      await press('K', { ctrlKey: true, shiftKey: true });
+      check(
+        'Ctrl+Shift+K opens Text, ready to type a line',
+        (await waitFor(
+          async () =>
+            (await panelOpen()) &&
+            (await js(`document.activeElement?.getAttribute('aria-label') === 'Type a line'`)),
+        )) === true,
+      );
+      await typeLine('  Chapter 3:   The Sunken Keep ');
+      await js(
+        `document.querySelector('${panel} input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`,
+      );
+      const titleCard = await waitFor(async () => {
+        const shown = await ownText();
+        return shown?.text && shown;
+      });
+      check(
+        'Enter shows players the line, tidied, in white, turned like a portrait handout',
+        titleCard?.kill === false &&
+          titleCard.text === 'Chapter 3: The Sunken Keep' &&
+          titleCard.color === 'rgb(242, 239, 232)' &&
+          titleCard.transform.includes('rotate(270deg)'),
+        JSON.stringify(titleCard),
+      );
+      check(
+        'and closes Text, while the GM window says what players see',
+        !(await panelOpen()) &&
+          (await js(
+            `document.body.textContent.includes('Players see your text “Chapter 3: The Sunken Keep”')`,
+          )),
+      );
+      await press('k', { ctrlKey: true });
+      check('Ctrl+K hides it', (await waitFor(async () => (await ownText()) === null)) === true);
+      // Kept in the list, ready for later; the typed line is still in the box
+      await click('[aria-label="Player screen"] button[aria-haspopup="dialog"][title^="Text"]');
+      await waitFor(panelOpen);
+      await panelText('Keep');
+      check(
+        'Keep puts the line in the list, saved',
+        (await waitFor(
+          () =>
+            JSON.stringify(readIndex().settings.screenTexts) ===
+            '[{"text":"Chapter 3: The Sunken Keep","kill":false}]',
+        )) === true && (await js(`document.querySelector('${panel} input').value`)) === '',
+        JSON.stringify(readIndex().settings.screenTexts),
+      );
+      await panelButton('button[aria-label="Kill line: Chapter 3: The Sunken Keep"]');
+      check(
+        'the skull makes it a kill line',
+        (await waitFor(() => readIndex().settings.screenTexts[0]?.kill === true)) === true,
+      );
+      await panelText('Chapter 3: The Sunken Keep');
+      const killLine = await waitFor(async () => {
+        const shown = await ownText();
+        return shown?.kill && shown;
+      });
+      check(
+        'a click on a kept kill line shows it in the kill screen’s red',
+        killLine?.text === 'Chapter 3: The Sunken Keep' && killLine.color !== titleCard?.color,
+        JSON.stringify(killLine),
+      );
+      await click('[aria-label="Player screen"] button[aria-haspopup="dialog"][title^="Text"]');
+      await waitFor(panelOpen);
+      await panelText('Chapter 3: The Sunken Keep');
+      check(
+        'and another click hides it, leaving Text open',
+        (await waitFor(async () => (await ownText()) === null)) === true && (await panelOpen()),
+      );
+      await panelButton('button[aria-label="Remove Chapter 3: The Sunken Keep"]');
+      check(
+        'and × takes it out of the list',
+        (await waitFor(() => readIndex().settings.screenTexts.length === 0)) === true,
+      );
+      await press('Escape');
+      await waitFor(async () => !(await panelOpen()));
+    }
 
     // The slideshow: pictures from the slideshow folder in place of the map,
     // while the GM gets the next map ready

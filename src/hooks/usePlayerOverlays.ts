@@ -1,17 +1,18 @@
 // What players can see in place of the map, or over it: the blackout, the
-// slideshow (pictures from a folder) and the kill screen, and the rule hint
+// slideshow (pictures from a folder) and the text screen (the kill screen, or
+// the GM's own text), and the rule hint
 // along the bottom of the blackout and the slideshow. None of it depends on
 // the map, so it lives here rather than in useGmController, which sends it
 // to the player screen with the rest of the player state.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KillScreen, LoadingHint, MapState, Slideshow, SlideshowListing } from '../types/map';
-import { pickKillPhrase } from '../lib/killScreen';
+import type { LoadingHint, MapState, Slideshow, SlideshowListing, TextScreen } from '../types/map';
+import { cleanScreenText, pickKillPhrase } from '../lib/textScreen';
 import { pickLoadingHint } from '../lib/loadingHints';
 import { notify } from '../ui/notify';
 
 /** The parts of the player state that are the overlays'. */
-export type OverlayState = Pick<MapState, 'blackout' | 'killScreen' | 'slideshow' | 'hint'>;
+export type OverlayState = Pick<MapState, 'blackout' | 'textScreen' | 'slideshow' | 'hint'>;
 
 export interface PlayerOverlays {
   /**
@@ -21,14 +22,17 @@ export interface PlayerOverlays {
    */
   sent: OverlayState;
   blackout: boolean;
-  /** The kill screen players see, or null */
-  killScreen: KillScreen | null;
+  /** The words on black players see (the kill screen or the GM's own text), or null */
+  textScreen: TextScreen | null;
   /** The slideshow's folder and how many pictures it has, while players see it */
   slideshowListing: SlideshowListing | null;
   /** Blackout and the slideshow take each other's place */
   toggleBlackout: () => void;
-  /** A new random phrase each time */
+  /** Hides the text screen, whatever it shows; or shows the kill screen with a new random phrase */
   toggleKillScreen: () => void;
+  /** Shows a line in place of whatever text players see (red for a kill line); false if it can't be shown */
+  showText: (text: string, kill: boolean) => boolean;
+  hideText: () => void;
   /** Lists the folder afresh and shows it (it replaces a blackout), or stops it */
   toggleSlideshow: () => Promise<void>;
   chooseSlideshowFolder: () => Promise<void>;
@@ -36,14 +40,17 @@ export interface PlayerOverlays {
 }
 
 interface OverlaySettings {
-  /** How portrait handouts are turned: the kill screen and hints face the same way */
+  /** How portrait handouts are turned: the text screen and hints face the same way */
   portraitRotation: number;
+  /** The GM's own kill lines, which the kill screen picks from too */
+  killLines: readonly string[];
   slideshowSeconds: number;
   showRuleHints: boolean;
 }
 
 export function usePlayerOverlays({
   portraitRotation,
+  killLines,
   slideshowSeconds,
   showRuleHints,
 }: OverlaySettings): PlayerOverlays {
@@ -52,7 +59,7 @@ export function usePlayerOverlays({
   // The slideshow folder's pictures while players see them, in place of the map
   const [slideshowListing, setSlideshowListing] = useState<SlideshowListing | null>(null);
   const listingSlideshowRef = useRef(false);
-  const [killScreen, setKillScreen] = useState<KillScreen | null>(null);
+  const [textScreen, setTextScreen] = useState<TextScreen | null>(null);
   // So the next kill screen says something else
   const lastKillPhraseRef = useRef<string | null>(null);
   // The rule hint for the blackout or slideshow: a new one each time either
@@ -85,8 +92,8 @@ export function usePlayerOverlays({
   );
 
   const sent = useMemo<OverlayState>(
-    () => ({ blackout, killScreen, slideshow: playerSlideshow, hint: playerHint }),
-    [blackout, killScreen, playerSlideshow, playerHint],
+    () => ({ blackout, textScreen, slideshow: playerSlideshow, hint: playerHint }),
+    [blackout, textScreen, playerSlideshow, playerHint],
   );
 
   // The next picture of the slideshow on screen: a new hint under it
@@ -110,13 +117,21 @@ export function usePlayerOverlays({
 
   // A new random phrase each time, facing the way portrait handouts are turned
   const toggleKillScreen = () => {
-    if (killScreen) {
-      setKillScreen(null);
+    if (textScreen) {
+      setTextScreen(null);
       return;
     }
-    const text = pickKillPhrase(lastKillPhraseRef.current);
+    const text = pickKillPhrase(lastKillPhraseRef.current, killLines);
     lastKillPhraseRef.current = text;
-    setKillScreen({ text, rotation: portraitRotation });
+    setTextScreen({ text, rotation: portraitRotation, kill: true });
+  };
+
+  const showText = (line: string, kill: boolean) => {
+    const text = cleanScreenText(line);
+    if (!text) return false;
+    if (kill) lastKillPhraseRef.current = text;
+    setTextScreen({ text, rotation: portraitRotation, kill });
+    return true;
   };
 
   // Blackout and the slideshow take each other's place: one key swaps them
@@ -185,10 +200,12 @@ export function usePlayerOverlays({
   return {
     sent,
     blackout,
-    killScreen,
+    textScreen,
     slideshowListing,
     toggleBlackout,
     toggleKillScreen,
+    showText,
+    hideText: () => setTextScreen(null),
     toggleSlideshow,
     chooseSlideshowFolder,
     revealSlideshowFolder,

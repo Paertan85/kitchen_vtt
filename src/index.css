@@ -113,6 +113,12 @@
     animation: kill-fade 700ms ease-out 450ms both;
   }
 
+  /* The GM's own text on the text screen: white, faded in as the kill screen's words are */
+  .own-screen-text {
+    color: #f2efe8;
+    animation: kill-fade 700ms ease-out 450ms both;
+  }
+
   /*
     The player screen changing map, or letting go of Hold: black fades in over
     the old map, stays while the new one loads, then fades out over it. As
