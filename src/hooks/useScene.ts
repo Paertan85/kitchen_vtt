@@ -278,9 +278,17 @@ export function useScene(
     if (saved.mapId !== mapId || !mapId || !scene || scene === saved.scene) return;
     if (readOnly) return;
     onHasSceneRef.current(mapId);
-    const save = window.electronAPI?.saveMapScene(mapId, scene).then((ok) => {
-      if (!ok) notify('The walls and doors of this map couldn’t be saved.', 'error');
-    });
+    // Never rejects: a map switch, an export and a reload wait for it
+    const save = window.electronAPI
+      ?.saveMapScene(mapId, scene)
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok)
+          notify(
+            'The walls and doors of this map couldn’t be saved. The next change to them saves them all.',
+            'error',
+          );
+      });
     if (save) pendingRef.current = Promise.all([pendingRef.current, save]);
   }, [mapId, scene, readOnly]);
   const whenSaved = useCallback(() => pendingRef.current, []);

@@ -323,8 +323,22 @@ function movePlayerWindow(target: BrowserWindow, display: Electron.Display) {
 
 const SNAPSHOT_SAVE_DELAY_MS = 500;
 
-const fogSaves = delayedMapSave<string>('fog', library.saveMapFog, SNAPSHOT_SAVE_DELAY_MS);
-const effectSaves = delayedMapSave<string | null>('effects', library.saveMapEffects, SNAPSHOT_SAVE_DELAY_MS);
+/** Tell the GM that a change is on screen but not on disk. */
+const reportUnsaved = (layer: 'fog' | 'effects') => (mapId: string) => {
+  if (isOpen(gmWindow)) gmWindow.webContents.send('library:saveFailed', { mapId, layer });
+};
+const fogSaves = delayedMapSave<string>(
+  'fog',
+  library.saveMapFog,
+  SNAPSHOT_SAVE_DELAY_MS,
+  reportUnsaved('fog'),
+);
+const effectSaves = delayedMapSave<string | null>(
+  'effects',
+  library.saveMapEffects,
+  SNAPSHOT_SAVE_DELAY_MS,
+  reportUnsaved('effects'),
+);
 const flushAllSaves = () => Promise.all([fogSaves.flush(), effectSaves.flush()]);
 
 // ─── Player window and relayed messages ───────────────────────────────────────
@@ -842,6 +856,16 @@ async function importFromDialog(kind: 'map' | 'handout'): Promise<ImportResult |
   return importFiles(chosen.filePaths, kind);
 }
 
+/** A change to the library that couldn't be written counts as refused, which the GM window tells the GM. */
+async function orRefused(change: Promise<boolean>): Promise<boolean> {
+  try {
+    return await change;
+  } catch (err) {
+    console.error('The library couldn’t be changed:', err);
+    return false;
+  }
+}
+
 // A damaged index is reported with the first load after it was found
 ipcMain.handle('library:load', async (): Promise<LibrarySnapshot> => {
   const snapshot = await library.loadSnapshot();
@@ -860,23 +884,28 @@ ipcMain.handle('library:saveThumb', async (_e, id: unknown, png: unknown) => lib
 ipcMain.handle('library:loadMapFog', async (_e, id: unknown) => {
   // A save may still be pending for this map: write it first so the read is current
   await fogSaves.flushFor(id);
-  return library.loadMapFog(id);
+  // One that couldn't be saved is still the map's fog
+  const unsaved = fogSaves.unsaved(id);
+  return unsaved ? unsaved.value : library.loadMapFog(id);
 });
 ipcMain.handle('library:loadMapEffects', async (_e, id: unknown) => {
   await effectSaves.flushFor(id);
-  return library.loadMapEffects(id);
+  const unsaved = effectSaves.unsaved(id);
+  return unsaved ? unsaved.value : library.loadMapEffects(id);
 });
 ipcMain.handle('library:saveMapView', async (_e, id: unknown, view: unknown) =>
   library.saveMapView(id, view),
 );
 ipcMain.handle('library:saveMapGrid', async (_e, id: unknown, grid: unknown) =>
-  library.saveMapGrid(id, grid),
+  orRefused(library.saveMapGrid(id, grid)),
 );
 ipcMain.handle('library:loadMapScene', async (_e, id: unknown) => library.loadMapScene(id));
 ipcMain.handle('library:saveMapScene', async (_e, id: unknown, scene: unknown) =>
   library.saveMapScene(id, scene),
 );
-ipcMain.handle('library:renameMap', async (_e, id: unknown, name: unknown) => library.renameMap(id, name));
+ipcMain.handle('library:renameMap', async (_e, id: unknown, name: unknown) =>
+  orRefused(library.renameMap(id, name)),
+);
 ipcMain.handle('library:removeMap', async (_e, id: unknown) => {
   // Write a waiting fog or effects save first: before the folder goes, so no
   // late save recreates it, and so nothing painted is lost if the map can't be
@@ -885,7 +914,7 @@ ipcMain.handle('library:removeMap', async (_e, id: unknown) => {
   await effectSaves.flushFor(id);
   return library.removeMap(id);
 });
-ipcMain.handle('library:reorderMaps', async (_e, ids: unknown) => library.reorderMaps(ids));
+ipcMain.handle('library:reorderMaps', async (_e, ids: unknown) => orRefused(library.reorderMaps(ids)));
 ipcMain.handle('library:saveSettings', async (_e, patch: unknown) => library.saveSettings(patch));
 ipcMain.handle('library:revealFolder', async () => {
   try {
@@ -1001,10 +1030,10 @@ ipcMain.handle('library:loadHandoutMedia', async (_e, id: unknown) =>
 );
 ipcMain.handle('library:loadHandoutThumb', async (_e, id: unknown) => library.loadHandoutThumb(id));
 ipcMain.handle('library:rotateHandout', async (_e, id: unknown, rotation: unknown) =>
-  library.rotateHandout(id, rotation),
+  orRefused(library.rotateHandout(id, rotation)),
 );
 ipcMain.handle('library:renameHandout', async (_e, id: unknown, name: unknown) =>
-  library.renameHandout(id, name),
+  orRefused(library.renameHandout(id, name)),
 );
 ipcMain.handle('library:removeHandout', async (_e, id: unknown) => library.removeHandout(id));
 
@@ -1017,10 +1046,10 @@ ipcMain.handle('library:addToken', async (_e, name: unknown, png: unknown) => {
   }
 });
 ipcMain.handle('library:renameToken', async (_e, id: unknown, name: unknown) =>
-  library.renameToken(id, name),
+  orRefused(library.renameToken(id, name)),
 );
 ipcMain.handle('library:setTokenSize', async (_e, id: unknown, size: unknown) =>
-  library.setTokenSize(id, size),
+  orRefused(library.setTokenSize(id, size)),
 );
 ipcMain.handle('library:removeToken', async (_e, id: unknown) => library.removeToken(id));
 

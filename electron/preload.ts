@@ -62,6 +62,9 @@ const api = {
   loadMapFog: (id: string): Promise<string | null> => ipcRenderer.invoke('library:loadMapFog', id),
   /** The map's painted effect layer, or null when it has none. */
   loadMapEffects: (id: string): Promise<string | null> => ipcRenderer.invoke('library:loadMapEffects', id),
+  /** Main process → GM window: a change to a map's fog or effects couldn't be saved yet. */
+  onSaveFailed: (callback: (failed: { mapId: string; layer: 'fog' | 'effects' }) => void) =>
+    subscribe('library:saveFailed', callback),
   saveMapView: (id: string, view: MapView): Promise<boolean> =>
     ipcRenderer.invoke('library:saveMapView', id, view),
   /** Save the map's measured grid; null removes it. */

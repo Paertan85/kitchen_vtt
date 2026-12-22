@@ -241,6 +241,93 @@ app.whenReady().then(async () => {
       );
     }
 
+    {
+      // A change that can't be written (a full disk, a locked file) is kept
+      let full = true;
+      const writes = [];
+      const reported = [];
+      const saver = saveLib.delayedMapSave(
+        'test',
+        async (mapId, value) => {
+          if (full) throw new Error('the disk is full (part of the test)');
+          writes.push(`${mapId}:${value}`);
+          return mapId !== 'gone';
+        },
+        60_000,
+        (mapId) => reported.push(mapId),
+      );
+      saver.schedule('m1', 'a');
+      await saver.flush();
+      check(
+        'a save that fails is reported, and its change is kept',
+        reported.join() === 'm1' && saver.isBusy() && saver.unsaved('m1')?.value === 'a',
+      );
+      await saver.flushFor('m1');
+      check('failing again on a retry isn’t reported again', reported.join() === 'm1' && saver.isBusy());
+      full = false;
+      saver.schedule('m2', 'b');
+      await saver.flush();
+      check(
+        'and it is written with the next save',
+        writes.join() === 'm1:a,m2:b' && !saver.isBusy() && saver.unsaved('m1') === null,
+        writes.join(),
+      );
+      full = true;
+      saver.schedule('m1', 'c');
+      await saver.flush();
+      saver.schedule('m1', 'd');
+      full = false;
+      await saver.flush();
+      check('a newer change takes the place of one that failed', writes.join() === 'm1:a,m2:b,m1:d');
+      saver.schedule('gone', 'e');
+      await saver.flush();
+      check('a change to a map that is gone isn’t kept', !saver.isBusy() && saver.unsaved('gone') === null);
+    }
+    {
+      // A folder in a file's place fails to read and to be replaced on every
+      // system, as a file another program holds does
+      const files = path.join(tmp, 'library', a.id);
+      const throws = (promise) =>
+        promise.then(
+          () => false,
+          () => true,
+        );
+      const fogFile = path.join(files, 'fog.png');
+      const fogKept = await fs.readFile(fogFile);
+      await fs.rm(fogFile);
+      check('a map without a fog file has no fog, without an error', (await lib.loadMapFog(a.id)) === null);
+      const refused = [];
+      for (const [name, load] of [
+        ['fog.png', lib.loadMapFog],
+        ['effects.png', lib.loadMapEffects],
+        ['scene.json', lib.loadMapScene],
+      ]) {
+        await fs.mkdir(path.join(files, name));
+        if (await throws(load(a.id))) refused.push(name);
+      }
+      check(
+        'fog, effects or walls that are there but can’t be read are an error, not “none”',
+        refused.length === 3,
+        refused.join(),
+      );
+      check('fog that can’t be written is an error', await throws(lib.saveMapFog(a.id, fogUrl)));
+      for (const name of ['fog.png', 'effects.png', 'scene.json']) await fs.rmdir(path.join(files, name));
+      await fs.writeFile(fogFile, fogKept);
+      // Held for a moment by a virus scanner: read again
+      const { readFile } = fs;
+      let held = 2;
+      fs.readFile = (file, ...rest) =>
+        file === fogFile && held-- > 0
+          ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' }))
+          : readFile(file, ...rest);
+      try {
+        const read = await lib.loadMapFog(a.id);
+        check('fog another program holds for a moment is read all the same', !!read && held < 0);
+      } finally {
+        fs.readFile = readFile;
+      }
+    }
+
     // ── View state ───────────────────────────────────────────────────────────
     await lib.saveMapView(a.id, {
       zoom: 2.5,
@@ -4151,6 +4238,9 @@ app.whenReady().then(async () => {
         `${seen.maps.length} maps, ${kept.maps.length} in the copy`,
       );
       check('and the GM window is told so', lib.takeIndexDamage() === 'restored');
+      // The copy may lack the map the last save added: its folder stays
+      const unlisted = await leftover('m_added_last');
+      await lib.removeLeftovers();
       await lib.saveSettings({ gridSize: 10 });
       lib.takeIndexDamage();
       check(
@@ -4158,6 +4248,13 @@ app.whenReady().then(async () => {
         JSON.parse(await fs.readFile(indexPath, 'utf8')).maps.length === kept.maps.length &&
           JSON.parse(await fs.readFile(previousPath, 'utf8')).settings.gridSize === kept.settings.gridSize,
       );
+      await lib.removeLeftovers();
+      check(
+        'and a map folder the copy doesn’t list is left alone, then and at the next start',
+        await exists(unlisted),
+      );
+      await fs.rm(unlisted, { recursive: true, force: true });
+      await dropBackups();
       await lib.saveSettings({ gridSize: before.settings.gridSize });
       check(
         'and once it is there again, it is read as before',

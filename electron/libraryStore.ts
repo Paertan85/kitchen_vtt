@@ -178,9 +178,6 @@ export interface IndexShape {
 /** A damaged index is copied to `index.json.corrupt-<time>` before anything replaces it. */
 export const CORRUPT_INDEX_SUFFIX = '.corrupt-';
 
-/** Tries after the first at reading an index another program holds (0.1 + 0.2 + 0.3 s). */
-const INDEX_READ_RETRIES = 3;
-
 /** The index as it was before the last save, to fall back on if index.json is damaged. */
 const PREVIOUS_INDEX = () => `${INDEX_FILE()}.prev`;
 
@@ -201,24 +198,19 @@ interface IndexRead {
 }
 
 async function readIndex(): Promise<IndexRead> {
-  let raw: string | null = null;
-  for (let attempt = 0; raw === null; attempt++) {
-    try {
-      raw = await fs.readFile(INDEX_FILE(), 'utf8');
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      // No index: a first run, unless the copy from before the last save is
-      // there. Then something outside the app removed index.json, and an empty
-      // library would be saved over it and removeLeftovers would delete every
-      // map folder, so the copy is used instead
-      if (code === 'ENOENT') return (await previousIndex()) ?? { index: emptyIndex(), sound: true };
-      // Anything else must never look like an empty library: the next save
-      // would write it, and removeLeftovers would then delete every folder.
-      // A virus scanner or backup holds a file for a moment: try again first.
-      const locked = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
-      if (!locked || attempt >= INDEX_READ_RETRIES) throw err;
-      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
-    }
+  let raw: string;
+  try {
+    raw = (await readInUse(INDEX_FILE())).toString('utf8');
+  } catch (err) {
+    // No index: a first run, unless the copy from before the last save is
+    // there. Then something outside the app removed index.json, and an empty
+    // library would be saved over it and removeLeftovers would delete every
+    // map folder, so the copy is used instead
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+      return (await previousIndex()) ?? { index: emptyIndex(), sound: true };
+    // Anything else must never look like an empty library: the next save
+    // would write it, and removeLeftovers would then delete every folder
+    throw err;
   }
   try {
     return { index: parseIndex(raw), sound: true };
@@ -254,6 +246,10 @@ async function readIndex(): Promise<IndexRead> {
 /**
  * The index from before the last save, when index.json is gone, or null when
  * there is no usable copy. Not sound, so the next save leaves the copy alone.
+ *
+ * It may not list what the last save added, so, as for a damaged index, a
+ * backup of it stays in the library folder: while one is there,
+ * removeLeftovers deletes no unlisted folder. Throws when it can't be made.
  */
 async function previousIndex(): Promise<IndexRead | null> {
   let previous: IndexShape;
@@ -262,6 +258,7 @@ async function previousIndex(): Promise<IndexRead | null> {
   } catch {
     return null;
   }
+  await fs.copyFile(PREVIOUS_INDEX(), `${INDEX_FILE()}${CORRUPT_INDEX_SUFFIX}missing`);
   indexDamage = 'restored';
   console.error('Library index is missing; the one before the last save is used instead');
   return { index: previous, sound: false };
@@ -493,6 +490,39 @@ export async function readOptional(filePath: string): Promise<Buffer | null> {
     return await fs.readFile(filePath);
   } catch {
     return null;
+  }
+}
+
+/** Tries after the first at reading a file another program holds (0.1 + 0.2 + 0.3 s). */
+const READ_RETRIES = 3;
+
+/**
+ * Read a file a virus scanner or backup may hold for a moment, trying again
+ * a few times. Throws like fs.readFile.
+ */
+async function readInUse(filePath: string): Promise<Buffer> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fs.readFile(filePath);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (!IN_USE_CODES.includes(code) || attempt >= READ_RETRIES) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+  }
+}
+
+/**
+ * A map's fog, effects or walls file, or null when the map has none. One that
+ * is there but can't be read is an error, never “none”: the GM window would
+ * start the map without it, and then save that over the real one.
+ */
+export async function readMapFile(filePath: string): Promise<Buffer | null> {
+  try {
+    return await readInUse(filePath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
   }
 }
 

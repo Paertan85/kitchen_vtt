@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import type { LibrarySettings } from '../types/map';
 import { DEFAULT_SETTINGS, type Preferences } from '../lib/settings';
+import { notify } from '../ui/notify';
 
 export interface Settings {
   settings: Preferences;
@@ -18,7 +19,12 @@ export function useSettings(): Settings {
   const [settings, setSettings] = useState<Preferences>(DEFAULT_SETTINGS);
   const update = useCallback((patch: Partial<Preferences>) => {
     setSettings((current) => ({ ...current, ...patch }));
-    void window.electronAPI?.saveSettings(patch);
+    window.electronAPI?.saveSettings(patch).catch(() => {
+      notify(
+        'That setting couldn’t be saved. If another program (a virus scanner or backup) has the library open, change it again in a moment.',
+        'error',
+      );
+    });
   }, []);
   const preview = useCallback(
     (patch: Partial<Preferences>) => setSettings((current) => ({ ...current, ...patch })),

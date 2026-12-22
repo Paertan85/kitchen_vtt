@@ -45,6 +45,7 @@ import {
   mutateIndex,
   newId,
   normalizeRotation,
+  readMapFile,
   readOptional,
   resolveMapMediaPath,
   rotationForNew,
@@ -665,7 +666,7 @@ export async function loadMapThumb(id: unknown): Promise<string | null> {
  */
 export async function loadMapFog(id: unknown): Promise<string | null> {
   if (!isLibraryId(id)) return null;
-  const bytes = await readOptional(path.join(mapDir(id), 'fog.png'));
+  const bytes = await readMapFile(path.join(mapDir(id), 'fog.png'));
   return bytes && isCompletePng(bytes) ? toDataUrl(bytes, 'png') : null;
 }
 
@@ -678,6 +679,7 @@ function pngFromDataUrl(dataUrl: unknown): Buffer | null {
   return isCompletePng(bytes) ? bytes : null;
 }
 
+/** Save a map's fog mask; false when there is nothing to save it to (or it isn't a PNG). Throws when it can't be written. */
 export async function saveMapFog(id: unknown, dataUrl: unknown): Promise<boolean> {
   if (!isLibraryId(id)) return false;
   const bytes = pngFromDataUrl(dataUrl);
@@ -686,29 +688,24 @@ export async function saveMapFog(id: unknown, dataUrl: unknown): Promise<boolean
   // (nor does the write: it fails once the folder is gone)
   const exists = await withIndex((index) => index.maps.some((m) => m.id === id));
   if (!exists) return false;
-  try {
-    await writeFileAtomic(path.join(mapDir(id), 'fog.png'), bytes);
-    await mutateIndex((index) => {
-      const map = index.maps.find((m) => m.id === id);
-      if (!map || map.hasFog) return false;
-      map.hasFog = true;
-      return true;
-    });
+  await writeFileAtomic(path.join(mapDir(id), 'fog.png'), bytes);
+  await mutateIndex((index) => {
+    const map = index.maps.find((m) => m.id === id);
+    if (!map || map.hasFog) return false;
+    map.hasFog = true;
     return true;
-  } catch (err) {
-    console.error('Failed to save fog mask:', err);
-    return false;
-  }
+  });
+  return true;
 }
 
 /** A map's painted effect layer as a PNG data URL, or null when it has none. */
 export async function loadMapEffects(id: unknown): Promise<string | null> {
   if (!isLibraryId(id)) return null;
-  const bytes = await readOptional(path.join(mapDir(id), 'effects.png'));
+  const bytes = await readMapFile(path.join(mapDir(id), 'effects.png'));
   return bytes && isCompletePng(bytes) ? toDataUrl(bytes, 'png') : null;
 }
 
-/** Save a map's effect layer; null removes it, so unused maps keep no file. */
+/** Save a map's effect layer; null removes it, so unused maps keep no file. Returns and throws like saveMapFog. */
 export async function saveMapEffects(id: unknown, dataUrl: unknown): Promise<boolean> {
   if (!isLibraryId(id) || isHandoutId(id)) return false;
   const bytes = dataUrl === null ? null : pngFromDataUrl(dataUrl);
@@ -717,20 +714,15 @@ export async function saveMapEffects(id: unknown, dataUrl: unknown): Promise<boo
   const exists = await withIndex((index) => index.maps.some((m) => m.id === id));
   if (!exists) return false;
   const file = path.join(mapDir(id), 'effects.png');
-  try {
-    if (bytes) await writeFileAtomic(file, bytes);
-    else await fs.rm(file, { force: true });
-    return true;
-  } catch (err) {
-    console.error('Failed to save effects:', err);
-    return false;
-  }
+  if (bytes) await writeFileAtomic(file, bytes);
+  else await fs.rm(file, { force: true });
+  return true;
 }
 
-/** A map's walls, doors and lights, or null when it has none (or they can't be read). */
+/** A map's walls, doors and lights, or null when it has none (or they are damaged). */
 export async function loadMapScene(id: unknown): Promise<MapScene | null> {
   if (!isLibraryId(id) || isHandoutId(id)) return null;
-  const bytes = await readOptional(path.join(mapDir(id), SCENE_FILE));
+  const bytes = await readMapFile(path.join(mapDir(id), SCENE_FILE));
   if (!bytes) return null;
   try {
     return normalizeScene(JSON.parse(bytes.toString('utf8')));
@@ -764,10 +756,10 @@ export function saveMapScene(id: unknown, value: unknown): Promise<boolean> {
 }
 
 async function writeMapScene(id: string, scene: MapScene): Promise<boolean> {
-  // A late save for a map that was just deleted must not recreate its folder
-  const exists = await withIndex((index) => index.maps.some((m) => m.id === id));
-  if (!exists) return false;
   try {
+    // A late save for a map that was just deleted must not recreate its folder
+    const exists = await withIndex((index) => index.maps.some((m) => m.id === id));
+    if (!exists) return false;
     await writeScene(mapDir(id), scene);
     await mutateIndex((index) => {
       const map = index.maps.find((m) => m.id === id);

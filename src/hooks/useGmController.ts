@@ -884,7 +884,12 @@ export function useGmController(): GmController {
 
   const saveView = useCallback(
     (id: string, view: MapView) => {
-      void api?.saveMapView(id, view);
+      api?.saveMapView(id, view).catch(() => {
+        notify(
+          'This map’s view and what is on it couldn’t be saved. If another program (a virus scanner or backup) has the library open, the next change saves it.',
+          'error',
+        );
+      });
       // Mirror the save in memory, so switching back restores the latest view
       setMaps((entries) =>
         entries.map((entry) => (entry.id === id ? { ...entry, ...view, pan: view.pan ?? entry.pan } : entry)),
@@ -951,6 +956,22 @@ export function useGmController(): GmController {
     saveView,
   ]);
 
+  // The change is still on screen, and kept by the main process to try again
+  const mapsRef = useRef(maps);
+  mapsRef.current = maps;
+  useEffect(
+    () =>
+      api?.onSaveFailed(({ mapId, layer }) => {
+        const name = mapsRef.current.find((entry) => entry.id === mapId)?.name ?? 'this map';
+        notify(
+          `The ${layer} of “${name}” couldn’t be saved. Is the disk full, or does another program have the file open? It is tried again at your next change, and when you switch maps or quit.`,
+          'error',
+          { durationMs: 10000, anchor: null },
+        );
+      }),
+    [api],
+  );
+
   // Before the window closes or the app quits, the main process waits for this
   useEffect(
     () => api?.onSettleSaves(() => void settleSaves().finally(() => api.savesSettled())),
@@ -981,14 +1002,27 @@ export function useGmController(): GmController {
       // The last stroke reaches the disk before this map's fog is read back
       await settleSaves();
       // A map just added has fog saved too, unless it starts fully fogged
-      const [url, savedFog, savedEffects, scene] = await Promise.all([
+      const files = await Promise.all([
         api?.loadMapMedia(meta.id),
         api?.loadMapFog(meta.id),
         api?.loadMapEffects(meta.id),
         meta.hasScene ? api?.loadMapScene(meta.id) : null,
-      ]);
+      ]).catch((err) => {
+        console.error('Could not read the map.', err);
+        return null;
+      });
       // Another map was picked while this one's files were read
       if (token !== loadTokenRef.current) return false;
+      // Opened without its fog or walls, the map would be saved without them
+      if (!files) {
+        notify(
+          `Couldn’t read the files of “${meta.name}”. If another program (a virus scanner or backup) has them open, wait a moment and pick the map again.`,
+          'error',
+          { durationMs: 10000 },
+        );
+        return false;
+      }
+      const [url, savedFog, savedEffects, scene] = files;
       if (!url) {
         notify(`Couldn’t find the file for “${meta.name}” in the library folder.`, 'error');
         return false;

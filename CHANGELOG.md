@@ -25,6 +25,16 @@ All notable changes to this project are documented here. The format is based on
   add another marker. Markers and tokens also land where you let go of them, even
   while the mouse is still moving, and clicking a spell area's dot no longer
   shifts the area.
+- **Fog, effects and walls another program holds.** When a virus scanner or backup
+  has a map's file open, Kitchen VTT tries again, and if it still can't read it,
+  doesn't open the map. Before, the map opened fully fogged and without its
+  walls, and the next change was saved over the real ones.
+- **A missing library list** no longer deletes the folder of the map added last,
+  when the copy from before that is used.
+- **Saves that fail.** Fog and effects that can't be saved (a full disk, a locked
+  file) are kept and tried again, and you are told. So are you when the view,
+  a setting or the walls can't be saved; a failed walls save no longer stops
+  you from switching maps.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while
   another map is still opening, or after one couldn't be opened, no longer change
   the fog and effects of the map before it.
