@@ -60,6 +60,11 @@ export interface KeyBinding {
   shift?: boolean;
   /** Matches with any modifiers held */
   anyModifiers?: boolean;
+  /**
+   * A held key does it again and again. Without it the first press counts
+   * alone: a held Blackout would flicker on the player screen.
+   */
+  repeats?: true;
   /** How the shortcuts list shows it; bindings without one are alternatives it leaves out */
   label?: string;
 }
@@ -70,16 +75,16 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'deleteArea', key: 'Delete', anyModifiers: true, label: 'Del' },
   { command: 'deleteArea', key: 'Backspace', anyModifiers: true },
   // Any modifiers: on Nordic keyboards [ and ] are typed with AltGr (Ctrl+Alt)
-  { command: 'brushSize', key: '[', anyModifiers: true, label: '[ ]' },
-  { command: 'brushSize', key: ']', anyModifiers: true },
-  { command: 'undo', key: 'z', ctrl: true, shift: false, label: 'Ctrl+Z' },
-  { command: 'redo', key: 'y', ctrl: true, label: 'Ctrl+Y' },
-  { command: 'redo', key: 'z', ctrl: true, shift: true, label: 'Ctrl+Shift+Z' },
+  { command: 'brushSize', key: '[', anyModifiers: true, label: '[ ]', repeats: true },
+  { command: 'brushSize', key: ']', anyModifiers: true, repeats: true },
+  { command: 'undo', key: 'z', ctrl: true, shift: false, label: 'Ctrl+Z', repeats: true },
+  { command: 'redo', key: 'y', ctrl: true, label: 'Ctrl+Y', repeats: true },
+  { command: 'redo', key: 'z', ctrl: true, shift: true, label: 'Ctrl+Shift+Z', repeats: true },
   // Your own view, like a browser or Photoshop; the player view is untouched
-  { command: 'viewZoomIn', key: '=', ctrl: true, label: 'Ctrl+=' },
-  { command: 'viewZoomIn', key: '+', ctrl: true },
-  { command: 'viewZoomOut', key: '-', ctrl: true, label: 'Ctrl+−' },
-  { command: 'viewZoomOut', key: '_', ctrl: true },
+  { command: 'viewZoomIn', key: '=', ctrl: true, label: 'Ctrl+=', repeats: true },
+  { command: 'viewZoomIn', key: '+', ctrl: true, repeats: true },
+  { command: 'viewZoomOut', key: '-', ctrl: true, label: 'Ctrl+−', repeats: true },
+  { command: 'viewZoomOut', key: '_', ctrl: true, repeats: true },
   { command: 'viewFit', key: '0', ctrl: true, label: 'Ctrl+0' },
   { command: 'duplicateArea', key: 'd', ctrl: true, label: 'Ctrl+D' },
   { command: 'addMaps', key: 'o', ctrl: true, label: 'Ctrl+O' },
@@ -87,17 +92,17 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { command: 'toggleLibrary', key: 'b', ctrl: true, shift: false, label: 'Ctrl+B' },
   // Everything but the map, for small screens such as the Steam Deck's
   { command: 'toggleInterface', key: 'b', ctrl: true, shift: true, label: 'Ctrl+Shift+B' },
-  { command: 'nudgeArea', key: 'ArrowLeft', label: 'Arrow keys' },
-  { command: 'nudgeArea', key: 'ArrowRight' },
-  { command: 'nudgeArea', key: 'ArrowUp' },
-  { command: 'nudgeArea', key: 'ArrowDown' },
+  { command: 'nudgeArea', key: 'ArrowLeft', label: 'Arrow keys', repeats: true },
+  { command: 'nudgeArea', key: 'ArrowRight', repeats: true },
+  { command: 'nudgeArea', key: 'ArrowUp', repeats: true },
+  { command: 'nudgeArea', key: 'ArrowDown', repeats: true },
   { command: 'loadSelectedMap', key: 'Enter', label: 'Enter' },
   { command: 'showShortcuts', key: '?', label: '?' },
   // The settings key in browsers, editors and macOS apps
   { command: 'openSettings', key: ',', ctrl: true, label: 'Ctrl+,' },
-  { command: 'zoomIn', key: '+', label: '+' },
-  { command: 'zoomIn', key: '=' },
-  { command: 'zoomOut', key: '-', label: '−' },
+  { command: 'zoomIn', key: '+', label: '+', repeats: true },
+  { command: 'zoomIn', key: '=', repeats: true },
+  { command: 'zoomOut', key: '-', label: '−', repeats: true },
   { command: 'toggleZoomLock', key: ' ', label: 'Space' },
   { command: 'viewTool', key: 'v', label: 'V' },
   { command: 'fogTool', key: 'f', label: 'F' },
@@ -142,9 +147,9 @@ const matches = (binding: KeyBinding, press: KeyPress) => {
   return binding.shift === undefined || binding.shift === press.shiftKey;
 };
 
-/** The command a key press asks for, or null. */
-export const commandFor = (press: KeyPress): Command | null =>
-  KEY_BINDINGS.find((binding) => matches(binding, press))?.command ?? null;
+/** The binding a key press matches, or null. */
+export const bindingFor = (press: KeyPress): KeyBinding | null =>
+  KEY_BINDINGS.find((binding) => matches(binding, press)) ?? null;
 
 // ─── The shortcuts list ───────────────────────────────────────────────────────
 

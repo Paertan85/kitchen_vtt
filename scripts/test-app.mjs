@@ -3479,6 +3479,17 @@ app.whenReady().then(async () => {
     check('on the player screen too', (await waitFor(async () => (await playerRuler()) === null)) === true);
     await press('v');
 
+    // A held B turns the blackout on once: repeats would flicker it
+    await press('b');
+    for (let i = 0; i < 3; i++) await press('b', { repeat: true });
+    await sleep(400);
+    check(
+      'a held B turns the blackout on once',
+      (await js(`!!document.querySelector('[aria-label="Blackout"]')`, player)) === true,
+    );
+    await press('b');
+    await waitFor(async () => !(await js(`!!document.querySelector('[aria-label="Blackout"]')`, player)));
+
     // Blackout reaches the player screen
     await press('b');
     await sleep(400);

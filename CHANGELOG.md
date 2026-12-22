@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **Held keys.** Holding B no longer flickers the player screen between black and
+  the map. A held key repeats only where that is useful: undo, redo, the zooms,
+  the brush size and the arrow keys. Arrow keys in an open menu no longer move
+  the selected spell area too.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while
   another map is still opening, or after one couldn't be opened, no longer change
   the fog and effects of the map before it.

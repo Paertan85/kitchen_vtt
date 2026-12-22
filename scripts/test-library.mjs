@@ -2187,14 +2187,25 @@ app.whenReady().then(async () => {
     // Keyboard shortcuts: one table for the key handler and the shortcuts list
     {
       const press = (key, modifiers = {}) =>
-        shortcutsLib.commandFor({
+        shortcutsLib.bindingFor({
           key,
           ctrlKey: false,
           metaKey: false,
           altKey: false,
           shiftKey: false,
           ...modifiers,
-        });
+        })?.command ?? null;
+      check(
+        'held, only undo, redo, the zooms, the brush size and the arrow keys repeat',
+        [...new Set(shortcutsLib.KEY_BINDINGS.filter((b) => b.repeats).map((b) => b.command))]
+          .sort()
+          .join() === 'brushSize,nudgeArea,redo,undo,viewZoomIn,viewZoomOut,zoomIn,zoomOut' &&
+          shortcutsLib.KEY_BINDINGS.every((b) =>
+            shortcutsLib.KEY_BINDINGS.every(
+              (other) => other.command !== b.command || other.repeats === b.repeats,
+            ),
+          ),
+      );
       check(
         'keys find their commands, with and without modifiers',
         press('z', { ctrlKey: true }) === 'undo' &&

@@ -58,7 +58,7 @@ import { usePlayerOverlays } from './usePlayerOverlays';
 import { useLightingSync } from './useLightingSync';
 import { blockingSegments, NO_DARKNESS } from '../lib/scene';
 import { DEFAULT_LIGHT, pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
-import { commandFor, type Command } from '../lib/shortcuts';
+import { bindingFor, type Command } from '../lib/shortcuts';
 import { cleanScreenText, MAX_SCREEN_TEXT, MAX_SCREEN_TEXTS } from '../lib/textScreen';
 import {
   clamp,
@@ -2080,10 +2080,8 @@ export function useGmController(): GmController {
     openSettings: () => setDialog('settings'),
     zoomIn: () => hasMap && !zoomLocked && setZoom((current) => stepZoom(current, 1)),
     zoomOut: () => hasMap && !zoomLocked && setZoom((current) => stepZoom(current, -1)),
-    // A held Space keeps its first toggle (and never scrolls or presses a button)
-    toggleZoomLock: (event) => {
-      if (!event.repeat) handleToggleZoomLock();
-    },
+    // Space never scrolls or presses a button
+    toggleZoomLock: () => handleToggleZoomLock(),
     viewTool: () => changeTool('view'),
     fogTool: () => hasMap && changeTool('fog'),
     lasso: () => toggleFogShape('lasso'),
@@ -2096,24 +2094,12 @@ export function useGmController(): GmController {
     tokensTool: () => hasMap && toolShown('tokens') && changeTool('tokens'),
     gridTool: () => hasMap && toolShown('grid') && changeTool('grid'),
     blackout: () => overlays.toggleBlackout(),
-    // A held H toggles once
-    hold: (event) => {
-      if (!event.repeat) void handleToggleHold();
-    },
-    // Held, they toggle once
-    pingCircle: (event) => (event.repeat ? undefined : togglePing('circle')),
-    pingDot: (event) => (event.repeat ? undefined : togglePing('dot')),
-    // A held Shift+B toggles once
-    slideshow: (event) => {
-      if (!event.repeat) void overlays.toggleSlideshow();
-    },
-    // A held Ctrl+K toggles once
-    killScreen: (event) => {
-      if (!event.repeat) overlays.toggleKillScreen();
-    },
-    textPanel: (event) => {
-      if (!event.repeat) setTextPanelOpen((open) => !open);
-    },
+    hold: () => void handleToggleHold(),
+    pingCircle: () => togglePing('circle'),
+    pingDot: () => togglePing('dot'),
+    slideshow: () => void overlays.toggleSlideshow(),
+    killScreen: () => overlays.toggleKillScreen(),
+    textPanel: () => setTextPanelOpen((open) => !open),
   };
   // Read by the key listener, which is registered once
   const commandsRef = useRef(commands);
@@ -2124,9 +2110,16 @@ export function useGmController(): GmController {
       if (event.key === 'Shift') setShiftHeld(true);
       // Held Alt moves the player frame from any tool (AltGr reports AltGraph, so typing is unaffected)
       if (event.key === 'Alt') setAltHeld(true);
-      if (shortcutsPaused(event.target)) return;
-      const command = commandFor(event);
-      if (command && commandsRef.current[command](event) !== false) event.preventDefault();
+      // Taken already, such as an arrow key in an open menu
+      if (event.defaultPrevented || shortcutsPaused(event.target)) return;
+      const binding = bindingFor(event);
+      if (!binding) return;
+      if (event.repeat && !binding.repeats) {
+        // Nor does the held key do anything else, except Enter on a button
+        if (event.key !== 'Enter') event.preventDefault();
+        return;
+      }
+      if (commandsRef.current[binding.command](event) !== false) event.preventDefault();
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key === 'Shift') setShiftHeld(false);
