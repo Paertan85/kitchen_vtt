@@ -2315,6 +2315,16 @@ app.whenReady().then(async () => {
         `${before} → ${await playerX()}, GM ${alpha().circles[0]?.x}`,
       );
     }
+    // A click on the dot off its middle, with the mouse slipping a little
+    {
+      const before = JSON.stringify(alpha().circles[0]);
+      const dot = await centerOf('button[aria-label^="Circle,"]');
+      mouse('mouseDown', dot.x + 5, dot.y + 4);
+      mouse('mouseMove', dot.x + 6, dot.y + 4);
+      mouse('mouseUp', dot.x + 6, dot.y + 4);
+      await sleep(700);
+      check('a click on an area’s dot leaves it where it is', JSON.stringify(alpha().circles[0]) === before);
+    }
     // Typing a radius, arrow nudges, Ctrl+D, and Alt + drag (no copy)
     await js(`(() => {
       const input = document.querySelector('input[aria-label="Radius in feet"]');
@@ -2801,6 +2811,44 @@ app.whenReady().then(async () => {
       );
       await press('k');
       await sleep(200);
+      // Shift mid-drag turns to painting fog: the marker is put back, and
+      // doesn't follow the mouse once Shift is let go
+      {
+        const before = savedMarkers()[0];
+        const from = toScreen(before);
+        const drawnX = () => js(`Number(document.querySelector('[data-marker] circle')?.getAttribute('cx'))`);
+        mouse('mouseDown', from.x, from.y);
+        for (let i = 1; i <= 4; i++) {
+          mouse('mouseMove', from.x + (i * cell * scale) / 2, from.y);
+          await sleep(30);
+        }
+        check('a marker follows the mouse while it is dragged', !near(await drawnX(), before.x));
+        await press('Shift', { shiftKey: true });
+        await sleep(100);
+        mouse('mouseUp', from.x + 2 * cell * scale, from.y);
+        await js(`window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }))`);
+        await sleep(100);
+        hover({ x: from.x + 3 * cell * scale, y: from.y });
+        await sleep(200);
+        check(
+          'a marker’s drag cut short by Shift puts it back, and lets go of it',
+          near(await drawnX(), before.x) && savedMarkers().length === 1,
+          `${before.x} → ${await drawnX()}`,
+        );
+        // The last move and the release come together, before a frame is drawn
+        mouse('mouseDown', from.x, from.y);
+        mouse('mouseMove', from.x + cell * scale, from.y);
+        await sleep(60);
+        mouse('mouseMove', from.x + 3 * cell * scale, from.y);
+        mouse('mouseUp', from.x + 3 * cell * scale, from.y);
+        check(
+          'a marker let go while the mouse still moves lands where it was let go',
+          (await waitFor(() => near(savedMarkers()[0]?.x, before.x + 3 * cell))) === true,
+          `${before.x} + 3 × ${cell} → ${savedMarkers()[0]?.x}`,
+        );
+        await press('z', { ctrlKey: true });
+        await waitFor(() => near(savedMarkers()[0]?.x, before.x));
+      }
       // Zoomed in, a right-drag that starts on a marker pans instead of removing it
       const onMarker = toScreen(savedMarkers()[0]);
       const markerFog = () =>
@@ -2997,7 +3045,17 @@ app.whenReady().then(async () => {
           near(savedTokens()[0].x, moving.x),
         `${await playerX()} (from ${moving.x})`,
       );
+      // Shift cuts the drag short: players see the token back where it was
+      await press('Shift', { shiftKey: true });
+      check(
+        'a token’s drag cut short by Shift puts it back for players too',
+        (await waitFor(async () => near(await playerX(), moving.x))) === true,
+        `${await playerX()} (from ${moving.x})`,
+      );
       mouse('mouseUp', from.x + cell * scale * 1.1, from.y);
+      await js(`window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }))`);
+      await sleep(100);
+      await drag(from, cell * scale * 1.1, 0);
       await waitFor(() => near(savedTokens()[0]?.x, moving.x + cell));
       await openSettings();
       await settingsCheck('Show tokens moving as you drag them');
@@ -4301,15 +4359,16 @@ app.whenReady().then(async () => {
       await waitFor(() => readIndex().settings.currentMapId === 'm_beta');
       await press('f');
       await sleep(200);
-      const alphaFog = fogHash();
+      const fogSaved = () => fs.statSync(path.join(libraryDir, 'm_alpha', 'fog.png')).mtimeMs;
+      const alphaFog = fogSaved();
       await clickText('Map');
       await sleep(200);
-      await clickText('Reveal entire map');
+      await clickText('Cover entire map');
       // A pause, not a wait: the check is that nothing is saved
       await sleep(900);
       check(
-        'revealing the map while another is loading leaves the last map’s fog alone',
-        fogHash() === alphaFog,
+        'covering the map while another is loading leaves the last map’s fog alone',
+        fogSaved() === alphaFog,
       );
       await js(`document.removeEventListener('load', window.holdLoads, true)`);
       await loadMap('Alpha');
@@ -4397,8 +4456,10 @@ app.whenReady().then(async () => {
         (await waitFor(() => js(`!!document.querySelector('[aria-label="Grid calibration"]')`))),
     );
     await press('Escape');
-    await sleep(200);
-    check('Esc stops measuring', !(await js(`!!document.querySelector('[aria-label="Grid calibration"]')`)));
+    check(
+      'Esc stops measuring',
+      (await waitFor(() => js(`!document.querySelector('[aria-label="Grid calibration"]')`))) === true,
+    );
 
     // Fit to image size: → and ← step through the grids of whole squares that
     // fit the map (800 × 600 here, 600 × 800 as the GM sees it if turned), and

@@ -1,6 +1,6 @@
 // Small geometry helpers shared by the GM window components.
 
-import type { MapGrid } from '../types/map';
+import type { MapGrid, Point } from '../types/map';
 import { snapToCorner } from './grid';
 
 export interface Size {
@@ -102,3 +102,11 @@ export function stepZoom(zoom: number, direction: 1 | -1): number {
       : [...ZOOM_STEPS].reverse().find((step) => step < zoom - 0.001);
   return next ?? clampZoom(zoom);
 }
+
+/**
+ * The SVG transform that undoes the map's turn and mirroring about `at`. The
+ * map's container is rotated after it is mirrored, so this mirrors back
+ * after turning back.
+ */
+export const upright = (at: Point, { rotation, mirrorHorizontal, mirrorVertical }: Orientation) =>
+  `translate(${at.x} ${at.y}) scale(${mirrorHorizontal ? -1 : 1} ${mirrorVertical ? -1 : 1}) rotate(${-rotation}) translate(${-at.x} ${-at.y})`;

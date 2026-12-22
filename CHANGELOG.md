@@ -20,6 +20,11 @@ All notable changes to this project are documented here. The format is based on
 - **Delete in the library** no longer removes the spell area selected on the map.
 - **The zoom field** changes nothing unless you type in it: clicking in and out of
   it rounded the zoom and turned True scale off.
+- **Drags cut short.** Pressing Shift, Alt or a tool key while dragging a marker or
+  token puts it back; it used to stay stuck to the mouse, and the next click could
+  add another marker. Markers and tokens also land where you let go of them, even
+  while the mouse is still moving, and clicking a spell area's dot no longer
+  shifts the area.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while
   another map is still opening, or after one couldn't be opened, no longer change
   the fog and effects of the map before it.

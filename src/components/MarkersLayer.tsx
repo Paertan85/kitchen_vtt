@@ -21,9 +21,10 @@
 
 import React, { memo, useRef, useState } from 'react';
 import type { MapGrid, MapMarker, MarkerColor, Point } from '../types/map';
-import { slipped, type Orientation, type Size } from '../lib/geometry';
+import { slipped, upright, type Orientation, type Size } from '../lib/geometry';
 import { MARKER_STYLES, markerAt, markerMinRadius, placeMarker } from '../lib/markers';
 import type { MarkerEdits } from '../hooks/useMarkers';
+import { useItemDrag } from '../hooks/useItemDrag';
 
 interface MarkersLayerProps {
   markers: MapMarker[];
@@ -48,25 +49,6 @@ interface MarkersLayerProps {
 
 /** A letter's height, as a share of the marker's radius: large, with room to spare inside */
 const LETTER_SIZE = 1.25;
-
-interface Drag {
-  pointerId: number;
-  id: string;
-  /** From the pointer to the marker's centre when it was pressed, map px */
-  offset: Point;
-  /** Where it was pressed, screen px */
-  from: Point;
-  /** Where it would be dropped; null until the mouse has moved far enough to be a drag */
-  center: Point | null;
-}
-
-/**
- * The SVG transform that undoes the map's turn and mirroring about `at`. The
- * map's container is rotated after it is mirrored, so this mirrors back
- * after turning back.
- */
-const upright = (at: Point, { rotation, mirrorHorizontal, mirrorVertical }: Orientation) =>
-  `translate(${at.x} ${at.y}) scale(${mirrorHorizontal ? -1 : 1} ${mirrorVertical ? -1 : 1}) rotate(${-rotation}) translate(${-at.x} ${-at.y})`;
 
 const MarkerShape = ({
   marker,
@@ -156,7 +138,16 @@ export const MarkersLayer = memo(function MarkersLayer({
   toMapPoint,
   edits,
 }: MarkersLayerProps) {
-  const [drag, setDrag] = useState<Drag | null>(null);
+  // The marker being dragged, where it would be dropped
+  const [dragged, setDragged] = useState<{ id: string; center: Point } | null>(null);
+  const drag = useItemDrag<MapMarker>({
+    enabled: editable,
+    toMapPoint,
+    place: (marker, point) => placeMarker(point, marker.radius, grid),
+    onMove: (marker, center) => setDragged({ id: marker.id, center }),
+    onDrop: (marker, center) => edits.move(marker.id, center),
+    onEnd: () => setDragged(null),
+  });
   // A right press on a marker, removed when the button comes up unmoved
   const removeRef = useRef<{ id: string; from: Point } | null>(null);
   const ghostRef = useRef<SVGCircleElement>(null);
@@ -194,34 +185,15 @@ export const MarkersLayer = memo(function MarkersLayer({
       return;
     }
     edits.select(pressed.id);
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({
-      pointerId: event.pointerId,
-      id: pressed.id,
-      offset: { x: pressed.x - point.x, y: pressed.y - point.y },
-      from: { x: event.clientX, y: event.clientY },
-      center: null,
-    });
+    drag.begin(event, pressed, pressed);
   };
 
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (drag.move(event)) return;
     const point = toMapPoint(event.clientX, event.clientY);
     if (!point) return;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      if (hit(point)) hideGhost();
-      else moveGhost(point);
-      return;
-    }
-    if (!drag.center && !slipped(drag.from, { x: event.clientX, y: event.clientY })) return;
-    const marker = markers.find((entry) => entry.id === drag.id);
-    if (!marker) return;
-    const center = placeMarker(
-      { x: point.x + drag.offset.x, y: point.y + drag.offset.y },
-      marker.radius,
-      grid,
-    );
-    if (drag.center && center.x === drag.center.x && center.y === drag.center.y) return;
-    setDrag({ ...drag, center });
+    if (hit(point)) hideGhost();
+    else moveGhost(point);
   };
 
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -231,13 +203,7 @@ export const MarkersLayer = memo(function MarkersLayer({
       if (!slipped(remove.from, { x: event.clientX, y: event.clientY })) edits.remove(remove.id);
       return;
     }
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    // A cancelled drag (the window lost the mouse) leaves the marker where it was
-    if (drag.center && event.type !== 'pointercancel') edits.move(drag.id, drag.center);
-    setDrag(null);
+    drag.end(event);
   };
 
   return (
@@ -253,11 +219,12 @@ export const MarkersLayer = memo(function MarkersLayer({
       onPointerMove={editable ? handlePointerMove : undefined}
       onPointerUp={editable ? handlePointerUp : undefined}
       onPointerCancel={editable ? handlePointerUp : undefined}
+      onLostPointerCapture={drag.end}
       onPointerLeave={editable ? hideGhost : undefined}
       onContextMenu={(event) => event.preventDefault()}
     >
       {markers.map((marker) => {
-        const moved = drag?.id === marker.id && drag.center ? { ...marker, ...drag.center } : marker;
+        const moved = dragged?.id === marker.id ? { ...marker, ...dragged.center } : marker;
         return (
           <MarkerShape
             key={marker.id}

@@ -3,13 +3,14 @@
 // the size label, and the selected area's outline and toolbar. The areas
 // themselves are drawn by DrawnAreas, the same way in both windows.
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { Copy, Trash2 } from 'lucide-react';
 import type { AreaShape, SpellArea, DrawnArea, EffectKind, MapGrid, Point } from '../types/map';
 import { EFFECT_KINDS, EFFECT_STYLES } from '../lib/effects';
 import { feetToPixels } from '../lib/grid';
 import { AREA_LABELS, areaHandle, areaOutline, snapArea } from '../lib/areas';
 import { ctrlHeld, keyLabel } from '../lib/platform';
+import { useItemDrag } from '../hooks/useItemDrag';
 
 /** What the size field of each shape sets */
 const SIZE_NAMES: Record<AreaShape, string> = {
@@ -49,6 +50,12 @@ interface AreaHandlesProps {
   onDelete: (id: string) => void;
 }
 
+/** What is dragged: an area, by its dot or by the handle that aims it */
+interface Handle {
+  area: SpellArea;
+  aims: boolean;
+}
+
 export function AreaHandles({
   areas,
   discs,
@@ -68,51 +75,30 @@ export function AreaHandles({
   onDuplicate,
   onDelete,
 }: AreaHandlesProps) {
-  // Drag the dot to move, the handle to aim and stretch
-  const areaDragRef = useRef<{ id: string; pointerId: number; aim: boolean } | null>(null);
+  // Drag the dot to move, the handle to aim and stretch. The area changes as
+  // it is dragged; one cut short (Alt let go, Shift or a tool key pressed)
+  // stays where it was last. The drag still ends then, or the player screen
+  // would keep showing the areas as they were when it started
+  const put = ({ area, aims }: Handle, point: Point, event: React.PointerEvent) =>
+    aims ? onAim(area.id, point, ctrlHeld(event)) : onMove(area.id, point);
+  const drag = useItemDrag<Handle>({
+    enabled: true,
+    toMapPoint,
+    place: ({ area, aims }, point, event) => (!aims && ctrlHeld(event) ? snapArea(point, area, grid) : point),
+    onMove: put,
+    onDrop: put,
+    onEnd: () => onDrag(false),
+  });
 
-  const handleAreaPointerDown = (event: React.PointerEvent<HTMLElement>, id: string, aim = false) => {
+  const press = (event: React.PointerEvent, handle: Handle, at: Point) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    areaDragRef.current = { id, pointerId: event.pointerId, aim };
+    drag.begin(event, handle, at);
     onDragStart();
-    onSelect(id);
+    onSelect(handle.area.id);
     onDrag(true);
   };
-
-  const handleAreaPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const drag = areaDragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const point = toMapPoint(event.clientX, event.clientY);
-    if (!point) return;
-    if (drag.aim) {
-      onAim(drag.id, point, ctrlHeld(event));
-      return;
-    }
-    const area = areas.find((area) => area.id === drag.id);
-    onMove(drag.id, grid && area && ctrlHeld(event) ? snapArea(point, area, grid) : point);
-  };
-
-  const endAreaDrag = () => {
-    if (!areaDragRef.current) return;
-    areaDragRef.current = null;
-    onDrag(false);
-  };
-
-  // The handles go away mid-drag when Alt is let go, or Shift or a tool key
-  // pressed. The drag still ends, or the player screen would keep showing the
-  // areas as they were when it started, and miss every change after it.
-  useEffect(
-    () => () => {
-      if (!areaDragRef.current) return;
-      areaDragRef.current = null;
-      onDrag(false);
-    },
-    [onDrag],
-  );
-
   return (
     <>
       {areas.map((area, index) => {
@@ -158,10 +144,11 @@ export function AreaHandles({
                 // Its ::before reaches 4px past its edge, so it is easier to grab than it looks
                 className="absolute z-40 h-3.5 w-3.5 rotate-45 cursor-crosshair border-2 border-accent bg-ground before:absolute before:-inset-1.5"
                 style={{ left: tip.x - 7, top: tip.y - 7 }}
-                onPointerDown={(event) => handleAreaPointerDown(event, area.id, true)}
-                onPointerMove={handleAreaPointerMove}
-                onPointerUp={endAreaDrag}
-                onPointerCancel={endAreaDrag}
+                onPointerDown={(event) => handle && press(event, { area, aims: true }, handle)}
+                onPointerMove={drag.move}
+                onPointerUp={drag.end}
+                onPointerCancel={drag.end}
+                onLostPointerCapture={drag.end}
               />
             )}
             {selected && !outline && (
@@ -195,10 +182,11 @@ export function AreaHandles({
                 top: center.y - 6,
                 backgroundColor: selected ? undefined : EFFECT_STYLES[area.kind].color,
               }}
-              onPointerDown={(event) => handleAreaPointerDown(event, area.id)}
-              onPointerMove={handleAreaPointerMove}
-              onPointerUp={endAreaDrag}
-              onPointerCancel={endAreaDrag}
+              onPointerDown={(event) => press(event, { area, aims: false }, area)}
+              onPointerMove={drag.move}
+              onPointerUp={drag.end}
+              onPointerCancel={drag.end}
+              onLostPointerCapture={drag.end}
             />
             <div
               className="pointer-events-none absolute z-30 -translate-x-1/2 whitespace-nowrap rounded-sm bg-ground/85 px-1.5 text-[11px] font-medium tabular-nums text-ink"

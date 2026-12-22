@@ -31,22 +31,15 @@
 
 import React, { memo, useId, useRef, useState } from 'react';
 import type { MapGrid, MapToken, PlayerToken, Point } from '../types/map';
-import { slipped, type Orientation, type Size } from '../lib/geometry';
+import { slipped, upright, type Orientation, type Size } from '../lib/geometry';
 import { ctrlHeld } from '../lib/platform';
 import { mediaUrlOf } from '../lib/media';
 import { arrangeTokens, nameInside, placeToken, TOKEN_STYLES, tokenAt, tokenMinRadius } from '../lib/tokens';
 import type { TokenEdits } from '../hooks/useTokens';
+import { useItemDrag } from '../hooks/useItemDrag';
 
 /** What the library's cards carry when one is dragged onto the map: the picture's id */
 export const TOKEN_DRAG_TYPE = 'application/x-kitchen-vtt-token';
-
-/**
- * The SVG transform that undoes the map's turn and mirroring about `at`, so
- * a name reads upright. The map's container is rotated after it is mirrored,
- * so this mirrors back after turning back.
- */
-const upright = (at: Point, { rotation, mirrorHorizontal, mirrorVertical }: Orientation) =>
-  `translate(${at.x} ${at.y}) scale(${mirrorHorizontal ? -1 : 1} ${mirrorVertical ? -1 : 1}) rotate(${-rotation}) translate(${-at.x} ${-at.y})`;
 
 /** A picture's transform: mirrored back with the map, then turned as the token is. */
 const pictureTransform = (token: PlayerToken, { mirrorHorizontal, mirrorVertical }: Orientation) =>
@@ -271,17 +264,6 @@ interface TokensLayerProps {
   onDragEnd: (moved: boolean) => void;
 }
 
-interface Drag {
-  pointerId: number;
-  id: string;
-  /** From the pointer to the token's centre when it was pressed, map px */
-  offset: Point;
-  /** Where it was pressed, screen px */
-  from: Point;
-  /** Where it would be dropped; null until the mouse has moved far enough to be a drag */
-  center: Point | null;
-}
-
 // Memoized: the GM window re-renders on every frame of a player frame drag
 export const TokensLayer = memo(function TokensLayer({
   tokens,
@@ -298,14 +280,39 @@ export const TokensLayer = memo(function TokensLayer({
   onDragMove,
   onDragEnd,
 }: TokensLayerProps) {
-  const [drag, setDrag] = useState<Drag | null>(null);
+  // The token being dragged, where it would be dropped
+  const [dragged, setDragged] = useState<{ id: string; center: Point } | null>(null);
+  // Whether players may be seeing it move (Settings → Show tokens moving)
+  const liveRef = useRef(false);
+  const drag = useItemDrag<MapToken>({
+    enabled: editable,
+    toMapPoint,
+    place: (token, point, event) => placeToken(point, token.radius, grid, snap !== ctrlHeld(event)),
+    onMove: (token, center) => {
+      setDragged({ id: token.id, center });
+      liveRef.current = true;
+      onDragMove(token.id, center);
+    },
+    onDrop: (token, center) => {
+      if (center.x === token.x && center.y === token.y) return;
+      edits.move(token.id, center);
+      liveRef.current = false;
+      onDragEnd(true);
+    },
+    onEnd: () => {
+      // Players see one put back, or whose drag was cut short, where it was
+      if (liveRef.current) onDragEnd(false);
+      liveRef.current = false;
+      setDragged(null);
+    },
+  });
   // A right press on a token, removed when the button comes up unmoved
   const removeRef = useRef<{ id: string; from: Point } | null>(null);
   const clipId = useClipId();
   const minRadius = tokenMinRadius(displayScale);
   // Where each is drawn, the dragged one where it would be dropped
   const shown = arrangeTokens(
-    tokens.map((token) => (drag?.id === token.id && drag.center ? { ...token, ...drag.center } : token)),
+    tokens.map((token) => (dragged?.id === token.id ? { ...token, ...dragged.center } : token)),
     grid !== null,
   );
   // Hit where and at the size it is drawn, with its edge
@@ -326,33 +333,9 @@ export const TokensLayer = memo(function TokensLayer({
     }
     edits.select(pressed?.token.id ?? null);
     if (!pressed) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({
-      pointerId: event.pointerId,
-      id: pressed.token.id,
-      // From where it is kept, not where it is drawn: a small drag of a token
-      // sharing its spot then snaps back onto the same spot
-      offset: { x: pressed.token.x - point.x, y: pressed.token.y - point.y },
-      from: { x: event.clientX, y: event.clientY },
-      center: null,
-    });
-  };
-
-  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (!drag.center && !slipped(drag.from, { x: event.clientX, y: event.clientY })) return;
-    const point = toMapPoint(event.clientX, event.clientY);
-    const token = tokens.find((entry) => entry.id === drag.id);
-    if (!point || !token) return;
-    const center = placeToken(
-      { x: point.x + drag.offset.x, y: point.y + drag.offset.y },
-      token.radius,
-      grid,
-      snap !== ctrlHeld(event),
-    );
-    if (drag.center && center.x === drag.center.x && center.y === drag.center.y) return;
-    setDrag({ ...drag, center });
-    onDragMove(drag.id, center);
+    // From where it is kept, not where it is drawn: a small drag of a token
+    // sharing its spot then snaps back onto the same spot
+    drag.begin(event, pressed.token, pressed.token);
   };
 
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -362,20 +345,7 @@ export const TokensLayer = memo(function TokensLayer({
       if (!slipped(remove.from, { x: event.clientX, y: event.clientY })) edits.remove(remove.id);
       return;
     }
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    const token = tokens.find((entry) => entry.id === drag.id);
-    // A cancelled drag (the window lost the mouse) leaves the token where it was
-    const moved =
-      !!drag.center &&
-      !!token &&
-      event.type !== 'pointercancel' &&
-      (drag.center.x !== token.x || drag.center.y !== token.y);
-    if (moved && drag.center) edits.move(drag.id, drag.center);
-    if (drag.center) onDragEnd(moved);
-    setDrag(null);
+    drag.end(event);
   };
 
   const options: ShapeOptions = { orientation, scale: displayScale, minNamePx: 11, clipId, hasPicture };
@@ -387,9 +357,10 @@ export const TokensLayer = memo(function TokensLayer({
       viewBox={`0 0 ${media.w} ${media.h}`}
       preserveAspectRatio="none"
       onPointerDown={editable ? handlePointerDown : undefined}
-      onPointerMove={editable ? handlePointerMove : undefined}
+      onPointerMove={editable ? drag.move : undefined}
       onPointerUp={editable ? handlePointerUp : undefined}
       onPointerCancel={editable ? handlePointerUp : undefined}
+      onLostPointerCapture={drag.end}
       onContextMenu={(event) => event.preventDefault()}
     >
       <RoundClip id={clipId} />
