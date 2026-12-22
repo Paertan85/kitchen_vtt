@@ -7,46 +7,31 @@ import { fileURLToPath } from 'node:url';
 import * as library from './library.js';
 import { delayedMapSave } from './delayedSave.js';
 import { pickPlayerDisplay, placementOn, PLAYER_WINDOW, screenOptions } from './playerPlacement.js';
-import { MAX_RULER_POINTS, isCellSize, isGridColor, isGridWidth, isMovementRule } from '../src/lib/grid';
-import { isFiniteNumber, isItemId } from '../src/lib/mapList';
-import { normalizeDrawnAreas } from '../src/lib/areas';
-import { normalizePlayerTokens } from '../src/lib/tokens';
+import {
+  heldChanged,
+  normalizeEffectSnapshot,
+  normalizeFogSnapshot,
+  normalizeMapState,
+  normalizePing,
+  normalizeRuler,
+  normalizeTokenDrag,
+  shownState,
+} from './playerState.js';
+import { isFiniteNumber } from '../src/lib/mapList';
 import type {
-  AreaGrid,
-  EffectSnapshot,
-  FogSnapshot,
-  GridStyle,
   ImportResult,
-  TextScreen,
-  LoadingHint,
   LibrarySnapshot,
-  MapState,
   PlayerSync,
   ProjectImportSummary,
-  Point,
   ProjectResult,
-  RulerState,
-  PlayerGrid,
   PlayerScreenOption,
-  Slideshow,
   SlideshowListing,
-  TokenDrag,
 } from '../src/types/map';
 import { mediaUrlOf } from '../src/lib/media';
-import { isScreenText } from '../src/lib/textScreen';
-import { isLoadingHint } from '../src/lib/loadingHints';
 import { normalizeLighting } from '../src/lib/lighting';
 import { UVTT_EXTENSIONS } from '../src/lib/scene';
-import {
-  DEFAULT_SETTINGS,
-  isDisplayId,
-  isLibraryId,
-  parseOpacity,
-  PORTRAIT_ROTATIONS,
-} from '../src/lib/settings';
-import { isPingColor, type PingMark } from '../src/lib/ping';
-import { isListingName, isSlideshowSeconds } from '../src/lib/slideshow';
-import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, isTimeOfDay, parseBrightness } from '../src/lib/timeOfDay';
+import { isDisplayId, isLibraryId } from '../src/lib/settings';
+import { isListingName } from '../src/lib/slideshow';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -345,7 +330,7 @@ const flushAllSaves = () => Promise.all([fogSaves.flush(), effectSaves.flush()])
 // ─── Player window and relayed messages ───────────────────────────────────────
 //
 // What the GM window sends for the player screen is checked before it is kept
-// or passed on, like everything else that arrives over IPC.
+// or passed on, like everything else that arrives over IPC (see playerState.ts).
 //
 // One rule decides what reaches the player screen: a fog or effects snapshot
 // names its map, and is shown only while that map is on screen. Snapshots are
@@ -353,116 +338,6 @@ const flushAllSaves = () => Promise.all([fogSaves.flush(), effectSaves.flush()])
 // is still saved, but never shown over another map, where it would uncover
 // the wrong parts. The player window checks the same, and `latest` only ever
 // holds what belongs to the map on screen: a new map starts it afresh.
-
-// A media URL's start, as mediaUrlOf gives it for an id
-const MEDIA_URL_PREFIX = mediaUrlOf('');
-const PNG_DATA_URL = 'data:image/png;base64,';
-const QUARTER_TURNS = [0, 90, 180, 270];
-
-const isMediaUrl = (value: unknown): value is string | null =>
-  value === null ||
-  (typeof value === 'string' &&
-    value.startsWith(MEDIA_URL_PREFIX) &&
-    isLibraryId(value.slice(MEDIA_URL_PREFIX.length)));
-const isPngDataUrl = (value: unknown): value is string =>
-  typeof value === 'string' && value.startsWith(PNG_DATA_URL);
-
-/** A valid player state, or null. */
-function normalizeMapState(value: unknown): MapState | null {
-  if (!value || typeof value !== 'object') return null;
-  const state = value as Record<string, unknown>;
-  const { mediaUrl, handoutUrl, mediaType, zoom, rotation, handoutRotation } = state;
-  if (!isMediaUrl(mediaUrl) || !isMediaUrl(handoutUrl)) return null;
-  if (mediaType !== 'image' && mediaType !== 'video') return null;
-  if (!isFiniteNumber(zoom) || zoom <= 0) return null;
-  if (!isFiniteNumber(rotation) || !QUARTER_TURNS.includes(rotation)) return null;
-  if (!isFiniteNumber(handoutRotation) || !QUARTER_TURNS.includes(handoutRotation)) return null;
-  const blackout = state.blackout === true;
-  const slideshow = normalizeSlideshow(state.slideshow);
-  return {
-    mediaUrl,
-    mediaType,
-    zoom,
-    rotation,
-    mirrorHorizontal: state.mirrorHorizontal === true,
-    mirrorVertical: state.mirrorVertical === true,
-    handoutUrl,
-    handoutRotation,
-    blackout,
-    textScreen: normalizeTextScreen(state.textScreen),
-    slideshow,
-    // Only over the blackout or slideshow
-    hint: blackout || slideshow ? normalizeLoadingHint(state.hint) : null,
-    areas: normalizeDrawnAreas(state.areas),
-    tokens: normalizePlayerTokens(state.tokens),
-    tokensShare: state.tokensShare === true,
-    grid: normalizePlayerGrid(state.grid),
-    gridStyle: normalizeGridStyle(state.gridStyle),
-    areaGrid: normalizeAreaGrid(state.areaGrid),
-    areaSquaresOnly: state.areaSquaresOnly === true,
-    effectOpacity: parseOpacity(state.effectOpacity) ?? DEFAULT_SETTINGS.effectOpacity,
-    areaOpacity: parseOpacity(state.areaOpacity) ?? DEFAULT_SETTINGS.areaOpacity,
-    squareOpacity: parseOpacity(state.squareOpacity) ?? DEFAULT_SETTINGS.squareOpacity,
-    timeOfDay: isTimeOfDay(state.timeOfDay) ? state.timeOfDay : DEFAULT_TIME_OF_DAY,
-    brightness: parseBrightness(state.brightness) ?? DEFAULT_BRIGHTNESS,
-  };
-}
-
-/** Words on black: one line of plain text, a quarter turn, and red or not; or null. */
-function normalizeTextScreen(value: unknown): TextScreen | null {
-  if (!value || typeof value !== 'object') return null;
-  const { text, rotation, kill } = value as Record<string, unknown>;
-  if (!isScreenText(text) || !isFiniteNumber(rotation) || !QUARTER_TURNS.includes(rotation)) return null;
-  return { text, rotation, kill: kill === true };
-}
-
-/** A rule hint with one of the known texts and a portrait turn, or null. */
-function normalizeLoadingHint(value: unknown): LoadingHint | null {
-  if (!value || typeof value !== 'object') return null;
-  const { text, rotation } = value as Record<string, unknown>;
-  if (!isLoadingHint(text) || !PORTRAIT_ROTATIONS.includes(rotation as 0)) return null;
-  return { text, rotation: rotation as number };
-}
-
-/** A slideshow of the folder's latest listing, with a known picture time and turn, or null. */
-function normalizeSlideshow(value: unknown): Slideshow | null {
-  if (!value || typeof value !== 'object') return null;
-  const { listing, count, seconds, portraitRotation } = value as Record<string, unknown>;
-  if (!isListingName(listing) || !Number.isInteger(count)) return null;
-  if (!library.isCurrentListing(listing, count as number)) return null;
-  if (!isSlideshowSeconds(seconds) || !PORTRAIT_ROTATIONS.includes(portraitRotation as 0)) return null;
-  return { listing, count: count as number, seconds, portraitRotation: portraitRotation as number };
-}
-
-/** A grid the player screen can draw, or null: squares of any size a measured grid can have. */
-function normalizePlayerGrid(value: unknown): PlayerGrid | null {
-  if (!value || typeof value !== 'object') return null;
-  const { cell, offsetX, offsetY } = value as Record<string, unknown>;
-  if (!isCellSize(cell)) return null;
-  if (!isFiniteNumber(offsetX) || !isFiniteNumber(offsetY)) return null;
-  // Within one square, as the GM window keeps them
-  return { cell, offsetX: ((offsetX % cell) + cell) % cell, offsetY: ((offsetY % cell) + cell) % cell };
-}
-
-/** How the grid is drawn; each part that isn't valid takes the setting's default. */
-function normalizeGridStyle(value: unknown): GridStyle {
-  const { color, opacity, width } = (value && typeof value === 'object' ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  return {
-    color: isGridColor(color) ? color : DEFAULT_SETTINGS.gridColor,
-    opacity: parseOpacity(opacity) ?? DEFAULT_SETTINGS.gridOpacity,
-    width: isGridWidth(width) ? width : DEFAULT_SETTINGS.gridWidth,
-  };
-}
-
-/** A grid to show the spell areas' squares on, with how circles count diagonals, or null. */
-function normalizeAreaGrid(value: unknown): AreaGrid | null {
-  const grid = normalizePlayerGrid(value);
-  const { rule, coneTip } = (value ?? {}) as Record<string, unknown>;
-  return grid && isMovementRule(rule) ? { ...grid, rule, coneTip: coneTip === true } : null;
-}
 
 ipcMain.handle('player:open', async () => {
   openPlayerWindow();
@@ -535,70 +410,9 @@ const isShown = (mapId: string) => latest.state?.mediaUrl === mediaUrlOf(mapId);
 // the text screen. Everything else is kept in `latest` as usual (and fog and
 // effects saved), and sent all at once when the hold is let go.
 
-/**
- * For each part of the player state: whether players keep it from when the
- * map was held (what the held map shows), or get the GM window's at once
- * (what covers the map, and settings). A new part needs its choice here, or
- * the app doesn't compile.
- */
-const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
-  mediaUrl: 'held',
-  mediaType: 'held',
-  zoom: 'held',
-  rotation: 'held',
-  mirrorHorizontal: 'held',
-  mirrorVertical: 'held',
-  areas: 'held',
-  tokens: 'held',
-  tokensShare: 'held',
-  grid: 'held',
-  // How the grid looks is a setting, not part of the held map
-  gridStyle: 'live',
-  areaGrid: 'held',
-  areaSquaresOnly: 'held',
-  timeOfDay: 'held',
-  brightness: 'held',
-  handoutUrl: 'live',
-  handoutRotation: 'live',
-  blackout: 'live',
-  textScreen: 'live',
-  slideshow: 'live',
-  hint: 'live',
-  effectOpacity: 'live',
-  areaOpacity: 'live',
-  squareOpacity: 'live',
-};
-/** What the held map shows, kept from when it was held. */
-const HELD_FIELDS = (Object.keys(WHILE_HELD) as (keyof MapState)[]).filter(
-  (field) => WHILE_HELD[field] === 'held',
-);
-
-/** The state the player screen gets: the GM window's, with the held map in it while held. */
-function shownState(state: MapState): MapState {
-  const kept = held?.state;
-  if (!kept) return state;
-  return { ...state, ...Object.fromEntries(HELD_FIELDS.map((field) => [field, kept[field]])) };
-}
-
-/** Whether the held map, its framing, fog or effects differ from what the GM window has now. */
-function heldChanged(kept: PlayerSync): boolean {
-  const before = kept.state;
-  const now = latest.state;
-  if (!before || !now) return before !== now;
-  return (
-    HELD_FIELDS.some((field) => JSON.stringify(before[field]) !== JSON.stringify(now[field])) ||
-    kept.pan?.x !== latest.pan?.x ||
-    kept.pan?.y !== latest.pan?.y ||
-    // A new snapshot is a new object, so a stroke while held counts
-    kept.fog !== latest.fog ||
-    kept.effects !== latest.effects ||
-    kept.lighting !== latest.lighting
-  );
-}
-
 /** What a player window that opens or reloads starts with. */
 const shownSync = (): PlayerSync =>
-  held ? { ...held, state: latest.state && shownState(latest.state) } : { ...latest };
+  held ? { ...held, state: latest.state && shownState(latest.state, held) } : { ...latest };
 
 ipcMain.on('player:hold', (_event, hold: unknown) => {
   if (hold === true && !held) {
@@ -608,7 +422,7 @@ ipcMain.on('player:hold', (_event, hold: unknown) => {
     sendToPlayer('ping:dot', null);
     sendToPlayer('tokens:drag', null);
   } else if (hold === false && held) {
-    const changed = heldChanged(held);
+    const changed = heldChanged(held, latest);
     held = null;
     // Through black, unless the GM changed nothing while it was held
     if (changed) sendToPlayer('player:fade');
@@ -623,7 +437,7 @@ ipcMain.on('player:hold', (_event, hold: unknown) => {
 });
 
 ipcMain.on('player:state', (_event, value: unknown) => {
-  const state = normalizeMapState(value);
+  const state = normalizeMapState(value, library.isCurrentListing);
   if (!state) return;
   // Another map: what was kept belongs to the old one, and the GM window
   // sends the new map's pan, fog and effects once it has loaded
@@ -632,25 +446,9 @@ ipcMain.on('player:state', (_event, value: unknown) => {
   latest.state = state;
   // Lighting can arrive before the state of the map it is for: only another map's is dropped
   if (latest.lighting && !isShown(latest.lighting.mapId)) latest.lighting = null;
-  sendToPlayer('player:state', shownState(state));
+  sendToPlayer('player:state', shownState(state, held));
 });
 ipcMain.handle('player:requestSync', async (): Promise<PlayerSync> => shownSync());
-
-/** A valid ruler: 2 to MAX_RULER_POINTS points on the map and a distance in feet. */
-function normalizeRuler(value: unknown): RulerState | null {
-  if (!value || typeof value !== 'object') return null;
-  const { points, feet } = value as Record<string, unknown>;
-  if (!Array.isArray(points) || points.length < 2 || points.length > MAX_RULER_POINTS) return null;
-  if (!isFiniteNumber(feet) || feet < 0 || feet > 1_000_000) return null;
-  const clean: Point[] = [];
-  for (const raw of points) {
-    if (!raw || typeof raw !== 'object') return null;
-    const { x, y } = raw as Record<string, unknown>;
-    if (!isFiniteNumber(x) || !isFiniteNumber(y)) return null;
-    clean.push({ x, y });
-  }
-  return { points: clean, feet };
-}
 
 // The ruler is only relayed, never kept: a player screen opened later shows
 // it from the next change
@@ -662,13 +460,6 @@ ipcMain.on('ruler:update', (_event, value: unknown) => {
     if (ruler) sendToPlayer('ruler:update', ruler);
   }
 });
-
-/** A valid ping: a point on the map and one of the ping colours. */
-function normalizePing(value: unknown): PingMark | null {
-  if (!value || typeof value !== 'object') return null;
-  const { x, y, color } = value as Record<string, unknown>;
-  return isFiniteNumber(x) && isFiniteNumber(y) && isPingColor(color) ? { x, y, color } : null;
-}
 
 // Pings are only relayed, while the GM window shows its map to the players:
 // a circle, and the dot as it moves (null: let go)
@@ -683,14 +474,6 @@ ipcMain.on('ping:dot', (_event, value: unknown) => {
     if (dot && !held && latest.state?.mediaUrl) sendToPlayer('ping:dot', dot);
   }
 });
-
-/** A token being dragged on a map, as Settings can show players; null when it isn't valid. */
-function normalizeTokenDrag(value: unknown): TokenDrag | null {
-  if (!value || typeof value !== 'object') return null;
-  const { mapId, id, x, y } = value as Record<string, unknown>;
-  if (!isLibraryId(mapId) || !isItemId(id)) return null;
-  return isFiniteNumber(x) && isFiniteNumber(y) ? { mapId, id, x, y } : null;
-}
 
 // Only relayed, while players see the map the token is on; null: the drag ended
 ipcMain.on('tokens:drag', (_event, value: unknown) => {
@@ -717,9 +500,8 @@ ipcMain.on('fog:reset', () => {
 });
 
 ipcMain.on('fog:snapshot', (_event, value: unknown) => {
-  const { mapId, dataUrl, persist } = (value ?? {}) as Record<string, unknown>;
-  if (!isLibraryId(mapId) || !isPngDataUrl(dataUrl)) return;
-  const snapshot: FogSnapshot = { mapId, dataUrl, persist: persist === true };
+  const snapshot = normalizeFogSnapshot(value);
+  if (!snapshot) return;
   if (isShown(snapshot.mapId)) {
     latest.fog = snapshot;
     if (!held) sendToPlayer('fog:snapshot', snapshot);
@@ -728,9 +510,8 @@ ipcMain.on('fog:snapshot', (_event, value: unknown) => {
 });
 
 ipcMain.on('effects:snapshot', (_event, value: unknown) => {
-  const { mapId, dataUrl, persist } = (value ?? {}) as Record<string, unknown>;
-  if (!isLibraryId(mapId) || (dataUrl !== null && !isPngDataUrl(dataUrl))) return;
-  const snapshot: EffectSnapshot = { mapId, dataUrl, persist: persist === true };
+  const snapshot = normalizeEffectSnapshot(value);
+  if (!snapshot) return;
   if (isShown(snapshot.mapId)) {
     latest.effects = snapshot;
     if (!held) sendToPlayer('effects:snapshot', snapshot);

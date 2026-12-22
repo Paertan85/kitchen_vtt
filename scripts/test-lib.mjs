@@ -1176,6 +1176,99 @@ await section('Player window placement', async () => {
   }
 });
 
+await section('What the player screen is sent, and Hold', async () => {
+  const player = await import('../dist-electron/playerState.test.mjs');
+  const sent = {
+    mediaUrl: 'map-media://m_a',
+    mediaType: 'image',
+    zoom: 1.5,
+    rotation: 90,
+    handoutUrl: null,
+    handoutRotation: 0,
+    tokens: [{ id: 'o1', x: 1, y: 2, radius: 3, name: '', color: 'red', rotation: 0 }],
+  };
+  const state = (change = {}) => player.normalizeMapState({ ...sent, ...change }, () => true);
+  check(
+    'a state the GM window sends is kept, with defaults for what it leaves out',
+    state()?.zoom === 1.5 &&
+      state().tokens.length === 1 &&
+      state().blackout === false &&
+      state().brightness === 1 &&
+      state({ mirrorVertical: 'yes' }).mirrorVertical === false,
+    JSON.stringify(state()),
+  );
+  check(
+    'one with a map, size or turn that can’t be is refused whole',
+    [
+      { mediaUrl: 'file:///etc/hosts' },
+      { mediaUrl: 'map-media://../x' },
+      { handoutUrl: 5 },
+      { mediaType: 'audio' },
+      { zoom: 0 },
+      { zoom: Infinity },
+      { rotation: 45 },
+      { handoutRotation: '90' },
+    ].every((change) => state(change) === null) && player.normalizeMapState('state', () => true) === null,
+  );
+  const show = { slideshow: { listing: 'abcd', count: 2, seconds: 20, portraitRotation: 270 } };
+  check(
+    'a slideshow is kept only while its listing is the folder’s latest',
+    player.normalizeMapState({ ...sent, ...show }, (_listing, count) => count === 2)?.slideshow?.count ===
+      2 && player.normalizeMapState({ ...sent, ...show }, () => false)?.slideshow === null,
+    JSON.stringify(state(show)?.slideshow),
+  );
+  check(
+    'a dragged token needs its map, its id and a place',
+    player.normalizeTokenDrag({ mapId: 'm_a', id: 'o1', x: 1, y: 2, more: 3 })?.more === undefined &&
+      player.normalizeTokenDrag({ mapId: 'm_a', id: 'o1', x: 1, y: 2 })?.x === 1 &&
+      [{ mapId: '../a' }, { id: '../x' }, { id: 5 }, { x: NaN }, { y: '2' }].every(
+        (change) => player.normalizeTokenDrag({ mapId: 'm_a', id: 'o1', x: 1, y: 2, ...change }) === null,
+      ),
+  );
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  check(
+    'fog must be a PNG of a map; effects may be none',
+    player.normalizeFogSnapshot({ mapId: 'm_a', dataUrl: png, persist: 1 })?.persist === false &&
+      player.normalizeFogSnapshot({ mapId: 'm_a', dataUrl: null }) === null &&
+      player.normalizeEffectSnapshot({ mapId: 'm_a', dataUrl: null, persist: true })?.persist === true &&
+      player.normalizeEffectSnapshot({ mapId: 'm_a', dataUrl: 'data:text/html,hi' }) === null &&
+      player.normalizeEffectSnapshot(null) === null,
+  );
+
+  // Hold: `held` is what players keep, `latest` what the GM window has
+  const sync = (change = {}) => ({
+    state: state(change),
+    pan: { x: 1, y: 2 },
+    fog: null,
+    effects: null,
+    lighting: null,
+  });
+  const held = sync();
+  const other = { mediaUrl: 'map-media://m_b', zoom: 3, tokens: [], blackout: true, effectOpacity: 0.2 };
+  const shown = player.shownState(state(other), held);
+  check(
+    'held, players keep the map as it was, under what covers it now',
+    shown.mediaUrl === 'map-media://m_a' &&
+      shown.zoom === 1.5 &&
+      shown.tokens.length === 1 &&
+      shown.blackout === true &&
+      shown.effectOpacity === 0.2,
+    JSON.stringify(shown),
+  );
+  check('not held, they get the state as it is', player.shownState(held.state, null) === held.state);
+  const fog = { mapId: 'm_a', dataUrl: png, persist: true };
+  check(
+    'letting go counts as a change only when the held map, its framing, fog, effects or lighting changed',
+    !player.heldChanged(held, sync()) &&
+      !player.heldChanged(held, sync({ blackout: true })) &&
+      player.heldChanged(held, sync(other)) &&
+      player.heldChanged(held, sync({ tokens: [] })) &&
+      player.heldChanged(held, { ...sync(), pan: { x: 1, y: 3 } }) &&
+      player.heldChanged({ ...held, fog }, { ...sync(), fog: { ...fog } }) &&
+      !player.heldChanged({ ...held, fog }, { ...sync(), fog }),
+  );
+});
+
 await section('Keyboard shortcuts', async () => {
   // Keyboard shortcuts: one table for the key handler and the shortcuts list
   {

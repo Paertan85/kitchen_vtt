@@ -123,6 +123,7 @@ electron/
   project.ts        Project files: the whole library in one .kitchenvtt file
   slideshow.ts      The slideshow folder: listing its pictures, and which ones may be served
   delayedSave.ts    Saving fog and effects a moment after each change
+  playerState.ts    Checks what the GM window sends for the player screen, and what Hold keeps
 src/
   App.tsx                      GM window layout: library panel, toolbar, tool rail, map area, dialogs
   hooks/useGmController.ts     GM window state and actions: library, loaded map, player window, shortcuts
@@ -134,6 +135,7 @@ src/
   hooks/useMarkers.ts          Markers: the Markers tool's colour, size and selection, and every edit
   hooks/useEffectLayer.ts      Painted effects
   hooks/useLayerHistory.ts     Undo, redo and sync, shared by fog and effects
+  hooks/useItemDrag.ts         Dragging a marker, a token or a spell area on the map
   hooks/useAreas.ts            Spell areas: the list, the selection and every edit
   hooks/useSettings.ts         The GM's settings, saved as they change
   hooks/usePlayerOverlays.ts   Blackout, slideshow, kill screen and rule hints: what covers the map
