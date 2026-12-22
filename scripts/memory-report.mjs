@@ -20,30 +20,21 @@
 // Garbage is collected in both windows before each reading, so what is left is
 // what the app keeps.
 
-import { app, protocol } from 'electron';
+import { app, BrowserWindow, protocol, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
 import vm from 'node:vm';
-import {
-  commandLine,
-  driver,
-  fullScreen,
-  makePng,
-  MAP_FILE,
-  openPlayerWindow,
-  readyGmWindow,
-  reloadWithNothingOpen,
-  reportSkipped,
-  runReport,
-  sleep,
-  waitFor,
-} from './app-driver.mjs';
+import { driver, makePng, MAP_FILE, sleep, waitFor } from './app-driver.mjs';
 import { scratchDir } from './scratch-dir.mjs';
 
 // ─── Options ──────────────────────────────────────────────────────────────────
 
-const { args, option } = commandLine('memory-report.mjs');
+const args = process.argv.slice(process.argv.findIndex((arg) => arg.endsWith('memory-report.mjs')) + 1);
+const option = (name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
 const ROUNDS = Number(option('--rounds') ?? 3);
 const WITH_PLAYER = !args.includes('--no-player');
 // Both windows full screen, the player window on another display (a TV) if there is one
@@ -116,11 +107,27 @@ function collectFiles() {
 
 const rows = [];
 
-runReport(run);
+app.whenReady().then(async () => {
+  try {
+    await run();
+  } catch (err) {
+    console.error(err);
+  }
+  // The scratch folder is deleted once the app has quit
+  for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  app.exit(0);
+});
 
 async function run() {
-  const gm = await readyGmWindow();
+  await sleep(500);
+  const gm = BrowserWindow.getAllWindows()[0];
+  const loaded = (window) =>
+    window.webContents.isLoading()
+      ? new Promise((resolve) => window.webContents.once('did-finish-load', resolve))
+      : Promise.resolve();
+  await loaded(gm);
   const { js } = driver(gm);
+  await waitFor(() => js('!!window.electronAPI'), 10000);
 
   // Import, then reload so the library shows what was added
   const [mapFiles, handoutFiles] = collectFiles();
@@ -128,13 +135,41 @@ async function run() {
   const started = Date.now();
   const imported = await js(`window.electronAPI.importMaps(${JSON.stringify(mapFiles)})`);
   if (handoutFiles.length) await js(`window.electronAPI.importHandouts(${JSON.stringify(handoutFiles)})`);
-  reportSkipped(imported);
+  if (imported.skipped.length)
+    console.log(`Skipped (not a map Kitchen VTT can open): ${imported.skipped.join(', ')}`);
   console.log(`Imported in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-  const library = await reloadWithNothingOpen(gm);
-  const player = WITH_PLAYER ? await openPlayerWindow(gm) : null;
+  await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
+  gm.webContents.reload();
+  await sleep(300);
+  await loaded(gm);
+  await sleep(1500);
+  const library = await js('window.electronAPI.loadLibrary()');
+
+  let player = null;
+  if (WITH_PLAYER) {
+    await js('window.electronAPI.openPlayerWindow()');
+    player = await waitFor(async () => BrowserWindow.getAllWindows().find((w) => w !== gm), 10000);
+    await loaded(player);
+    await sleep(1500);
+  }
   const windows = () => [gm, player].filter((w) => w && !w.isDestroyed());
 
-  if (FULLSCREEN) await fullScreen(gm, player);
+  if (FULLSCREEN) {
+    const main = screen.getPrimaryDisplay();
+    const other = screen.getAllDisplays().find((display) => display.id !== main.id);
+    const pixels = (display) =>
+      `${Math.round(display.size.width * display.scaleFactor)}×${Math.round(display.size.height * display.scaleFactor)}`;
+    if (player && other) {
+      player.setBounds(other.workArea);
+      player.setFullScreen(true);
+      console.log(`Player window full screen on ${pixels(other)}`);
+    } else if (player) {
+      console.log('Only one display: the player window stays a window');
+    }
+    gm.setFullScreen(true);
+    console.log(`GM window full screen on ${pixels(main)}`);
+    await sleep(2000);
+  }
 
   const attach = (window) => {
     if (!window.webContents.debugger.isAttached()) window.webContents.debugger.attach('1.3');

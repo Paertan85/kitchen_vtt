@@ -1353,7 +1353,7 @@ app.whenReady().then(async () => {
     await lib.saveSettings({ currentMapId: c.id });
 
     // Measuring: squares counted from the start square to the end square
-    const along = (rule, to) => gridLib.measureFeet({ x: 160, y: 110 }, to, measured, rule);
+    const along = (rule, to) => gridLib.measurePathFeet([{ x: 160, y: 110 }, to], measured, rule);
     check(
       'three squares diagonally: 5/10 diagonals 20 ft, every square 15 ft',
       along('alternate', { x: 460, y: 410 }) === 20 && along('uniform', { x: 460, y: 410 }) === 15,
@@ -3798,11 +3798,13 @@ app.whenReady().then(async () => {
           scene.bakedLighting === false,
         JSON.stringify(scene),
       );
+      const imageMap = await lib.addMap(await fixture('plain.png', makePng()));
+      const imageEntry = (await lib.loadSnapshot()).maps.find((m) => m.id === imageMap.id);
       check(
         'a map from a plain image has no scene',
-        (await lib.loadMapScene(a.id)) === null &&
-          (await lib.loadSnapshot()).maps.find((m) => m.id === a.id)?.hasScene !== true,
+        !!imageEntry && imageEntry.hasScene !== true && (await lib.loadMapScene(imageMap.id)) === null,
       );
+      await lib.removeMap(imageMap.id);
 
       // An image a different size from what `resolution` says: everything fits the image
       const scaled = await lib.addMap(

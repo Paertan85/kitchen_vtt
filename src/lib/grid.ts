@@ -301,9 +301,5 @@ export function measurePathFeet(points: readonly Point[], grid: MapGrid, rule: D
   return squares * grid.feetPerCell;
 }
 
-/** The distance in feet from `a` to `b` (map pixels); see `measurePathFeet`. */
-export const measureFeet = (a: Point, b: Point, grid: MapGrid, rule: DiagonalRule) =>
-  measurePathFeet([a, b], grid, rule);
-
 export const feetToPixels = (feet: number, grid: MapGrid) => (feet / grid.feetPerCell) * grid.cell;
 export const pixelsToFeet = (pixels: number, grid: MapGrid) => (pixels / grid.cell) * grid.feetPerCell;

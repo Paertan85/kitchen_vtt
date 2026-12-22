@@ -674,7 +674,6 @@ app.whenReady().then(async () => {
         segments: [0, 0, 10, 0],
         lights: [{ x: 5, y: 5, range: 10, color: '#ffffff', intensity: 1 }],
         ambient: '#202020',
-        bakedLighting: false,
       };
       cleanedParts.lighting = [
         relayed('scene:lighting', lighting).length === 1 && relayed('scene:lighting', null).length === 1,

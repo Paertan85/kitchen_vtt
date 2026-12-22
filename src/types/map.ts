@@ -348,7 +348,7 @@ export interface MapScene {
   lights: SceneLight[];
   /** The light where no light reaches, '#rrggbb'; '#ffffff' is no darkness */
   ambient: string;
-  /** The lights are already painted into the image: only the ambient darkness is drawn */
+  /** The lights are already painted into the image too; drawn all the same once the map is dark */
   bakedLighting: boolean;
 }
 
@@ -658,8 +658,6 @@ export interface PlayerLighting {
   lights: SceneLight[];
   /** '#rrggbb', the light where no light reaches */
   ambient: string;
-  /** The lights are painted into the image: only the ambient darkness is drawn */
-  bakedLighting: boolean;
 }
 
 /** A full copy of a map's fog mask, as a PNG data URL. */

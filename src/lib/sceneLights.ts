@@ -64,9 +64,6 @@ export const LIGHT_PRESETS: LightPreset[] = [
 
 export const DEFAULT_LIGHT: LightStyle = LIGHT_PRESETS[1];
 
-/** Longest reach the Walls tool's field takes, in feet */
-export const MAX_LIGHT_FT = 600;
-
 /** How dark a map is where no light reaches: the colour the map is multiplied by. */
 export const DARKNESS_LEVELS: { label: string; ambient: string; title: string }[] = [
   { label: 'Daylight', ambient: NO_DARKNESS, title: 'No darkness: the map as it is; lights change nothing' },

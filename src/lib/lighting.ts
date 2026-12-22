@@ -51,26 +51,24 @@ export function lightingFrom(mapId: string, scene: MapScene): PlayerLighting | n
     segments: lights.length > 0 ? Array.from(blockingSegments(scene)) : [],
     lights,
     ambient: scene.ambient,
-    bakedLighting: scene.bakedLighting,
   };
 }
 
 /** Lighting as sent over IPC, checked: null when it isn't valid. */
 export function normalizeLighting(value: unknown): PlayerLighting | null {
   if (!value || typeof value !== 'object') return null;
-  const { mapId, segments, lights, ambient, bakedLighting } = value as Record<string, unknown>;
+  const { mapId, segments, lights, ambient } = value as Record<string, unknown>;
   if (!isLibraryId(mapId) || !Array.isArray(segments) || !Array.isArray(lights)) return null;
   if (segments.length % 4 !== 0 || segments.length > MAX_SEGMENTS * 4) return null;
   if (!segments.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
   // The lights and colour are checked as a scene's are
-  const scene = normalizeScene({ lights, ambient, bakedLighting });
+  const scene = normalizeScene({ lights, ambient });
   if (scene.lights.length !== lights.length) return null;
   return {
     mapId,
     segments: segments as number[],
     lights: scene.lights,
     ambient: scene.ambient,
-    bakedLighting: scene.bakedLighting,
   };
 }
 

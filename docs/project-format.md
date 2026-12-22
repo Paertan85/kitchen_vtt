@@ -332,7 +332,7 @@ A map added from a Universal VTT file (`.dd2vtt`, `.uvtt`) keeps its walls, door
 - `doors`: up to 1,000, each a line from `a` to `b` that blocks like a wall while `open` is false. An `id` is 1 to 32 letters, digits, `-` or `_`, different for each door. A window is a door with `"window": true` (and `open` false): it never blocks light, and the fog tools stop at it unless the GM lets the fog through windows. Windows count towards the 1,000.
 - `lights`: up to 500, with their reach (`range`) in pixels, a `#rrggbb` colour and an `intensity` from 0 to 1.
 - `ambient`: the light where no light reaches, `#rrggbb`; `#ffffff` (the default) is no darkness.
-- `bakedLighting`: `true` when the lights are already painted into the image, so only the darkness is drawn.
+- `bakedLighting`: `true` when the lights are already painted into the image too. It is kept, but changes nothing on its own: `lights` are drawn whenever `ambient` is darker than `#ffffff`. For an image with its lights painted in, write `"ambient": "#ffffff"`, as Kitchen VTT does when it adds such a map; the lights then wait for the GM to make it dark.
 
 Anything malformed is left out. Readers without scenes ignore the file.
 

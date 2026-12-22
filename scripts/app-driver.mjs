@@ -3,7 +3,7 @@
 // and pressing buttons. It never loads the app itself: memory-report.mjs has
 // something to put in place before it does.
 
-import { app, BrowserWindow, screen } from 'electron';
+import { app } from 'electron';
 import zlib from 'node:zlib';
 
 // Keep animation frames running when other windows cover the windows driven
@@ -58,12 +58,6 @@ export async function waitFor(condition, timeoutMs = 10000, everyMs = 25) {
     await sleep(everyMs);
   }
 }
-
-/** Once `window` has loaded its page. */
-export const pageLoaded = (window) =>
-  window.webContents.isLoading()
-    ? new Promise((resolve) => window.webContents.once('did-finish-load', resolve))
-    : Promise.resolve();
 
 /** Code run and buttons pressed in the GM window, `gm`, or another one given. */
 export function driver(gm) {
@@ -124,83 +118,4 @@ export function makePng(width, height, grey = 150) {
     chunk('IDAT', zlib.deflateSync(rows)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
-}
-
-// ─── For the reports ──────────────────────────────────────────────────────────
-
-/** The options given to `script` on the command line, and `option(name)` for the value after one. */
-export function commandLine(script) {
-  const args = process.argv.slice(process.argv.findIndex((arg) => arg.endsWith(script)) + 1);
-  const option = (name) => {
-    const at = args.indexOf(name);
-    return at >= 0 ? args[at + 1] : undefined;
-  };
-  return { args, option };
-}
-
-/** The GM window, once its page can be used. */
-export async function readyGmWindow() {
-  await sleep(500);
-  const gm = BrowserWindow.getAllWindows()[0];
-  await pageLoaded(gm);
-  await waitFor(() => driver(gm).js('!!window.electronAPI'), 10000, 100);
-  return gm;
-}
-
-/** The player window, opened from the GM window. */
-export async function openPlayerWindow(gm) {
-  await driver(gm).js('window.electronAPI.openPlayerWindow()');
-  const player = await waitFor(() => BrowserWindow.getAllWindows().find((window) => window !== gm));
-  await pageLoaded(player);
-  await sleep(1500);
-  return player;
-}
-
-/** Reload the GM window, for its library to show what was imported, with no map open; returns the library. */
-export async function reloadWithNothingOpen(gm) {
-  const { js } = driver(gm);
-  await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
-  gm.webContents.reload();
-  await sleep(300);
-  await pageLoaded(gm);
-  await sleep(1500);
-  return js('window.electronAPI.loadLibrary()');
-}
-
-/** As at the table: the GM window full screen, and the player window on another display if there is one. */
-export async function fullScreen(gm, player) {
-  const main = screen.getPrimaryDisplay();
-  const other = screen.getAllDisplays().find((display) => display.id !== main.id);
-  const pixels = ({ size, scaleFactor }) =>
-    `${Math.round(size.width * scaleFactor)}×${Math.round(size.height * scaleFactor)}`;
-  if (player && other) {
-    player.setBounds(other.workArea);
-    player.setFullScreen(true);
-    console.log(`Player window full screen on ${pixels(other)}`);
-  } else if (player) {
-    console.log('Only one display: the player window stays a window');
-  }
-  gm.setFullScreen(true);
-  console.log(`GM window full screen on ${pixels(main)}`);
-  await sleep(2000);
-}
-
-/** Run a report once the app is ready, then quit it (the scratch folder goes once it has). */
-export function runReport(run) {
-  void app.whenReady().then(async () => {
-    let failed = false;
-    try {
-      await run();
-    } catch (err) {
-      failed = true;
-      console.error(err);
-    }
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-    app.exit(failed ? 1 : 0);
-  });
-}
-
-/** Say which files the library didn't take. */
-export function reportSkipped({ skipped }) {
-  if (skipped.length) console.log(`Skipped (not a map Kitchen VTT can open): ${skipped.join(', ')}`);
 }
