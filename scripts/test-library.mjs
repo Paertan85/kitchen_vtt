@@ -1950,6 +1950,21 @@ app.whenReady().then(async () => {
           coneSquares.every((s) => s.col >= 3 && s.col <= 4 && s.row >= 1 && s.row <= 2),
         JSON.stringify(coneSquares),
       );
+      // Its edges cut squares exactly in half, whichever way it is aimed
+      const aimed = [15, 30, 60].map((feet) =>
+        [45, 135, 225, 315].map((angle) =>
+          count(disc('cone', 1013, 1013, feet, { angle }), {
+            ...grid,
+            offsetX: 13,
+            offsetY: 13,
+          }),
+        ),
+      );
+      check(
+        'a cone aimed at 45° covers the squares it covers exactly half of, the same in all four directions',
+        JSON.stringify(aimed) === JSON.stringify([Array(4).fill(6), Array(4).fill(20), Array(4).fill(72)]),
+        JSON.stringify(aimed),
+      );
       // House rule (Settings: Cones catch the square at their tip): of the
       // squares at a cone's tip, the one it covers most counts even under half
       {
@@ -4535,6 +4550,74 @@ app.whenReady().then(async () => {
             [130, 0, 200, 0],
           ]),
         JSON.stringify(acrossBend.walls),
+      );
+      // Two rooms side by side share a wall, drawn twice; so may a room and a smaller one
+      const walled = (...walls) => ({ ...empty, walls });
+      const left = [0, 0, 100, 0, 100, 100, 0, 100, 0, 0];
+      const right = [100, 0, 200, 0, 200, 100, 100, 100, 100, 0];
+      const small = [200, 40, 100, 40, 100, 60, 200, 60, 200, 40];
+      // Whether anything but the door stands in the way half way along it
+      const blocked = ({ walls }, x, y) =>
+        walls.some((line) =>
+          line.some(
+            (_, i) =>
+              i % 2 === 0 &&
+              i + 3 < line.length &&
+              edits.segmentDistance({ x, y }, line[i], line[i + 1], line[i + 2], line[i + 3]) < 1,
+          ),
+        );
+      const shared = edits.addDoor(walled(left, right), { x: 101, y: 30 }, { x: 99, y: 70 }, 4);
+      check(
+        'a door in a wall two rooms share is cut into both rooms’ walls',
+        ![31, 50, 69].some((y) => blocked(shared, 100, y)) &&
+          [29, 71].every((y) => blocked(shared, 100, y)) &&
+          JSON.stringify(shared.walls) ===
+            JSON.stringify([
+              [0, 0, 100, 0, 100, 30],
+              [100, 70, 100, 100, 0, 100, 0, 0],
+              [100, 0, 200, 0, 200, 100, 100, 100, 100, 70],
+              [100, 30, 100, 0],
+            ]),
+        JSON.stringify(shared.walls),
+      );
+      const overSmall = edits.addDoor(walled(left, small), { x: 100, y: 30 }, { x: 100, y: 70 }, 4);
+      check(
+        'and into a smaller room’s wall behind it, whose other walls stay',
+        ![31, 50, 69].some((y) => blocked(overSmall, 100, y)) &&
+          blocked(overSmall, 150, 40) &&
+          blocked(overSmall, 150, 60) &&
+          blocked(overSmall, 200, 50),
+        JSON.stringify(overSmall.walls),
+      );
+      const joint = edits.addDoor(
+        walled([0, 0, 100, 0], [100, 0, 200, 0], [100, 0, 100, 50]),
+        { x: 140, y: 2 },
+        { x: 60, y: -1 },
+        4,
+      );
+      check(
+        'a door over the place where two walls meet is cut into both; one that only touches it stays',
+        JSON.stringify(joint.walls) ===
+          JSON.stringify([
+            [0, 0, 60, 0],
+            [140, 0, 200, 0],
+            [100, 0, 100, 50],
+          ]) && joint.doors[0].a.x === 140,
+        JSON.stringify(joint),
+      );
+      const parallel = walled([0, 0, 200, 0], [0, 40, 200, 40]);
+      const onSecond = edits.addDoor(parallel, { x: 50, y: 38 }, { x: 90, y: 41 }, 60);
+      check(
+        'of two walls near a door, it goes into the one it was drawn on',
+        onSecond.doors[0].a.y === 40 &&
+          onSecond.walls[0] === parallel.walls[0] &&
+          onSecond.walls.length === 3,
+        JSON.stringify(onSecond),
+      );
+      const gap = walled([0, 0, 80, 0], [120, 0, 200, 0]);
+      check(
+        'a door drawn across a gap between two walls cuts neither',
+        edits.addDoor(gap, { x: 60, y: 0 }, { x: 140, y: 0 }, 4).walls === gap.walls,
       );
       // A door along a wall of a room (not where its walls start), and one
       // across where a room's walls start: a loop starting mid-wall at (30, 10)

@@ -256,6 +256,41 @@ function insideOutline(outline: readonly Point[], point: Point): boolean {
   return inside;
 }
 
+/**
+ * How much of the square with its top left corner at (`left`, `top`) a convex
+ * `outline` covers, from 0 to 1: the outline cut off at each of the square's
+ * sides in turn, and the area of what is left.
+ */
+function coveredShare(outline: readonly Point[], left: number, top: number, cell: number): number {
+  let shape = outline.map((point) => ({ x: (point.x - left) / cell, y: (point.y - top) / cell }));
+  for (const inner of [
+    (point: Point) => point.x,
+    (point: Point) => 1 - point.x,
+    (point: Point) => point.y,
+    (point: Point) => 1 - point.y,
+  ]) {
+    const kept: Point[] = [];
+    shape.forEach((b, i) => {
+      const a = shape[(i || shape.length) - 1];
+      const before = inner(a);
+      const after = inner(b);
+      if (before < 0 !== after < 0) {
+        const t = before / (before - after);
+        kept.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+      }
+      if (after >= 0) kept.push(b);
+    });
+    if (kept.length < 3) return 0;
+    shape = kept;
+  }
+  let twice = 0;
+  shape.forEach((b, i) => {
+    const a = shape[(i || shape.length) - 1];
+    twice += a.x * b.y - b.x * a.y;
+  });
+  return Math.abs(twice) / 2;
+}
+
 /** Whether `point` (map pixels) is inside a template, with `margin` pixels to spare. */
 export function areaContains(disc: DrawnArea, point: Point, margin: number): boolean {
   const outline = areaOutline(disc);
@@ -288,13 +323,14 @@ export interface GridSquare {
  * the window.
  */
 export const MAX_AREA_SQUARES = 10_000;
-/**
- * Sample points across each side of a square, for whether a shape covers
- * half of it. An even count, so none lies on a square's middle: a shape
- * covering exactly half of a square (a 5 ft line along a grid line) is
- * counted as covering it, as "at least half" says.
- */
+/** Sample points across each side of a square, for how much of it a circle covers. */
 const SQUARE_SAMPLES = 8;
+/**
+ * Shares of a square nearer than this count as the same: a shape covering
+ * exactly half of one (a line along a grid line, a cone aimed at 45°) covers
+ * it, as "at least half" says, whichever way the sum was rounded.
+ */
+const SAME_SHARE = 1e-6;
 
 /**
  * The grid squares a spell area covers, or null when it spans more than
@@ -340,11 +376,19 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
     }
     return squares;
   }
-  const inside: (point: Point) => boolean = outline
-    ? (point) => insideOutline(outline, point)
-    : (point) => Math.hypot(point.x - disc.x, point.y - disc.y) <= disc.radius;
-  const half = (SQUARE_SAMPLES * SQUARE_SAMPLES) / 2;
-  const sample = (index: number) => (index + 0.5) / SQUARE_SAMPLES;
+  const share = (left: number, top: number) => {
+    if (outline) return coveredShare(outline, left, top, cell);
+    let inside = 0;
+    for (let i = 0; i < SQUARE_SAMPLES; i++) {
+      for (let j = 0; j < SQUARE_SAMPLES; j++) {
+        const x = left + ((i + 0.5) / SQUARE_SAMPLES) * cell;
+        const y = top + ((j + 0.5) / SQUARE_SAMPLES) * cell;
+        if (Math.hypot(x - disc.x, y - disc.y) <= disc.radius) inside += 1;
+      }
+    }
+    return inside / (SQUARE_SAMPLES * SQUARE_SAMPLES);
+  };
+  const half = 0.5 - SAME_SHARE;
   // House rule: the squares the cone reaches into, how far each is from its
   // point of origin and how much of it the cone covers; not the square the
   // point is inside, which is the caster's
@@ -353,18 +397,11 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
   const reached: { col: number; row: number; distance: number; covered: number }[] = [];
   for (let row = firstRow; row <= lastRow; row++) {
     for (let col = firstCol; col <= lastCol; col++) {
-      let covered = 0;
-      for (let i = 0; i < SQUARE_SAMPLES; i++) {
-        for (let j = 0; j < SQUARE_SAMPLES; j++) {
-          if (inside({ x: offsetX + (col + sample(i)) * cell, y: offsetY + (row + sample(j)) * cell })) {
-            covered += 1;
-          }
-        }
-      }
+      const left = offsetX + col * cell;
+      const top = offsetY + row * cell;
+      const covered = share(left, top);
       if (covered >= half) squares.push({ col, row });
-      if (tipRule && covered > 0 && !(col === own.col && row === own.row)) {
-        const left = offsetX + col * cell;
-        const top = offsetY + row * cell;
+      if (tipRule && covered > SAME_SHARE && !(col === own.col && row === own.row)) {
         const dx = Math.max(left - disc.x, 0, disc.x - (left + cell));
         const dy = Math.max(top - disc.y, 0, disc.y - (top + cell));
         reached.push({ col, row, distance: Math.hypot(dx, dy), covered });
@@ -378,7 +415,7 @@ export function coveredSquares(disc: DrawnArea, grid: AreaGrid): GridSquare[] | 
     const near = reached.filter((square) => square.distance <= nearest + cell * 1e-6);
     const most = Math.max(...near.map((square) => square.covered));
     if (most < half) {
-      for (const { col, row, covered } of near) if (covered === most) squares.push({ col, row });
+      for (const { col, row, covered } of near) if (covered >= most - SAME_SHARE) squares.push({ col, row });
     }
   }
   return squares;

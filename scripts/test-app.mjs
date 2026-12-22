@@ -4322,10 +4322,27 @@ app.whenReady().then(async () => {
         !!litAfter && litAfter[1] < 60,
         JSON.stringify(litAfter ?? [await lightAt(460, 300), await lightAt(460, 100)]),
       );
+      await js(
+        `window.arrived = [];
+         window.stopArrivals = [
+           window.electronAPI.onMapState((state) => window.arrived.push(state.mediaUrl)),
+           window.electronAPI.onLighting((lighting) => window.arrived.push(lighting ? 'lit' : 'unlit')),
+         ];
+         undefined`,
+        player,
+      );
       await loadMap('Alpha');
       await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
       await waitFor(async () => (await zoomText()) === '150');
       await waitFor(playerShowsMap);
+      const arrived = await js(`window.stopArrivals.forEach((stop) => stop()); window.arrived`, player);
+      check(
+        'leaving a dark map, players get the new map before the darkness goes, so it fades out dark',
+        arrived.includes('unlit') &&
+          arrived.findIndex((entry) => entry.endsWith?.('m_alpha')) < arrived.indexOf('unlit') &&
+          arrived.some((entry) => entry.endsWith?.('m_alpha')),
+        JSON.stringify(arrived),
+      );
       check(
         'another map leaves the light map behind',
         (await waitFor(async () => (await lightAt(300, 300)) === null)) === true,

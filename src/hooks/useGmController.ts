@@ -725,7 +725,6 @@ export function useGmController(): GmController {
   const overlays = usePlayerOverlays({ portraitRotation, killLines, slideshowSeconds, showRuleHints });
   const [textPanelOpen, setTextPanelOpen] = useState(false);
   // The map's lights and darkness, sent when the map, a door or the setting changes
-  useLightingSync(currentMapId, scene, showLighting);
   const { sent: overlayState, blackout, textScreen, slideshowListing } = overlays;
   const [activeHandout, setActiveHandout] = useState<{ id: string; url: string; rotation: number } | null>(
     null,
@@ -1523,6 +1522,9 @@ export function useGmController(): GmController {
     timeOfDay,
     brightness,
   ]);
+  // After the map's state, which starts the player screen's fade: before it, a
+  // map without darkness would show the dark one it follows at full brightness
+  useLightingSync(currentMapId, scene, showLighting);
 
   // The drag or wheel zoom players didn't see has ended: the pan follows the
   // zoom just sent, so they get the new view at once

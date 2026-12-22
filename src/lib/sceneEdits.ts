@@ -268,7 +268,7 @@ function nearestOnLine(line: number[], p: Point) {
  * cross bends in the wall (a straight wall drawn in several pieces, a curved
  * cave wall), as long as every point between its ends is within `tolerance`
  * of it; on a closed wall, it may cross where the wall starts. Null when the
- * door doesn't lie along this wall.
+ * door doesn't lie along this wall. `off` is how far from it the door was drawn.
  */
 function cutLine(line: number[], a: Point, b: Point, tolerance: number) {
   const hitA = nearestOnLine(line, a);
@@ -292,7 +292,7 @@ function cutLine(line: number[], a: Point, b: Point, tolerance: number) {
     segmentDistance({ x: line[index * 2], y: line[index * 2 + 1] }, x1, y1, x2, y2) <= tolerance;
   const range = (from: number, to: number) =>
     Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => from + k);
-  const ends = { a: { x: x1, y: y1 }, b: { x: x2, y: y2 } };
+  const ends = { a: { x: x1, y: y1 }, b: { x: x2, y: y2 }, off: hitA.distance + hitB.distance };
   // The points between the door's ends, going forwards along the wall
   if (range(first.segment + 1, second.segment).every(byDoor)) {
     const before = [...line.slice(0, (first.segment + 1) * 2), x1, y1];
@@ -310,32 +310,128 @@ function cutLine(line: number[], a: Point, b: Point, tolerance: number) {
   return null;
 }
 
+/** How far off a door a wall may run and still count as lying on it (map px). */
+const ON_DOOR = 0.5;
+
+/**
+ * `line` without the parts of it that lie along the door from `a` to `b`, no
+ * further off it than `within`: the pieces left, and the stretches of the door
+ * the removed parts covered. Null when none of it does.
+ */
+function trimLine(line: number[], a: Point, b: Point, within = ON_DOOR) {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  if (length === 0) return null;
+  const dx = (b.x - a.x) / length;
+  const dy = (b.y - a.y) / length;
+  const pieces: number[][] = [];
+  const covered: [number, number][] = [];
+  let piece = [line[0], line[1]];
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const [x1, y1, x2, y2] = line.slice(i, i + 4);
+    // How far along the door, and how far off it, the segment starts and ends
+    const from = (x1 - a.x) * dx + (y1 - a.y) * dy;
+    const to = (x2 - a.x) * dx + (y2 - a.y) * dy;
+    const offFrom = (y1 - a.y) * dx - (x1 - a.x) * dy;
+    const offTo = (y2 - a.y) * dx - (x2 - a.x) * dy;
+    const start = Math.max(0, Math.min(from, to));
+    const end = Math.min(length, Math.max(from, to));
+    if (end - start > ON_DOOR) {
+      const at = (distance: number) => (distance - from) / (to - from);
+      const [t1, t2] = from < to ? [at(start), at(end)] : [at(end), at(start)];
+      const off = (t: number) => Math.abs(offFrom + t * (offTo - offFrom));
+      if (off(t1) <= within && off(t2) <= within) {
+        pieces.push([...piece, round(x1 + t1 * (x2 - x1)), round(y1 + t1 * (y2 - y1))]);
+        piece = [round(x1 + t2 * (x2 - x1)), round(y1 + t2 * (y2 - y1))];
+        covered.push([start, end]);
+      }
+    }
+    piece.push(x2, y2);
+  }
+  return covered.length > 0 ? { pieces: [...pieces, piece], covered } : null;
+}
+
+/** Whether `stretches` leave no part of a door of `length` open. */
+function coversDoor(stretches: [number, number][], length: number): boolean {
+  let reached = 0;
+  for (const [start, end] of [...stretches].sort((one, two) => one[0] - two[0])) {
+    if (start > reached + ON_DOOR) return false;
+    reached = Math.max(reached, end);
+  }
+  return reached >= length - ON_DOOR;
+}
+
+/**
+ * A door from `a` to `b` over the place where two walls drawn apart meet: its
+ * ends moved onto them, and the pieces left of each by its index. Null when
+ * the two don't close the whole of it.
+ */
+function cutJoint(scene: MapScene, a: Point, b: Point, tolerance: number) {
+  const first = wallAt(scene, a, tolerance);
+  const second = wallAt(scene, b, tolerance);
+  const from = nearestOnWall(scene, a, tolerance);
+  const to = nearestOnWall(scene, b, tolerance);
+  if (!first || !second || !from || !to || first.line === second.line) return null;
+  const ends = {
+    a: { x: round(from.x), y: round(from.y) },
+    b: { x: round(to.x), y: round(to.y) },
+  };
+  const one = trimLine(scene.walls[first.line], ends.a, ends.b, tolerance);
+  const two = trimLine(scene.walls[second.line], ends.a, ends.b, tolerance);
+  const length = Math.hypot(ends.b.x - ends.a.x, ends.b.y - ends.a.y);
+  if (!one || !two || !coversDoor([...one.covered, ...two.covered], length)) return null;
+  return {
+    ...ends,
+    cuts: new Map([
+      [first.line, one.pieces],
+      [second.line, two.pieces],
+    ]),
+  };
+}
+
+/** The wall a door from `a` to `b` was drawn along, cut for it: of several within `tolerance`, the nearest. */
+function cutNearest(scene: MapScene, a: Point, b: Point, tolerance: number) {
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const reach = Math.hypot(b.x - a.x, b.y - a.y) / 2 + tolerance;
+  let best: { a: Point; b: Point; off: number; cuts: Map<number, number[][]> } | null = null;
+  scene.walls.forEach((line, index) => {
+    if (!nearLine(line, middle, reach)) return;
+    const cut = cutLine(line, a, b, tolerance);
+    if (cut && (!best || cut.off < best.off)) {
+      best = { a: cut.a, b: cut.b, off: cut.off, cuts: new Map([[index, cut.pieces]]) };
+    }
+  });
+  return best as { a: Point; b: Point; cuts: Map<number, number[][]> } | null;
+}
+
 /**
  * With a new closed door from `a` to `b`, or a window (`window`). A door drawn
- * along a wall (its ends within `tolerance` of it) sits in that wall: its ends
- * move onto the wall, and the wall is cut between them, so the door alone
- * closes the gap. Unchanged when it has no length, the doors (windows count
- * among them) are full, or the cut would take the walls past MAX_WALL_POINTS.
+ * along a wall (its ends within `tolerance` of it), or over the place where
+ * two walls meet, sits in it: its ends move onto the wall, and the wall is cut
+ * between them. So is every other wall that lies there too (the shared side of
+ * two rooms is two walls), so the door alone closes the gap. Unchanged when it
+ * has no length, the doors (windows count among them) are full, or the cut
+ * would take the walls past MAX_WALL_POINTS.
  */
 export function addDoor(scene: MapScene, a: Point, b: Point, tolerance: number, window = false): MapScene {
   if (scene.doors.length >= MAX_DOORS) return scene;
   let walls = scene.walls;
-  let ends = { a, b };
-  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const reach = Math.hypot(b.x - a.x, b.y - a.y) / 2 + tolerance;
-  for (let index = 0; index < scene.walls.length; index++) {
-    const line = scene.walls[index];
-    if (!nearLine(line, middle, reach)) continue;
-    const cut = cutLine(line, a, b, tolerance);
-    if (!cut) continue;
-    const pieces = cut.pieces.map(dropRepeats).filter((piece) => piece.length >= 4);
-    const added = pieces.reduce((count, piece) => count + piece.length / 2, 0) - line.length / 2;
-    if (wallPointCount(scene) + added > MAX_WALL_POINTS) return scene;
-    walls = [...scene.walls.slice(0, index), ...pieces, ...scene.walls.slice(index + 1)];
-    ends = cut;
-    break;
-  }
+  const cut = cutNearest(scene, a, b, tolerance) ?? cutJoint(scene, a, b, tolerance);
+  const ends = cut ?? { a, b };
   if (Math.hypot(ends.b.x - ends.a.x, ends.b.y - ends.a.y) < 1) return scene;
+  if (cut) {
+    const middle = { x: (cut.a.x + cut.b.x) / 2, y: (cut.a.y + cut.b.y) / 2 };
+    const reach = Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y) / 2 + ON_DOOR;
+    walls = scene.walls.flatMap((line, index) => {
+      let pieces = cut.cuts.get(index);
+      if (!pieces && nearLine(line, middle, reach)) {
+        // One of the same shape on top of it, or one that shares part of it
+        const same = cutLine(line, cut.a, cut.b, tolerance);
+        pieces = same && same.off <= ON_DOOR ? same.pieces : trimLine(line, cut.a, cut.b)?.pieces;
+      }
+      return pieces ? pieces.map(dropRepeats).filter((piece) => piece.length >= 4) : [line];
+    });
+    if (wallPointCount({ ...scene, walls }) > MAX_WALL_POINTS) return scene;
+  }
   const door: SceneDoor = {
     id: newDoorId(),
     a: { x: round(ends.a.x), y: round(ends.a.y) },

@@ -35,6 +35,15 @@ All notable changes to this project are documented here. The format is based on
   file) are kept and tried again, and you are told. So are you when the view,
   a setting or the walls can't be saved; a failed walls save no longer stops
   you from switching maps.
+- **Doors between two rooms.** A door or window in a wall two rooms share now opens
+  both rooms' walls, so light and the fog brush pass through. One over the place
+  where two walls meet works too, and of two walls near each other it goes into
+  the one you drew it on.
+- **Cones aimed diagonally** mark the squares they cover exactly half of, the same
+  in every direction (a 15 ft cone: 6 squares, not 5).
+- **Leaving a dark map** no longer shows it at full brightness while it fades out.
+- **The selected wall** is let go when a new door cuts a wall, so Delete can't
+  remove another one.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while
   another map is still opening, or after one couldn't be opened, no longer change
   the fog and effects of the map before it.

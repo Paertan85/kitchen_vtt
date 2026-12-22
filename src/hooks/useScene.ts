@@ -206,10 +206,17 @@ export function useScene(
         }
         // Cutting the wall adds up to two points
         if (wallPointCount(current()) + 2 > MAX_WALL_POINTS) return wallsFull();
-        commit((scene) => addDoor(scene, a, b, tolerance, window));
+        // It cuts walls in two, so a selected wall's number may now be another's
+        if (commit((scene) => addDoor(scene, a, b, tolerance, window))) select(null);
+        // More walls lie there than there was room to cut
+        else if (wallPointCount(current()) + 8 > MAX_WALL_POINTS) wallsFull();
       },
       move: (targets, dx, dy) => {
-        commit((scene) => moveVertices(scene, targets, dx, dy));
+        const lengths = () => current().walls.map((line) => line.length);
+        const before = lengths().join();
+        // A wall moved to nothing is gone, and the numbers after it change
+        if (commit((scene) => moveVertices(scene, targets, dx, dy)) && lengths().join() !== before)
+          select(null);
       },
       addLight: (light) => {
         if (current().lights.length >= MAX_LIGHTS) {
