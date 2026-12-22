@@ -67,7 +67,7 @@ export function useEffectLayer(): EffectLayer {
       const image = state ? await loadImage(state) : null;
       const canvas = canvasRef.current;
       if (!canvas || !stillCurrent()) return false;
-      showLayer(canvas, image);
+      showLayer(canvas, image, effectMaskSize(mediaRef.current));
       return true;
     },
     busy: () => !!strokeRef.current,
@@ -89,7 +89,8 @@ export function useEffectLayer(): EffectLayer {
         const image = saved ? await loadImage(saved) : null;
         // Another map started loading while this layer decoded: it owns the layer now
         if (!isLatest()) return;
-        if (canvasRef.current) showLayer(canvasRef.current, image);
+        // At the size painting uses: a file from another app may have its own
+        if (canvasRef.current) showLayer(canvasRef.current, image, effectMaskSize(media));
         shown = saved;
       } catch (err) {
         if (!isLatest()) return;

@@ -211,22 +211,34 @@ export function useMarkers(
     };
   }, [commit, setSizeState]);
 
+  /** Undo and redo: the selected marker's colour and size, as they are again, are the tool's. */
+  const step = useCallback(
+    (next: MapMarker[]) => {
+      show(next);
+      const { selectedId: id, grid: mapGrid } = latest.current;
+      const chosen = next.find((marker) => marker.id === id);
+      if (!chosen) return;
+      setColorState(chosen.color);
+      setSizeState(markerSize(chosen, mapGrid), mapGrid);
+    },
+    [show, setSizeState],
+  );
   const undo = useCallback(() => {
     const history = historyRef.current;
     const previous = history.undo.pop();
     if (!previous) return;
     history.redo.push(latest.current.markers);
     history.lastKey = null;
-    show(previous);
-  }, [show]);
+    step(previous);
+  }, [step]);
   const redo = useCallback(() => {
     const history = historyRef.current;
     const next = history.redo.pop();
     if (!next) return;
     history.undo.push(latest.current.markers);
     history.lastKey = null;
-    show(next);
-  }, [show]);
+    step(next);
+  }, [step]);
   const canUndo = historyRef.current.undo.length > 0;
   const canRedo = historyRef.current.redo.length > 0;
   const history = useMemo<MarkerHistory>(

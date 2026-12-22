@@ -17,20 +17,32 @@ export function useAnchoredPopup(
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
-    if (!open || !anchorRef.current || !popupRef.current) return;
-    const anchor = anchorRef.current.getBoundingClientRect();
-    const popup = popupRef.current.getBoundingClientRect();
-    let left = align === 'right' ? anchor.right - popup.width : anchor.left;
-    const below = anchor.bottom + 4;
-    let top = below + popup.height > window.innerHeight - 8 ? anchor.top - popup.height - 4 : below;
-    if (align === 'beside') {
-      left = anchor.right + 4;
-      top = Math.min(anchor.top, window.innerHeight - popup.height - 8);
-    }
-    setPosition({
-      top: Math.max(8, top),
-      left: Math.min(Math.max(8, left), window.innerWidth - popup.width - 8),
-    });
+    const element = popupRef.current;
+    if (!open || !element) return;
+    const place = () => {
+      const anchor = anchorRef.current?.getBoundingClientRect();
+      if (!anchor) return;
+      const popup = element.getBoundingClientRect();
+      let left = align === 'right' ? anchor.right - popup.width : anchor.left;
+      const below = anchor.bottom + 4;
+      let top = below + popup.height > window.innerHeight - 8 ? anchor.top - popup.height - 4 : below;
+      if (align === 'beside') {
+        left = anchor.right + 4;
+        top = Math.min(anchor.top, window.innerHeight - popup.height - 8);
+      }
+      const next = {
+        top: Math.max(8, top),
+        left: Math.min(Math.max(8, left), window.innerWidth - popup.width - 8),
+      };
+      setPosition((current) =>
+        current && current.top === next.top && current.left === next.left ? current : next,
+      );
+    };
+    place();
+    // What it says can change while it is open: the help follows the tool
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [open, align, anchorRef, popupRef]);
 
   useEffect(() => {
@@ -40,7 +52,9 @@ export function useAnchoredPopup(
       if (!popupRef.current?.contains(target) && !anchorRef.current?.contains(target)) close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // A dialog opened over it closes first
+      const dialog = document.querySelector('[aria-modal="true"]');
+      if (event.key === 'Escape' && (!dialog || dialog.contains(popupRef.current))) {
         event.stopPropagation();
         close();
         anchorRef.current?.focus();

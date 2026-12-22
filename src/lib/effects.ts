@@ -181,13 +181,17 @@ export function bakeStroke(
 }
 
 /** Show a decoded layer on `canvas`, sizing the canvas to it; null frees it. */
-export function showLayer(canvas: HTMLCanvasElement, image: HTMLImageElement | null) {
+export function showLayer(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement | null,
+  size?: { width: number; height: number },
+) {
   if (!image) {
     canvas.width = 0;
     canvas.height = 0;
     return;
   }
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  canvas.getContext('2d')?.drawImage(image, 0, 0);
+  canvas.width = size?.width ?? image.naturalWidth;
+  canvas.height = size?.height ?? image.naturalHeight;
+  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
 }

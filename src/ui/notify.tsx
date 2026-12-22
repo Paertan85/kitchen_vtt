@@ -151,7 +151,7 @@ function ToastCard({ toast }: { toast: Toast }) {
   );
 }
 
-/** Toasts from one press, stacked beneath it (above, when there is no room below), kept on screen. */
+/** Toasts from one place, stacked beneath it (above, when there is no room below), kept on screen. */
 function AnchoredToasts({ anchor, items }: { anchor: Anchor; items: Toast[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
@@ -184,10 +184,15 @@ export const NotificationHost = memo(function NotificationHost() {
   const currentToasts = useSyncExternalStore(subscribe, () => toasts);
   const request = useSyncExternalStore(subscribe, () => confirmRequest);
 
-  // Toasts from the same press share its anchor and stack together
-  const anchored = new Map<Anchor, Toast[]>();
+  // Toasts beneath the same place, such as two from one press, stack together
+  const anchored = new Map<string, { anchor: Anchor; items: Toast[] }>();
   for (const toast of currentToasts) {
-    if (toast.anchor) anchored.set(toast.anchor, [...(anchored.get(toast.anchor) ?? []), toast]);
+    if (!toast.anchor) continue;
+    const { top, bottom, left } = toast.anchor;
+    const place = `${top} ${bottom} ${left}`;
+    const stack = anchored.get(place);
+    if (stack) stack.items.push(toast);
+    else anchored.set(place, { anchor: toast.anchor, items: [toast] });
   }
 
   return (
@@ -202,8 +207,8 @@ export const NotificationHost = memo(function NotificationHost() {
             <ToastCard key={toast.id} toast={toast} />
           ))}
       </div>
-      {[...anchored].map(([anchor, items]) => (
-        <AnchoredToasts key={items[0].id} anchor={anchor} items={items} />
+      {[...anchored].map(([place, { anchor, items }]) => (
+        <AnchoredToasts key={place} anchor={anchor} items={items} />
       ))}
       {request && (
         <Dialog

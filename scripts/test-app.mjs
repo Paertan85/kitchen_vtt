@@ -283,6 +283,21 @@ app.whenReady().then(async () => {
       'Menu → Welcome… opens it again, with the box still ticked',
       (await waitFor(welcomeOpen)) && (await js(`document.querySelector('${welcomeBox}').checked`)),
     );
+    check(
+      'Tab goes round in a dialog, not on to the window behind it',
+      await js(`(() => {
+        const panel = document.querySelector('[role="dialog"]');
+        const controls = [...panel.querySelectorAll('button, input')];
+        const [first, last] = [controls[0], controls.at(-1)];
+        const tab = (shiftKey) =>
+          document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+        last.focus();
+        tab(false);
+        const wrapped = document.activeElement === first;
+        tab(true);
+        return controls.length > 1 && wrapped && document.activeElement === last;
+      })()`),
+    );
     await press('Escape');
     await sleep(200);
 
@@ -1227,8 +1242,34 @@ app.whenReady().then(async () => {
       (await waitFor(async () => (await helpTitle()) === 'Measure tool (M)', 2000)) === true,
       `${await helpTitle()}`,
     );
-    await press('f');
+    // Opened on the shortest help, it must still fit once a longer one takes its place
+    {
+      const outside = [];
+      for (const key of ['v', 'w', 's', 'f']) {
+        const before = await helpTitle();
+        await press(key);
+        await waitFor(async () => (await helpTitle()) !== before, 2000);
+        await settle();
+        const box = await js(
+          `(() => { const { top, bottom, right } = document.querySelector('[role="dialog"][aria-label^="Help:"]').getBoundingClientRect(); return { top, bottom, right, height: innerHeight, width: innerWidth }; })()`,
+        );
+        if (box.top < 0 || box.bottom > box.height || box.right > box.width)
+          outside.push([await helpTitle(), box]);
+      }
+      check('and it stays inside the window', outside.length === 0, JSON.stringify(outside));
+    }
     await waitFor(async () => (await helpTitle()) === 'Fog tool (F)', 2000);
+    await press('?');
+    const shortcutsOpen = () => js(`!!document.querySelector('[role="dialog"][aria-modal="true"]')`);
+    const overHelp = await waitFor(shortcutsOpen);
+    await press('Escape');
+    check(
+      'Esc closes a dialog opened over the help first',
+      overHelp === true &&
+        (await waitFor(async () => !(await shortcutsOpen()))) === true &&
+        (await helpTitle()) === 'Fog tool (F)',
+      `${overHelp}, ${await helpTitle()}`,
+    );
     await press('Escape');
     await sleep(100);
     check(
@@ -2889,6 +2930,11 @@ app.whenReady().then(async () => {
         (await waitFor(() => near(savedMarkers()[0]?.radius, radiusBefore))) === true,
         JSON.stringify({ radiusBefore, now: savedMarkers() }),
       );
+      check(
+        'and the toolbar shows the size it has again',
+        (await waitFor(async () => near(Number(await sizeField()) * cell, 2 * radiusBefore))) === true,
+        `${await sizeField()}`,
+      );
       check('undoing markers leaves the fog alone', fogHash() === fogBeforeUndo);
 
       // Clear removes them all at once, and one undo brings them all back
@@ -3804,9 +3850,11 @@ app.whenReady().then(async () => {
         js(
           `[...document.querySelectorAll('${panel} button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`,
         );
+      await press('B', { ctrlKey: true, shiftKey: true });
+      await sleep(100);
       await press('K', { ctrlKey: true, shiftKey: true });
       check(
-        'Ctrl+Shift+K opens Text, ready to type a line',
+        'Ctrl+Shift+K opens Text, ready to type a line, with the interface back if it was hidden',
         (await waitFor(
           async () =>
             (await panelOpen()) &&
@@ -5024,6 +5072,27 @@ app.whenReady().then(async () => {
           true,
         `${await fogAlphaAt(0.5, 0.5)}, ${await playerFogAlpha()}`,
       );
+      // One file added and one refused: both messages come from the same click
+      const notAMap = path.join(userData, 'notes.txt');
+      fs.writeFileSync(notAMap, 'not a map');
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [addedMap, notAMap] });
+      const known = new Set(readIndex().maps.map((m) => m.id));
+      await clickText('Add maps…');
+      const boxes = await waitFor(async () => {
+        const found = await js(
+          `[...document.querySelectorAll('[role="status"] > div')].filter((t) => /^(1 map added|Skipped notes)/.test(t.textContent)).map((t) => { const { top, bottom } = t.getBoundingClientRect(); return { top, bottom }; })`,
+        );
+        return found.length === 2 && found;
+      });
+      check(
+        'two messages from one click show one beneath the other',
+        !!boxes && (boxes[0].bottom <= boxes[1].top || boxes[1].bottom <= boxes[0].top),
+        JSON.stringify(boxes),
+      );
+      await waitFor(() => {
+        const { maps, settings } = readIndex();
+        return !known.has(settings.currentMapId) && maps.some((m) => m.id === settings.currentMapId);
+      });
     } finally {
       dialog.showOpenDialog = showOpenDialog;
     }
@@ -5092,6 +5161,51 @@ app.whenReady().then(async () => {
         'a change made while a map loads is saved',
         (await waitFor(() => saved('m_beta').zoom > zoomBefore)) === true,
         JSON.stringify({ zoomBefore, zoom: saved('m_beta').zoom, fog: await js('window.__fogWidthThen') }),
+      );
+
+      // Effects from another app can be of any size: painted on at this one's
+      fs.writeFileSync(path.join(libraryDir, 'm_gamma', 'effects.png'), makePng(200, 150));
+      await loadMap('Gamma');
+      await shows('Gamma', 800);
+      const layerWidth = () =>
+        js(
+          `Math.max(...[...document.querySelectorAll('main canvas[aria-hidden="true"]:not([data-ping-trail])')].map((c) => c.width))`,
+        );
+      check(
+        'an effects layer of another size is shown at the size it is painted at',
+        (await waitFor(async () => (await layerWidth()) === 800)) === true,
+        String(await layerWidth()),
+      );
+      await loadMap('Beta');
+      await shows('Beta', 800);
+
+      // A map dragged onto one further down lands below it, onto one further up above it
+      const dragMap = (from, to) =>
+        js(`(async () => {
+          const card = (name) => document.querySelector('button[aria-label="' + name + '"]').closest('li');
+          const [source, target] = [card(${JSON.stringify(from)}), card(${JSON.stringify(to)})];
+          const dataTransfer = new DataTransfer();
+          const send = (type, on) => on.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+          const frame = () => new Promise((resolve) => setTimeout(resolve, 50));
+          send('dragstart', source);
+          await frame();
+          send('dragover', target);
+          await frame();
+          const line = / -2px /.test(getComputedStyle(target).boxShadow) ? 'above' : 'below';
+          send('drop', target);
+          send('dragend', source);
+          return line;
+        })()`);
+      const place = (name) => readIndex().settings.mapOrder?.indexOf(maps[name]) ?? -1;
+      const maps = Object.fromEntries(readIndex().maps.map((m) => [m.name, m.id]));
+      const down = await dragMap('Alpha', 'Gamma');
+      const landedBelow = await waitFor(() => place('Alpha') === place('Gamma') + 1);
+      const up = await dragMap('Alpha', 'Beta');
+      const landedAbove = await waitFor(() => place('Alpha') === place('Beta') - 1);
+      check(
+        'the line shown while a map is dragged is where it lands',
+        down === 'below' && landedBelow === true && up === 'above' && landedAbove === true,
+        JSON.stringify({ down, landedBelow, up, landedAbove }),
       );
 
       // Beta's grid still being saved as another map comes up

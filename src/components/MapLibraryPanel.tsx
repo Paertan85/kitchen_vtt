@@ -257,7 +257,7 @@ function MapList({ library, playerScreen }: ListProps) {
 
   return (
     <ul className="flex flex-col gap-1" aria-label="Maps">
-      {maps.map((map) => {
+      {maps.map((map, index) => {
         const isCurrent = map.id === currentMapId;
         const orient = (change: OrientationChange) => library.changeOrientation(map.id, change);
         const menu: MenuItem[] = [
@@ -314,8 +314,13 @@ function MapList({ library, playerScreen }: ListProps) {
               endDrag();
             }}
             onDragEnd={endDrag}
+            // The line is where the map lands: below the card when it comes from above it
             className={`${draggingId === map.id ? 'opacity-40' : ''} ${
-              dropTargetId === map.id ? 'shadow-[0_-2px_0_0_var(--color-accent)]' : ''
+              dropTargetId !== map.id
+                ? ''
+                : maps.findIndex((entry) => entry.id === draggingId) < index
+                  ? 'shadow-[0_2px_0_0_var(--color-accent)]'
+                  : 'shadow-[0_-2px_0_0_var(--color-accent)]'
             }`}
           >
             <Card

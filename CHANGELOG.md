@@ -51,6 +51,13 @@ All notable changes to this project are documented here. The format is based on
   the first one.
 - **Quick map switches.** A grid you save just before switching no longer shows on the
   map you switch to, and a map you remove while it loads no longer comes up.
+- **Undoing a marker or token change** puts its colour and size back in the toolbar too.
+- **Dragging a map down the library** shows the line where the map will land.
+- **Effects from a project made elsewhere** are painted on in the right place when their
+  picture has a size of its own.
+- **Dialogs and help.** Tab stays inside a dialog, Esc closes a dialog before the help
+  beneath it, help stays inside the window when you change tool, Text opens with the
+  interface hidden, and two messages from one click no longer cover each other.
 - **The player screen starting up.** Fog that changes just as the player window opens
   is no longer lost, and a map you leave and come back to very quickly no longer
   stays hidden. A video map loaded during a blackout waits until it is lifted.

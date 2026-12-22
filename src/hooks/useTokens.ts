@@ -230,22 +230,34 @@ export function useTokens(
     };
   }, [commit, setSizeState]);
 
+  /** Undo and redo: the selected token's colour and size, as they are again, are the tool's. */
+  const step = useCallback(
+    (next: MapToken[]) => {
+      show(next);
+      const { selectedId: id, grid: mapGrid } = latest.current;
+      const chosen = next.find((token) => token.id === id);
+      if (!chosen) return;
+      setColorState(chosen.color);
+      setSizeState(tokenSize(chosen, mapGrid), mapGrid);
+    },
+    [show, setSizeState],
+  );
   const undo = useCallback(() => {
     const history = historyRef.current;
     const previous = history.undo.pop();
     if (!previous) return;
     history.redo.push(latest.current.tokens);
     history.lastKey = null;
-    show(previous);
-  }, [show]);
+    step(previous);
+  }, [step]);
   const redo = useCallback(() => {
     const history = historyRef.current;
     const next = history.redo.pop();
     if (!next) return;
     history.undo.push(latest.current.tokens);
     history.lastKey = null;
-    show(next);
-  }, [show]);
+    step(next);
+  }, [step]);
   const canUndo = historyRef.current.undo.length > 0;
   const canRedo = historyRef.current.redo.length > 0;
   const history = useMemo<TokenHistory>(

@@ -1875,14 +1875,16 @@ export function useGmController(): GmController {
   // Settings → Show tokens moving as you drag them: where a dragged token is
   // goes to players at each move (pointer moves come at most once a frame).
   // The main process passes it on only while players see this map.
-  const handleTokenDragMove = (id: string, center: Point) => {
-    if (liveTokenDrag && currentMapId) api?.sendTokenDrag({ mapId: currentMapId, id, ...center });
-  };
-  // A token dropped somewhere new goes to players with the tokens, which
-  // ends their drag; one put back where it was ends it here
-  const handleTokenDragEnd = (moved: boolean) => {
-    if (liveTokenDrag && !moved) api?.sendTokenDrag(null);
-  };
+  const tokenDrag = useHandlers({
+    move: (id: string, center: Point) => {
+      if (liveTokenDrag && currentMapId) api?.sendTokenDrag({ mapId: currentMapId, id, ...center });
+    },
+    // A token dropped somewhere new goes to players with the tokens, which
+    // ends their drag; one put back where it was ends it here
+    end: (moved: boolean) => {
+      if (liveTokenDrag && !moved) api?.sendTokenDrag(null);
+    },
+  });
 
   // The colour picked in the Spells tool also goes to the selected shape
   const handleEffectKindChange = (kind: EffectKind) => {
@@ -2084,7 +2086,11 @@ export function useGmController(): GmController {
     pingDot: () => togglePing('dot'),
     slideshow: () => void overlays.toggleSlideshow(),
     killScreen: () => overlays.toggleKillScreen(),
-    textPanel: () => setTextPanelOpen((open) => !open),
+    // It opens in the toolbar, so the interface comes back with it
+    textPanel: () => {
+      setTextPanelOpen(!textPanelOpen || interfaceHidden);
+      setInterfaceHidden(false);
+    },
   };
   // Read by the key listener, which is registered once
   const commandsRef = useRef(commands);
@@ -2555,8 +2561,8 @@ export function useGmController(): GmController {
     tokenSnap: !!grid && tokenSnap,
     tokenEdits,
     hasTokenPicture,
-    onTokenDragMove: handleTokenDragMove,
-    onTokenDragEnd: handleTokenDragEnd,
+    onTokenDragMove: tokenDrag.move,
+    onTokenDragEnd: tokenDrag.end,
     onTokenDrop: toolShown('tokens') ? handleTokenDrop : null,
     scene,
     sceneEdits: sceneTool.edits,

@@ -1,5 +1,5 @@
 // Modal dialog shell: dimmed backdrop, Escape and backdrop click close it, and
-// focus moves into the dialog when it opens. With `dim` off the backdrop is
+// focus moves into the dialog when it opens and stays there, also with Tab. With `dim` off the backdrop is
 // only lightly darkened, so changes to the map behind it can be seen.
 
 import React, { useEffect, useRef } from 'react';
@@ -13,6 +13,22 @@ interface DialogProps {
   footer?: React.ReactNode;
   width?: string;
   dim?: boolean;
+}
+
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+
+/** Tab from the last control goes on to the first one, and Shift + Tab from the first to the last. */
+function keepTabIn(panel: HTMLElement, event: KeyboardEvent) {
+  const controls = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (control) => control.getClientRects().length > 0,
+  );
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const focused = document.activeElement;
+  if (panel.contains(focused) && focused !== (event.shiftKey ? first : last)) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first)?.focus();
 }
 
 export function Dialog({ title, onClose, children, footer, width = 'w-104', dim = true }: DialogProps) {
@@ -38,6 +54,9 @@ export function Dialog({ title, onClose, children, footer, width = 'w-104', dim 
         event.stopPropagation();
         onCloseRef.current();
       }
+      // The one on top, when a question is asked over another dialog
+      const dialogs = document.querySelectorAll('[aria-modal="true"]');
+      if (event.key === 'Tab' && panel && dialogs[dialogs.length - 1] === panel) keepTabIn(panel, event);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
