@@ -8,19 +8,15 @@ import zlib from 'node:zlib';
 import * as yauzl from 'yauzl';
 import * as yazl from 'yazl';
 import type {
-  FogRoom,
-  MapMarker,
   MapToken,
   SpellArea,
   HandoutMeta,
   TokenMeta,
   LibrarySettings,
   MapEntryMeta,
-  MapGrid,
   ProjectImportSummary,
 } from '../src/types/map';
 import type { AreaReport } from '../src/lib/areas';
-import type { TimeOfDay } from '../src/lib/timeOfDay';
 import { EFFECT_STYLES } from '../src/lib/effects';
 import { normalizeScene, sceneHasContent } from '../src/lib/scene';
 import { cleanSettingsPatch } from '../src/lib/settings';
@@ -43,6 +39,7 @@ import {
   resolveTokenPath,
   sortMaps,
   tempPath,
+  type MapValues,
   tokenDir,
   tokenPictureSize,
 } from './libraryStore';
@@ -103,27 +100,18 @@ interface ProjectArea extends SpellArea {
   color: string;
 }
 
-interface ProjectMapRecord {
+/**
+ * A map as written: every value the library keeps with it (MapValues), so the
+ * export can't leave out one added later. Readers fill in what a file lacks,
+ * and older ones ignore what they don't know.
+ */
+interface ProjectMapRecord extends Omit<MapValues, 'circles' | 'tokens'> {
   name: string;
   mediaType: MapEntryMeta['mediaType'];
   width: number;
   height: number;
-  zoom: number;
-  pan: MapEntryMeta['pan'];
-  rotation: number;
-  mirrorHorizontal: boolean;
-  mirrorVertical: boolean;
-  grid: MapGrid | null;
   circles: ProjectArea[];
-  /** GM-only fog rooms; optional, so older readers ignore them (and show players nothing) */
-  rooms?: FogRoom[];
-  /** GM-only markers; optional, so older readers ignore them (and show players nothing) */
-  markers?: MapMarker[];
-  /** Tokens; optional, so older readers ignore them (players see none) */
-  tokens?: ProjectMapToken[];
-  /** Time of day and brightness; optional, so older readers show the map as it is */
-  timeOfDay?: TimeOfDay;
-  brightness?: number;
+  tokens: ProjectMapToken[];
   /** Paths inside the archive */
   media: string;
   thumb?: string;

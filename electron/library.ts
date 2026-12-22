@@ -10,7 +10,15 @@
 import { nativeImage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import type { HandoutMeta, MapEntryMeta, MapGrid, MapScene, TokenMeta, VideoCodec } from '../src/types/map';
+import type {
+  HandoutMeta,
+  MapEntryMeta,
+  MapGrid,
+  MapScene,
+  MapView,
+  TokenMeta,
+  VideoCodec,
+} from '../src/types/map';
 import { cellFromNames, DEFAULT_FEET_PER_CELL, NAME_FOLDER_LEVELS, normalizeGrid } from '../src/lib/grid';
 import { normalizeAreas } from '../src/lib/areas';
 import { normalizeRooms } from '../src/lib/rooms';
@@ -787,21 +795,26 @@ export async function saveMapView(id: unknown, value: unknown): Promise<boolean>
   const { x, y } = (view.pan ?? {}) as Record<string, unknown>;
   const pan = typeof x === 'number' && typeof y === 'number' ? { x, y } : null;
   if (view.pan !== null && (!pan || !Number.isFinite(pan.x) || !Number.isFinite(pan.y))) return false;
+  // One line for each part of a view, or the app doesn't compile; undefined
+  // leaves the value as it is. The grid has a save of its own (saveMapGrid)
+  const change: { [Part in keyof MapView]: MapView[Part] | undefined } = {
+    zoom,
+    pan: pan ?? undefined,
+    rotation: normalizeRotation(typeof rotation === 'number' ? rotation : 0),
+    mirrorHorizontal: mirrorHorizontal === true,
+    mirrorVertical: mirrorVertical === true,
+    circles: Array.isArray(view.circles) ? normalizeAreas(view.circles) : undefined,
+    rooms: Array.isArray(view.rooms) ? normalizeRooms(view.rooms) : undefined,
+    markers: Array.isArray(view.markers) ? normalizeMarkers(view.markers) : undefined,
+    tokens: Array.isArray(view.tokens) ? normalizeTokens(view.tokens) : undefined,
+    timeOfDay: isTimeOfDay(view.timeOfDay) ? view.timeOfDay : undefined,
+    brightness: parseBrightness(view.brightness),
+  };
+  const changed = Object.entries(change).filter(([, part]) => part !== undefined);
   return mutateIndex((index) => {
     const map = index.maps.find((m) => m.id === id);
     if (!map) return false;
-    map.zoom = zoom;
-    if (pan) map.pan = pan;
-    map.rotation = normalizeRotation(typeof rotation === 'number' ? rotation : 0);
-    map.mirrorHorizontal = mirrorHorizontal === true;
-    map.mirrorVertical = mirrorVertical === true;
-    if (Array.isArray(view.circles)) map.circles = normalizeAreas(view.circles);
-    if (Array.isArray(view.rooms)) map.rooms = normalizeRooms(view.rooms);
-    if (Array.isArray(view.markers)) map.markers = normalizeMarkers(view.markers);
-    if (Array.isArray(view.tokens)) map.tokens = normalizeTokens(view.tokens);
-    if (isTimeOfDay(view.timeOfDay)) map.timeOfDay = view.timeOfDay;
-    const brightness = parseBrightness(view.brightness);
-    if (brightness !== undefined) map.brightness = brightness;
+    Object.assign(map, Object.fromEntries(changed));
     return true;
   });
 }
