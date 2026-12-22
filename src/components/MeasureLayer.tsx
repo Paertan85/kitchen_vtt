@@ -96,7 +96,7 @@ export function MeasureLayer({
   useEffect(() => {
     if (!hasRuler) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (shortcutsPaused(event.target) || deletesInLibrary(event)) return;
+      if (shortcutsPaused(event.target, event.key) || deletesInLibrary(event)) return;
       if (event.key === 'Escape' || event.key === 'Backspace' || event.key === 'Delete') setRuler(null);
       else if (event.key === 'Enter') setRuler((current) => current && finish(current));
       else return;

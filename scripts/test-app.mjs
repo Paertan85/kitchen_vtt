@@ -257,6 +257,11 @@ app.whenReady().then(async () => {
     js(
       `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(init)} }))`,
     );
+  // A key pressed where the focus is, as the browser sends it
+  const pressFocused = (key, init = {}) =>
+    js(
+      `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(init)} }))`,
+    );
   const loadMap = (name) =>
     js(
       `document.querySelector('button[aria-label="${name}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
@@ -1014,6 +1019,10 @@ app.whenReady().then(async () => {
         `[...document.querySelectorAll('[role="menu"] button')].find((b) => b.textContent.trim() === 'Rename').click()`,
       );
       await sleep(100);
+      // A double-click selects a word; it doesn't open the map
+      await js(
+        `document.querySelector('input[aria-label="Map name"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+      );
       await js(`(() => {
         const input = document.querySelector('input[aria-label="Map name"]');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(to)});
@@ -1028,6 +1037,11 @@ app.whenReady().then(async () => {
     };
     const longName = 'Beta of the very long name that no panel has room for';
     await renameMap('Beta', longName);
+    await sleep(300);
+    check(
+      'a double-click in the name being changed doesn’t open that map',
+      readIndex().settings.currentMapId === 'm_alpha',
+    );
     check(
       'a long name widens the panel, but no wider than 288 px',
       (await panelWidth()) === 288 &&
@@ -2255,6 +2269,28 @@ app.whenReady().then(async () => {
       (await js(`document.querySelector('button[aria-label^="Circle,"]').getAttribute('aria-label')`)) ===
         'Circle, 20 ft',
     );
+    // Keys that belong to the menu or the library leave the selected area alone
+    {
+      const areas = JSON.stringify(alpha().circles);
+      await click('[aria-label="Menu"]');
+      await waitFor(() => js(`!!document.querySelector('[role="menu"]')`));
+      await pressFocused('ArrowDown');
+      await pressFocused('ArrowDown');
+      await press('Escape');
+      await sleep(700);
+      check(
+        'arrow keys in a menu leave the selected area where it is',
+        JSON.stringify(alpha().circles) === areas,
+      );
+      await js(`document.querySelector('#library-panel [role="tab"]').focus()`);
+      await pressFocused('Delete');
+      await sleep(700);
+      check(
+        'Delete in the library leaves the selected area alone',
+        JSON.stringify(alpha().circles) === areas,
+      );
+      await js('document.activeElement.blur()');
+    }
     // Shift mid-drag hides the handles; the drag still ends, for players too
     {
       const playerX = () =>
@@ -3479,6 +3515,33 @@ app.whenReady().then(async () => {
     check('on the player screen too', (await waitFor(async () => (await playerRuler()) === null)) === true);
     await press('v');
 
+    // A slider used last leaves the shortcuts working; a list or number field
+    // gives them back once the map is pressed
+    {
+      const blackedOut = () => js(`!!document.querySelector('[aria-label="Blackout"]')`, player);
+      await press('f');
+      await sleep(200);
+      await js(`document.querySelector('input[type="range"]').focus()`);
+      await pressFocused('b');
+      check('B works after a slider was used', (await waitFor(blackedOut)) === true);
+      await pressFocused('b');
+      await waitFor(async () => !(await blackedOut()));
+      await js(`document.querySelector('[aria-label="Zoom percentage"]').focus()`);
+      await pressFocused('b');
+      await sleep(300);
+      check('B typed in a number field is left to the field', (await blackedOut()) === false);
+      const mapMiddle = await centerOf('canvas[aria-label="Fog of war"]');
+      mouse('mouseDown', mapMiddle.x, mapMiddle.y);
+      mouse('mouseUp', mapMiddle.x, mapMiddle.y);
+      check(
+        'a press on the map takes the keys back from the field',
+        (await waitFor(() => js('document.activeElement === document.body'))) === true,
+      );
+      await press('z', { ctrlKey: true });
+      await sleep(600);
+      await press('v');
+    }
+
     // A held B turns the blackout on once: repeats would flicker it
     await press('b');
     for (let i = 0; i < 3; i++) await press('b', { repeat: true });
@@ -3759,6 +3822,14 @@ app.whenReady().then(async () => {
       check(
         'and another click hides it, leaving Text open',
         (await waitFor(async () => (await ownText()) === null)) === true && (await panelOpen()),
+      );
+      await press('Escape');
+      await waitFor(async () => !(await panelOpen()));
+      await press('K', { ctrlKey: true, shiftKey: true });
+      check(
+        'with a line kept, Text still opens ready to type',
+        (await waitFor(() => js(`document.activeElement?.getAttribute('aria-label') === 'Type a line'`))) ===
+          true,
       );
       await panelButton('button[aria-label="Remove Chapter 3: The Sunken Keep"]');
       check(
@@ -4263,6 +4334,14 @@ app.whenReady().then(async () => {
     check(
       'and the button shows the view is at true scale',
       (await js(`${trueScaleButton}.getAttribute('aria-pressed')`)) === 'true',
+    );
+    await js(`document.querySelector('[aria-label="Zoom percentage"]').focus()`);
+    await js(`document.activeElement.blur()`);
+    await sleep(600);
+    check(
+      'the zoom field left untouched keeps true scale',
+      (await js(`${trueScaleButton}.getAttribute('aria-pressed')`)) === 'true' &&
+        readIndex().maps.find((m) => m.id === 'm_alpha').zoom === scaledZoom,
     );
 
     // Orientation lives in the map's menu, and works for maps that aren't loaded

@@ -57,8 +57,10 @@ export function useAnchoredPopup(
   }, [open, close, anchorRef, popupRef]);
 
   useEffect(() => {
-    if (open) popupRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-    else setPosition(null);
+    if (!open) setPosition(null);
+    // Unless a field in it took the focus as it opened (autoFocus)
+    else if (!popupRef.current?.contains(document.activeElement))
+      popupRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }, [open, popupRef]);
 
   return position;

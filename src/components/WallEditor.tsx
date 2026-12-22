@@ -240,7 +240,7 @@ export const WallEditor = memo(function WallEditor({
   useEffect(() => {
     if (!drawing && !hasSelection) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (shortcutsPaused(event.target) || deletesInLibrary(event)) return;
+      if (shortcutsPaused(event.target, event.key) || deletesInLibrary(event)) return;
       const undoKey = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z';
       if (chainRef.current) {
         if (event.key === 'Enter') finish(false);

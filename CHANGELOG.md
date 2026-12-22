@@ -12,6 +12,14 @@ All notable changes to this project are documented here. The format is based on
   the map. A held key repeats only where that is useful: undo, redo, the zooms,
   the brush size and the arrow keys. Arrow keys in an open menu no longer move
   the selected spell area too.
+- **Shortcuts after a slider or a list.** After using a slider, the shortcuts work
+  straight away; after a list or a number field, as soon as you press the map.
+- **Text with lines kept.** Ctrl+Shift+K puts you in the box to type a line, not
+  on the first kept line, where typing pressed shortcuts such as Hold.
+- **Renaming a map.** A double-click on a word in the name no longer opens the map.
+- **Delete in the library** no longer removes the spell area selected on the map.
+- **The zoom field** changes nothing unless you type in it: clicking in and out of
+  it rounded the zoom and turned True scale off.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while
   another map is still opening, or after one couldn't be opened, no longer change
   the fog and effects of the map before it.

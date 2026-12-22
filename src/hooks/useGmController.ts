@@ -72,7 +72,7 @@ import {
   stepZoom,
   type Size,
 } from '../lib/geometry';
-import { keyLabel, shortcutsPaused } from '../lib/platform';
+import { deletesInLibrary, keyLabel, shortcutsPaused } from '../lib/platform';
 import { smallerVideoSize } from '../lib/video';
 import type { FrameColor } from '../lib/frameColors';
 import type { PingColor, PingTool } from '../lib/ping';
@@ -2111,7 +2111,8 @@ export function useGmController(): GmController {
       // Held Alt moves the player frame from any tool (AltGr reports AltGraph, so typing is unaffected)
       if (event.key === 'Alt') setAltHeld(true);
       // Taken already, such as an arrow key in an open menu
-      if (event.defaultPrevented || shortcutsPaused(event.target)) return;
+      if (event.defaultPrevented || shortcutsPaused(event.target, event.key)) return;
+      if (deletesInLibrary(event)) return;
       const binding = bindingFor(event);
       if (!binding) return;
       if (event.repeat && !binding.repeats) {

@@ -8,18 +8,29 @@ export const IS_MAC = /Mac/i.test(navigator.platform);
 /** Ctrl held, or Cmd on a Mac: the key that snaps to the grid, and zooms with the wheel. */
 export const ctrlHeld = (event: { ctrlKey: boolean; metaKey: boolean }) => event.ctrlKey || event.metaKey;
 
-/** True when a key press should go to a text field rather than a shortcut. */
-const isTypingTarget = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+/** The keys that move a slider. */
+const SLIDER_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
+
+/**
+ * True when a key press should go to a text field rather than a shortcut. A
+ * slider or checkbox only takes the keys that change it, so the shortcuts
+ * still work after using one. `key` is left out for a paste.
+ */
+const isTypingTarget = (target: EventTarget | null, key?: string) => {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement && target.type === 'range')
+    return key !== undefined && SLIDER_KEYS.includes(key);
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') return key === ' ';
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+};
 
 /**
  * True when the window's shortcuts (and paste) should leave a key press
  * alone: it goes to a text field, or a modal dialog is open. A popover or a
  * menu isn't modal, so the shortcuts still work while one is open.
  */
-export const shortcutsPaused = (target: EventTarget | null) =>
-  isTypingTarget(target) || document.querySelector('[aria-modal="true"]') !== null;
+export const shortcutsPaused = (target: EventTarget | null, key?: string) =>
+  isTypingTarget(target, key) || document.querySelector('[aria-modal="true"]') !== null;
 
 /**
  * Delete or Backspace pressed in the library panel: it removes the panel's

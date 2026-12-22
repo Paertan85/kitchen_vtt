@@ -622,6 +622,8 @@ function RenameField({
       onFocus={(event) => event.currentTarget.select()}
       onBlur={() => finish(value)}
       onClick={(event) => event.stopPropagation()}
+      // Selects a word; on the card it would load the map
+      onDoubleClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key === 'Enter') finish(value);
         if (event.key === 'Escape') finish(initial);

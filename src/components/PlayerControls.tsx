@@ -608,7 +608,11 @@ export const PlayerStatusBar = memo(function PlayerStatusBar({
   );
 });
 
-/** The player view's zoom, as a percentage: typed in, it applies on Enter or when the field is left. */
+/**
+ * The player view's zoom, as a percentage: typed in, it applies on Enter or
+ * when the field is left. Left untouched, it changes nothing: the percentage
+ * is rounded, and the zoom may have moved (True scale, the wheel) meanwhile.
+ */
 function ZoomField({
   zoom,
   onChange,
@@ -618,17 +622,21 @@ function ZoomField({
   onChange: (zoom: number) => void;
   disabled: boolean;
 }) {
-  const [text, setText] = useState(String(Math.round(zoom * 100)));
-  const editingRef = useRef(false);
+  const percentage = (value: number) => String(Math.round(value * 100));
+  const [text, setText] = useState(percentage(zoom));
+  const editedRef = useRef(false);
 
   useEffect(() => {
-    if (!editingRef.current) setText(String(Math.round(zoom * 100)));
+    if (!editedRef.current) setText(percentage(zoom));
   }, [zoom]);
 
   const commit = () => {
+    if (!editedRef.current) return;
+    editedRef.current = false;
     const parsed = parseFloat(text);
-    if (Number.isFinite(parsed) && parsed > 0) onChange(clampZoom(parsed / 100));
-    else setText(String(Math.round(zoom * 100)));
+    const next = Number.isFinite(parsed) && parsed > 0 ? clampZoom(parsed / 100) : zoom;
+    setText(percentage(next));
+    if (next !== zoom) onChange(next);
   };
 
   return (
@@ -643,15 +651,12 @@ function ZoomField({
         max={Math.round(MAX_ZOOM * 100)}
         value={text}
         disabled={disabled}
-        onChange={(event) => setText(event.target.value)}
-        onFocus={(event) => {
-          editingRef.current = true;
-          event.currentTarget.select();
+        onChange={(event) => {
+          editedRef.current = true;
+          setText(event.target.value);
         }}
-        onBlur={() => {
-          editingRef.current = false;
-          commit();
-        }}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}
