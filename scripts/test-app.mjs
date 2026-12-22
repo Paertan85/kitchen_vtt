@@ -1455,8 +1455,8 @@ app.whenReady().then(async () => {
     await sleep(200);
     const fogBeforeRoom = fogHash();
     await drag(at(0.65, 0.65), area.w * 0.2, area.h * 0.2);
-    await sleep(900);
     const savedRooms = () => readIndex().maps.find((m) => m.id === 'm_alpha').rooms ?? [];
+    await waitFor(() => savedRooms().length === 1);
     check(
       'dragging marks out a room, saved with the map',
       savedRooms().length === 1,
@@ -2456,6 +2456,9 @@ app.whenReady().then(async () => {
     const lineDot = await waitFor(() => centerOf('button[aria-label^="Line,"]'));
     await js(`document.querySelector('canvas[aria-label="Fog of war"]').dispatchEvent(new WheelEvent('wheel',
       { deltaY: -100, clientX: ${lineDot.x + 20}, clientY: ${lineDot.y}, bubbles: true, cancelable: true }))`);
+    // The new width is drawn, and then saved, on the next animation frame,
+    // which may be seconds away when the window isn't being drawn
+    await settle();
     await waitFor(() => alpha().circles[0]?.shape === 'line' && alpha().circles[0].widthFt === 10);
     const line = alpha().circles[0];
     check(
@@ -4205,6 +4208,34 @@ app.whenReady().then(async () => {
         (await js(`document.querySelector('main img')?.getAttribute('src')`)) === 'map-media://m_alpha',
       readIndex().settings.currentMapId,
     );
+
+    // While a picked map's picture is still loading, the canvas holds the fog
+    // of the map before it. The picture's load is kept from the app here, as
+    // for a large map on a slow disk, or one that can't be opened
+    {
+      await js(`(() => { window.holdLoads = (event) => event.target.closest?.('main') && event.stopPropagation();
+        document.addEventListener('load', window.holdLoads, true); })()`);
+      await loadMap('Beta');
+      await waitFor(() => readIndex().settings.currentMapId === 'm_beta');
+      await press('f');
+      await sleep(200);
+      const alphaFog = fogHash();
+      await clickText('Map');
+      await sleep(200);
+      await clickText('Reveal entire map');
+      // A pause, not a wait: the check is that nothing is saved
+      await sleep(900);
+      check(
+        'revealing the map while another is loading leaves the last map’s fog alone',
+        fogHash() === alphaFog,
+      );
+      await js(`document.removeEventListener('load', window.holdLoads, true)`);
+      await loadMap('Alpha');
+      await waitFor(() => gmShows('m_alpha'));
+      await waitFor(playerShowsMap);
+      await press('v');
+      await sleep(200);
+    }
 
     // True scale on a map with a grid applies straight away
     const trueZoom = pixelsPerInch / readIndex().maps.find((m) => m.id === 'm_alpha').grid.cell;

@@ -33,6 +33,8 @@ export interface EffectLayer {
   scratchRef: React.RefObject<HTMLCanvasElement | null>;
   /** Show a newly loaded map's saved layer (or nothing). */
   initialize: (mapId: string, media: Size, saved: string | null) => Promise<void>;
+  /** Another map is being put in place: nothing can be painted or undone until `initialize`. */
+  detach: () => void;
   /** No map loaded any more: free the layer and clear the player's copy. */
   release: () => void;
   /** Start painting `kind`, or erasing when `kind` is null. Point and radius in map pixels. */
@@ -100,6 +102,12 @@ export function useEffectLayer(): EffectLayer {
     },
     [start, adopt],
   );
+
+  const detach = useCallback(() => {
+    releaseHistory();
+    strokeRef.current = null;
+    if (scratchRef.current) showLayer(scratchRef.current, null);
+  }, [releaseHistory]);
 
   const release = useCallback(() => {
     const mapId = currentMapId();
@@ -184,6 +192,7 @@ export function useEffectLayer(): EffectLayer {
     canvasRef,
     scratchRef,
     initialize,
+    detach,
     release,
     beginStroke,
     continueStroke,

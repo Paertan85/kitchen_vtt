@@ -594,8 +594,8 @@ export function useGmController(): GmController {
   const [brushSize, setBrushSize] = useState(80);
   const fog = useFog();
   const effects = useEffectLayer();
-  const { whenIdle: fogIdle, setBlockers: setFogBlockers } = fog;
-  const { whenIdle: effectsIdle } = effects;
+  const { whenIdle: fogIdle, detach: detachFog, setBlockers: setFogBlockers } = fog;
+  const { whenIdle: effectsIdle, detach: detachEffects } = effects;
   const [effectKind, setEffectKind] = useState<EffectKind>('fire');
   // Fog tool: brush, freehand lasso, rectangle, or marking out rooms
   const [fogShape, setFogShape] = useState<FogShape>('brush');
@@ -1012,6 +1012,10 @@ export function useGmController(): GmController {
       }
       // A change to the map on screen since settleSaves goes to that map
       flushViewSave();
+      // The fog and effects on screen are still the last map's until this one's
+      // picture has loaded (handleMediaLoad), and stay so if it never does
+      detachFog();
+      detachEffects();
       restoringRef.current = true;
       shownTokenRef.current = token;
       pendingRestoreRef.current = {
@@ -1029,7 +1033,7 @@ export function useGmController(): GmController {
       setCalibration(null);
       return true;
     },
-    [api, settleSaves, flushViewSave, loadAreas, loadMapState],
+    [api, settleSaves, flushViewSave, loadAreas, loadMapState, detachFog, detachEffects],
   );
 
   const handleMediaLoad = useCallback(

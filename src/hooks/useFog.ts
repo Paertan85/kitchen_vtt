@@ -45,6 +45,11 @@ export interface Fog {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   /** Size the mask for a newly loaded map and show its saved fog (or full fog). */
   initialize: (mapId: string, media: Size, savedMask: string | null) => Promise<void>;
+  /**
+   * Another map is being put in place: the mask on screen is no longer that
+   * of the map loaded, so nothing can be painted or undone until `initialize`.
+   */
+  detach: () => void;
   /** No map loaded any more: free the mask and its history, and clear the player's copy. */
   release: () => void;
   beginStroke: (mode: FogMode, point: Point, radius: number) => void;
@@ -329,6 +334,11 @@ export function useFog(): Fog {
     [start, adopt, commit, changed, dropStroke],
   );
 
+  const detach = useCallback(() => {
+    releaseHistory();
+    dropStroke();
+  }, [releaseHistory, dropStroke]);
+
   const release = useCallback(() => {
     releaseHistory();
     dropStroke();
@@ -435,6 +445,7 @@ export function useFog(): Fog {
   return {
     canvasRef,
     initialize,
+    detach,
     release,
     beginStroke,
     continueStroke,

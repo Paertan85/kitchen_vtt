@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **Fog on the right map.** Reveal all, Cover all, undo and strokes made while
+  another map is still opening, or after one couldn't be opened, no longer change
+  the fog and effects of the map before it.
 - **Fog after a graphics restart.** When the graphics driver restarts, the player
   screen keeps its fog and darkness instead of showing the bare map, and the GM
   window draws its fog and effects again. Until it has, nothing can be painted,
