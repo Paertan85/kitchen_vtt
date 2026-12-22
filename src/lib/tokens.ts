@@ -18,6 +18,8 @@ import type { MapGrid, MapToken, PlayerToken, Point, TokenColor } from '../types
 import { FRAME_COLOR_STYLES } from './frameColors';
 import { snapToCell, snapToCorner } from './grid';
 import { isLibraryId } from './settings';
+import { clamp } from './geometry';
+import { isFiniteNumber, isItemId, newItemId } from './mapList';
 
 /** Tokens a map can have */
 export const MAX_TOKENS = 100;
@@ -45,7 +47,6 @@ export const TOKEN_RADIUS_STEP = 10;
 export const DEFAULT_TOKEN_RADIUS = 40;
 /** Largest radius a saved token may have */
 const MAX_SAVED_RADIUS = 1_000_000;
-const TOKEN_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export const TOKEN_COLORS: readonly TokenColor[] = ['none', 'white', 'red', 'blue', 'green', 'yellow'];
 /** A new token's colour (a picture's ring) unless the GM picks another */
@@ -71,10 +72,7 @@ export const isTokenColor = (value: unknown): value is TokenColor =>
 export const isTokenLibraryId = (value: unknown): value is string =>
   isLibraryId(value) && value.startsWith(TOKEN_ID_PREFIX);
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-export const newTokenId = () => `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const newTokenId = () => newItemId('o');
 
 /** A name as a token keeps it: trimmed, at most MAX_TOKEN_NAME characters, '' for anything else. */
 export const cleanTokenName = (value: unknown) =>
@@ -82,7 +80,7 @@ export const cleanTokenName = (value: unknown) =>
 
 /** A rotation as a token keeps it: the nearest multiple of 45°, 0 to 315. */
 export const cleanTokenRotation = (value: unknown) =>
-  finite(value) ? (((Math.round(value / 45) * 45) % 360) + 360) % 360 : 0;
+  isFiniteNumber(value) ? (((Math.round(value / 45) * 45) % 360) + 360) % 360 : 0;
 
 /**
  * Valid tokens only, at most MAX_TOKENS, with unique ids and a positive size.
@@ -97,8 +95,8 @@ export function normalizeTokens(value: unknown): MapToken[] {
     if (tokens.length >= MAX_TOKENS) break;
     const entry = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const { id, x, y, radius } = entry;
-    if (typeof id !== 'string' || !TOKEN_ID.test(id) || seen.has(id)) continue;
-    if (!finite(x) || !finite(y) || !finite(radius) || radius <= 0) continue;
+    if (!isItemId(id) || seen.has(id)) continue;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(radius) || radius <= 0) continue;
     seen.add(id);
     tokens.push({
       id,
@@ -348,24 +346,3 @@ export function resizeToken(token: MapToken, size: number, grid: MapGrid | null,
   const nudge = tokenSize(token, grid) < 1 ? 0 : clean < 1 ? quarter : clean % 2 === 0 ? quarter : -quarter;
   return { ...token, ...placeToken({ x: token.x + nudge, y: token.y + nudge }, radius, grid, snap), radius };
 }
-
-/** Whether two lists hold the same tokens, field for field, in the same order (an edit that changed nothing). */
-export const sameTokens = (a: readonly MapToken[], b: readonly MapToken[]) =>
-  a === b ||
-  (a.length === b.length &&
-    a.every((token, i) => {
-      const other = b[i];
-      return (
-        token.id === other.id &&
-        token.tokenId === other.tokenId &&
-        token.x === other.x &&
-        token.y === other.y &&
-        token.radius === other.radius &&
-        token.name === other.name &&
-        token.color === other.color &&
-        token.rotation === other.rotation &&
-        !!token.hidden === !!other.hidden &&
-        !!token.defeated === !!other.defeated &&
-        !!token.nameShown === !!other.nameShown
-      );
-    }));

@@ -10,6 +10,7 @@
 
 import type { MapGrid, MapScene, Point, SceneDoor, SceneLight, WallLine } from '../types/map';
 import { DEFAULT_FEET_PER_CELL, normalizeGrid } from './grid';
+import { isFiniteNumber, isItemId, newItemId } from './mapList';
 
 /** At most this many wall points in all (a cave's curved walls use many) */
 export const MAX_WALL_POINTS = 50_000;
@@ -17,16 +18,14 @@ export const MAX_DOORS = 1_000;
 export const MAX_LIGHTS = 500;
 /** The largest coordinate kept: far beyond any map the app can show */
 const MAX_COORD = 1_000_000;
-const DOOR_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 export const NO_DARKNESS = '#ffffff';
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const inRange = (value: unknown): value is number => finite(value) && Math.abs(value) <= MAX_COORD;
+const inRange = (value: unknown): value is number => isFiniteNumber(value) && Math.abs(value) <= MAX_COORD;
 /** Tenths of a pixel are plenty, and keep scene.json small */
 const round = (value: number) => Math.round(value * 10) / 10;
 
-export const newDoorId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const newDoorId = () => newItemId('d');
 
 export const isHexColor = (value: unknown): value is string =>
   typeof value === 'string' && HEX_COLOR.test(value);
@@ -78,7 +77,7 @@ export function normalizeScene(value: unknown): MapScene {
         string,
         unknown
       >;
-      if (typeof id !== 'string' || !DOOR_ID.test(id) || seen.has(id)) continue;
+      if (!isItemId(id) || seen.has(id)) continue;
       const from = normalizePoint(a);
       const to = normalizePoint(b);
       if (!from || !to) continue;
@@ -99,7 +98,7 @@ export function normalizeScene(value: unknown): MapScene {
         unknown
       >;
       if (!inRange(x) || !inRange(y) || !inRange(range) || range <= 0 || !isHexColor(color)) continue;
-      if (!finite(intensity)) continue;
+      if (!isFiniteNumber(intensity)) continue;
       lights.push({
         x: round(x),
         y: round(y),
@@ -202,7 +201,7 @@ export function uvttContent(json: unknown): UvttContent | null {
   };
   const origin = squaresAt(resolution.map_origin) ?? { x: 0, y: 0 };
   const squares = squaresAt(resolution.map_size);
-  if (!finite(perGrid) || perGrid <= 0 || perGrid > 10_000 || !squares) return null;
+  if (!isFiniteNumber(perGrid) || perGrid <= 0 || perGrid > 10_000 || !squares) return null;
   const toPixels = (value: unknown): Point | null => {
     const point = squaresAt(value);
     return point ? { x: (point.x - origin.x) * perGrid, y: (point.y - origin.y) * perGrid } : null;
@@ -251,12 +250,12 @@ export function uvttContent(json: unknown): UvttContent | null {
         light && typeof light === 'object' ? light : {}
       ) as Record<string, unknown>;
       const at = toPixels(position);
-      if (!at || !finite(range)) continue;
+      if (!at || !isFiniteNumber(range)) continue;
       lights.push({
         ...at,
         range: range * perGrid,
         color: uvttColor(color) ?? NO_DARKNESS,
-        intensity: finite(intensity) ? intensity : 1,
+        intensity: isFiniteNumber(intensity) ? intensity : 1,
       });
     }
   }

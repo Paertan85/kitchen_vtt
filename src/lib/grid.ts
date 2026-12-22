@@ -14,6 +14,7 @@ import type {
   MovementRule,
   Point,
 } from '../types/map';
+import { isFiniteNumber } from './mapList';
 
 export const DEFAULT_FEET_PER_CELL = 5;
 
@@ -62,15 +63,17 @@ export const gridStroke = (style: GridStyle) => ({
  */
 export const gridTilePath = (cell: number, width: number) => `M0 ${width / 2}H${cell}M${width / 2} 0V${cell}`;
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** The squares a grid can have, in map pixels; the player screen takes the same (electron/main.ts). */
+export const isCellSize = (value: unknown): value is number =>
+  isFiniteNumber(value) && value >= 2 && value <= 100_000;
 
 /** A valid grid, or null. Offsets are wrapped into 0..cell. */
 export function normalizeGrid(value: unknown): MapGrid | null {
   if (!value || typeof value !== 'object') return null;
   const { cell, offsetX, offsetY, feetPerCell } = value as Record<string, unknown>;
-  if (!finite(cell) || cell < 2 || cell > 100_000) return null;
-  if (!finite(feetPerCell) || feetPerCell <= 0 || feetPerCell > 1000) return null;
-  const wrap = (offset: unknown) => (finite(offset) ? ((offset % cell) + cell) % cell : 0);
+  if (!isCellSize(cell)) return null;
+  if (!isFiniteNumber(feetPerCell) || feetPerCell <= 0 || feetPerCell > 1000) return null;
+  const wrap = (offset: unknown) => (isFiniteNumber(offset) ? ((offset % cell) + cell) % cell : 0);
   return { cell, offsetX: wrap(offsetX), offsetY: wrap(offsetY), feetPerCell };
 }
 

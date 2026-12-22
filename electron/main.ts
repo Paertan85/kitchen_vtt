@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import * as library from './library.js';
 import { delayedMapSave } from './delayedSave.js';
 import { pickPlayerDisplay, placementOn, PLAYER_WINDOW, screenOptions } from './playerPlacement.js';
-import { MAX_RULER_POINTS, isGridColor, isGridWidth, isMovementRule } from '../src/lib/grid';
+import { MAX_RULER_POINTS, isCellSize, isGridColor, isGridWidth, isMovementRule } from '../src/lib/grid';
+import { isFiniteNumber, isItemId } from '../src/lib/mapList';
 import { normalizeDrawnAreas } from '../src/lib/areas';
 import { normalizePlayerTokens } from '../src/lib/tokens';
 import type {
@@ -358,8 +359,6 @@ const MEDIA_URL_PREFIX = mediaUrlOf('');
 const PNG_DATA_URL = 'data:image/png;base64,';
 const QUARTER_TURNS = [0, 90, 180, 270];
 
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
 const isMediaUrl = (value: unknown): value is string | null =>
   value === null ||
   (typeof value === 'string' &&
@@ -435,11 +434,11 @@ function normalizeSlideshow(value: unknown): Slideshow | null {
   return { listing, count: count as number, seconds, portraitRotation: portraitRotation as number };
 }
 
-/** A grid the player screen can draw, or null: squares at least 4 map pixels wide, like a measured grid. */
+/** A grid the player screen can draw, or null: squares of any size a measured grid can have. */
 function normalizePlayerGrid(value: unknown): PlayerGrid | null {
   if (!value || typeof value !== 'object') return null;
   const { cell, offsetX, offsetY } = value as Record<string, unknown>;
-  if (!isFiniteNumber(cell) || cell < 4 || cell > 100_000) return null;
+  if (!isCellSize(cell)) return null;
   if (!isFiniteNumber(offsetX) || !isFiniteNumber(offsetY)) return null;
   // Within one square, as the GM window keeps them
   return { cell, offsetX: ((offsetX % cell) + cell) % cell, offsetY: ((offsetY % cell) + cell) % cell };
@@ -689,7 +688,7 @@ ipcMain.on('ping:dot', (_event, value: unknown) => {
 function normalizeTokenDrag(value: unknown): TokenDrag | null {
   if (!value || typeof value !== 'object') return null;
   const { mapId, id, x, y } = value as Record<string, unknown>;
-  if (!isLibraryId(mapId) || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(id)) return null;
+  if (!isLibraryId(mapId) || !isItemId(id)) return null;
   return isFiniteNumber(x) && isFiniteNumber(y) ? { mapId, id, x, y } : null;
 }
 

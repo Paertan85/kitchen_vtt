@@ -14,6 +14,8 @@
 import type { MapGrid, MapMarker, MarkerColor, Point } from '../types/map';
 import { FRAME_COLOR_STYLES } from './frameColors';
 import { snapToCell, snapToCorner } from './grid';
+import { clamp } from './geometry';
+import { isFiniteNumber, isItemId, newItemId } from './mapList';
 
 export const MAX_MARKERS = 100;
 /** On a grid: a marker's size in squares across */
@@ -26,7 +28,6 @@ export const MARKER_RADIUS_STEP = 10;
 export const DEFAULT_MARKER_RADIUS = 40;
 /** Largest radius a saved marker may have (a marker of many large squares) */
 const MAX_SAVED_RADIUS = 1_000_000;
-const MARKER_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export const MARKER_COLORS: readonly MarkerColor[] = ['red', 'blue', 'green', 'yellow'];
 
@@ -74,10 +75,7 @@ export function withLetter(marker: MapMarker, letter: string): MapMarker {
   return letter ? { ...rest, letter } : rest;
 }
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-export const newMarkerId = () => `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const newMarkerId = () => newItemId('k');
 
 /**
  * Valid markers only, at most MAX_MARKERS, with unique ids and a positive
@@ -94,8 +92,8 @@ export function normalizeMarkers(value: unknown): MapMarker[] {
       string,
       unknown
     >;
-    if (typeof id !== 'string' || !MARKER_ID.test(id) || seen.has(id)) continue;
-    if (!finite(x) || !finite(y) || !finite(radius) || radius <= 0) continue;
+    if (!isItemId(id) || seen.has(id)) continue;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(radius) || radius <= 0) continue;
     seen.add(id);
     markers.push({
       id,
@@ -190,19 +188,3 @@ export function resizeMarker(marker: MapMarker, size: number, grid: MapGrid | nu
 
 export const removeMarker = (markers: MapMarker[], id: string): MapMarker[] =>
   markers.filter((marker) => marker.id !== id);
-
-/** Whether two lists hold the same markers, field for field, in the same order (an edit that changed nothing). */
-export const sameMarkers = (a: readonly MapMarker[], b: readonly MapMarker[]) =>
-  a === b ||
-  (a.length === b.length &&
-    a.every((marker, i) => {
-      const other = b[i];
-      return (
-        marker.id === other.id &&
-        marker.x === other.x &&
-        marker.y === other.y &&
-        marker.radius === other.radius &&
-        marker.color === other.color &&
-        marker.letter === other.letter
-      );
-    }));

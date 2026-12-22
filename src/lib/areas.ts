@@ -21,6 +21,7 @@ import type {
 import { EFFECT_KINDS, nearestEffectKind } from './effects';
 import { clamp, screenToMapDirection, type Orientation, type Size } from './geometry';
 import { feetToPixels, pixelsToFeet, snapToCell, snapToCorner } from './grid';
+import { isFiniteNumber, isItemId, newItemId } from './mapList';
 
 export const MAX_AREAS = 50;
 
@@ -61,9 +62,6 @@ const AIM_HOLD_STEPS = 0.8;
 const SQUARE_SNAP_DEG = 5;
 /** Cones and lines aimed with Ctrl held keep to these steps */
 const AIM_SNAP_DEG = 45;
-const AREA_ID = /^[A-Za-z0-9_-]{1,32}$/;
-
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 export const clampRadius = (radiusFt: number) =>
   Math.min(MAX_RADIUS_FT, Math.max(MIN_RADIUS_FT, Math.round(radiusFt)));
@@ -98,12 +96,11 @@ export function normalizeAreas(value: unknown, report?: AreaReport): SpellArea[]
     if (
       areas.length >= MAX_AREAS ||
       !knownShape ||
-      typeof id !== 'string' ||
-      !AREA_ID.test(id) ||
+      !isItemId(id) ||
       seen.has(id) ||
-      !finite(x) ||
-      !finite(y) ||
-      !finite(radiusFt)
+      !isFiniteNumber(x) ||
+      !isFiniteNumber(y) ||
+      !isFiniteNumber(radiusFt)
     ) {
       if (report) report.leftOut += 1;
       continue;
@@ -118,8 +115,8 @@ export function normalizeAreas(value: unknown, report?: AreaReport): SpellArea[]
       radiusFt: clampRadius(radiusFt),
       kind: knownKind ?? nearestEffectKind(color),
       shape: knownShape,
-      angle: finite(angle) ? ((angle % 360) + 360) % 360 : 0,
-      widthFt: finite(widthFt) ? clampRadius(widthFt) : DEFAULT_LINE_WIDTH_FT,
+      angle: isFiniteNumber(angle) ? ((angle % 360) + 360) % 360 : 0,
+      widthFt: isFiniteNumber(widthFt) ? clampRadius(widthFt) : DEFAULT_LINE_WIDTH_FT,
     });
   }
   return areas;
@@ -132,7 +129,14 @@ export function normalizeDrawnAreas(value: unknown): DrawnArea[] {
   for (const raw of value.slice(0, MAX_AREAS)) {
     if (!raw || typeof raw !== 'object') continue;
     const { x, y, radius, kind, shape, angle, width } = raw as Record<string, unknown>;
-    if (!finite(x) || !finite(y) || !finite(radius) || !finite(angle) || !finite(width)) continue;
+    if (
+      !isFiniteNumber(x) ||
+      !isFiniteNumber(y) ||
+      !isFiniteNumber(radius) ||
+      !isFiniteNumber(angle) ||
+      !isFiniteNumber(width)
+    )
+      continue;
     if (radius <= 0 || width < 0) continue;
     if (!EFFECT_KINDS.includes(kind as EffectKind) || !AREA_SHAPES.includes(shape as AreaShape)) continue;
     discs.push({ x, y, radius, kind: kind as EffectKind, shape: shape as AreaShape, angle, width });
@@ -501,7 +505,7 @@ export function squaresPaths(squares: readonly GridSquare[], grid: AreaGrid): { 
   return { fill, edge };
 }
 
-export const newAreaId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const newAreaId = () => newItemId('c');
 
 // ─── Editing ──────────────────────────────────────────────────────────────────
 

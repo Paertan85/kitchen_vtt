@@ -32,11 +32,11 @@ import {
   placeToken,
   removeToken,
   resizeToken,
-  sameTokens,
   tokenRadius,
   tokenSize,
   withFlag,
 } from '../lib/tokens';
+import { sameItems } from '../lib/mapList';
 import { notify } from '../ui/notify';
 
 /** Undo steps kept for the loaded map's tokens */
@@ -137,7 +137,7 @@ export function useTokens(
     (change: (current: MapToken[]) => MapToken[], key: string | null = null) => {
       const before = latest.current.tokens;
       const after = change(before);
-      if (sameTokens(before, after)) return;
+      if (sameItems(before, after)) return;
       const history = historyRef.current;
       if (!key || key !== history.lastKey || history.undo.length === 0) {
         history.undo.push(before);

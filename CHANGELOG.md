@@ -42,6 +42,8 @@ All notable changes to this project are documented here. The format is based on
 - **Cones aimed diagonally** mark the squares they cover exactly half of, the same
   in every direction (a 15 ft cone: 6 squares, not 5).
 - **Leaving a dark map** no longer shows it at full brightness while it fades out.
+- **Very small squares.** A grid of 2 to 4 pixels per square now shows for the
+  players too, not only for the GM.
 - **The selected wall** is let go when a new door cuts a wall, so Delete can't
   remove another one.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while

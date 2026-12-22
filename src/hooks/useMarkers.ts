@@ -30,10 +30,10 @@ import {
   placeMarker,
   removeMarker,
   resizeMarker,
-  sameMarkers,
   stepMarkerSize,
   withLetter,
 } from '../lib/markers';
+import { sameItems } from '../lib/mapList';
 import { notify } from '../ui/notify';
 
 /** Undo steps kept for the loaded map's markers */
@@ -125,7 +125,7 @@ export function useMarkers(
     (change: (current: MapMarker[]) => MapMarker[], key: string | null = null) => {
       const before = latest.current.markers;
       const after = change(before);
-      if (sameMarkers(before, after)) return;
+      if (sameItems(before, after)) return;
       const history = historyRef.current;
       if (!key || key !== history.lastKey || history.undo.length === 0) {
         history.undo.push(before);

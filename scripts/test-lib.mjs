@@ -25,6 +25,8 @@ const placementLib = await import('../dist-electron/playerPlacement.test.mjs');
 const lightingLib = await import('../dist-electron/lighting.test.mjs');
 const sceneLib = await import('../dist-electron/scene.test.mjs');
 
+const { sameItems } = await import('../dist-electron/mapList.test.mjs');
+
 const { check, section, summary } = checks('Library test failed');
 
 // A grid as measured on a map, for the sections that need one
@@ -1423,11 +1425,18 @@ await section('Markers', async () => {
     );
     check(
       'an edit that changes nothing is told apart from one that does',
-      markersLib.sameMarkers([one, big], [{ ...one }, { ...big }]) &&
-        !markersLib.sameMarkers([one, big], [one, { ...big, radius: 61 }]) &&
-        !markersLib.sameMarkers([one, big], [big, one]) &&
-        !markersLib.sameMarkers([one], [{ ...one, letter: 'A' }]) &&
-        !markersLib.sameMarkers([one], []),
+      sameItems([one, big], [{ ...one }, { ...big }]) &&
+        !sameItems([one, big], [one, { ...big, radius: 61 }]) &&
+        !sameItems([one, big], [big, one]) &&
+        !sameItems([one], [{ ...one, letter: 'A' }]) &&
+        !sameItems([one], []),
+    );
+    const everyField = { ...one, letter: 'A' };
+    check(
+      'and a change to any one of its fields counts',
+      Object.keys(everyField).length === 6 &&
+        Object.keys(everyField).every((key) => !sameItems([everyField], [{ ...everyField, [key]: 'other' }])),
+      Object.keys(everyField).join(', '),
     );
     check(
       'the four colours are the app’s own: crimson, sky blue, poison green and gold',
@@ -1749,10 +1758,20 @@ await section('Tokens', async () => {
     );
     check(
       'an edit that changes nothing is told apart from one that does',
-      tokensLib.sameTokens([one, big], [{ ...one }, { ...big }]) &&
-        !tokensLib.sameTokens([one], [{ ...one, rotation: 45 }]) &&
-        !tokensLib.sameTokens([one], [{ ...one, hidden: true }]) &&
-        !tokensLib.sameTokens([one, big], [big, one]),
+      sameItems([one, big], [{ ...one }, { ...big }]) &&
+        !sameItems([one], [{ ...one, rotation: 45 }]) &&
+        !sameItems([one], [{ ...one, hidden: true }]) &&
+        !sameItems([one, big], [big, one]),
+    );
+    const everyField = { ...one, tokenId: 't_1', hidden: true, defeated: true, nameShown: true };
+    check(
+      'and a change to any one of its fields counts; a flag left out is the same as one that is off',
+      Object.keys(everyField).length === 11 &&
+        Object.keys(everyField).every(
+          (key) => !sameItems([everyField], [{ ...everyField, [key]: 'other' }]),
+        ) &&
+        sameItems([one], [{ ...one, hidden: false }]),
+      Object.keys(everyField).join(', '),
     );
   }
 });

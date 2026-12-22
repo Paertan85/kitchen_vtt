@@ -8,14 +8,12 @@
 
 import type { FogRoom } from '../types/map';
 import type { Rect } from './rect';
+import { isFiniteNumber, isItemId, newItemId } from './mapList';
 
 export const MAX_ROOMS = 100;
 export const MAX_ROOM_NAME = 40;
-const ROOM_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
-export const newRoomId = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const newRoomId = () => newItemId('r');
 
 /** A room's name as shown: its own, or its number on the map. */
 export const roomLabel = (room: FogRoom, index: number) => room.name || `Room ${index + 1}`;
@@ -41,8 +39,16 @@ export function normalizeRooms(value: unknown): FogRoom[] {
       string,
       unknown
     >;
-    if (typeof id !== 'string' || !ROOM_ID.test(id) || seen.has(id)) continue;
-    if (!finite(x) || !finite(y) || !finite(width) || !finite(height) || width <= 0 || height <= 0) continue;
+    if (!isItemId(id) || seen.has(id)) continue;
+    if (
+      !isFiniteNumber(x) ||
+      !isFiniteNumber(y) ||
+      !isFiniteNumber(width) ||
+      !isFiniteNumber(height) ||
+      width <= 0 ||
+      height <= 0
+    )
+      continue;
     seen.add(id);
     const cleanName = typeof name === 'string' ? name.trim().slice(0, MAX_ROOM_NAME) : '';
     rooms.push(roomWith(id, { x, y, width, height }, cleanName));

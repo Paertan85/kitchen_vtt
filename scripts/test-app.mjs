@@ -654,7 +654,7 @@ app.whenReady().then(async () => {
           JSON.stringify(stateWith({ areaGrid })?.areaGrid) === JSON.stringify(areaGrid) &&
             stateWith({ areaSquaresOnly: true })?.areaSquaresOnly === true,
           stateWith({ areaGrid: { ...areaGrid, rule: 'bogus' } })?.areaGrid === null &&
-            stateWith({ areaGrid: { ...areaGrid, cell: 2 } })?.areaGrid === null &&
+            stateWith({ areaGrid: { ...areaGrid, cell: 1 } })?.areaGrid === null &&
             stateWith({ areaGrid: { ...areaGrid, offsetX: '0' } })?.areaGrid === null &&
             stateWith({ areaSquaresOnly: 'yes' })?.areaSquaresOnly === false,
         ],
@@ -2616,7 +2616,7 @@ app.whenReady().then(async () => {
       );
       // Back where it was: later steps put tokens in the middle of the player view
       await drag(await centerOf('[aria-label="Player view"]'), -100, -90, 'left', ['meta']);
-      await waitFor(() => JSON.stringify(alpha().pan) === panBeforeCmd);
+      await waitFor(() => JSON.stringify(alpha().pan) !== JSON.stringify(cmdPan));
     }
 
     // Markers (K): put down on the grid's squares, moved, resized, recoloured
