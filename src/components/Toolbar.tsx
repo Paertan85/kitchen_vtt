@@ -228,7 +228,7 @@ function GridControls({ tools, settings }: { tools: GmTools; settings: GmSetting
             tone={settings.gridColor === color ? 'on' : 'plain'}
             aria-pressed={settings.gridColor === color}
             aria-label={GRID_COLOR_LABELS[color]}
-            onClick={() => settings.setGridColor(color)}
+            onClick={() => settings.change({ gridColor: color })}
             title={GRID_COLOR_TITLES[color]}
           >
             <span
@@ -265,7 +265,7 @@ function GridControls({ tools, settings }: { tools: GmTools; settings: GmSetting
               tone={settings.gridWidth === width ? 'on' : 'plain'}
               aria-pressed={settings.gridWidth === width}
               aria-label={`${width} px`}
-              onClick={() => settings.setGridWidth(width)}
+              onClick={() => settings.change({ gridWidth: width })}
               title={`Lines ${width} pixel${width === 1 ? '' : 's'} of the screen wide, at any zoom`}
             >
               {width}
@@ -574,7 +574,7 @@ export const Toolbar = memo(function Toolbar({
                     tone={tools.measureStraight ? 'plain' : 'on'}
                     aria-pressed={!tools.measureStraight}
                     onClick={() => tools.setMeasureStraight(false)}
-                    title={`Movement: counted in squares, from the middle of one to the middle of another; ${MOVEMENT_TITLES[settings.movementRule]}. Settings switches how diagonals count.`}
+                    title={`Movement: counted in squares, from the middle of one to the middle of another; ${MOVEMENT_TITLES[settings.diagonalRule]}. Settings switches how diagonals count.`}
                   >
                     Movement
                   </Button>
@@ -700,7 +700,7 @@ export const Toolbar = memo(function Toolbar({
             {
               label: 'Move the player view when you let go',
               checked: settings.moveViewOnRelease,
-              onSelect: settings.toggleMoveViewOnRelease,
+              onSelect: () => settings.change({ moveViewOnRelease: !settings.moveViewOnRelease }),
               separated: true,
             },
             { label: 'Keyboard shortcuts…', onSelect: app.openShortcuts, hint: '?', separated: true },

@@ -127,20 +127,20 @@ function ToolsSection({ settings }: { settings: GmSettings }) {
           label="Show tool hints"
           note="A line at the bottom of the map says how the current tool works."
           checked={settings.showToolHints}
-          onChange={settings.toggleToolHints}
+          onChange={(showToolHints) => settings.change({ showToolHints })}
         />
         <Check
           label="Mouse wheel zooms your view"
           note="Ctrl + wheel over the frame then zooms the player view instead. The wheel still sizes brushes, markers and spell areas."
           checked={settings.wheelZoomsView}
-          onChange={settings.toggleWheelZoomsView}
+          onChange={(wheelZoomsView) => settings.change({ wheelZoomsView })}
         />
         {!settings.hiddenTools.includes('tokens') && (
           <Check
             label="Show tokens moving as you drag them"
             note="Players see a token you drag move with the mouse. Off, they see it once you let go, so they don’t see where you try it first."
             checked={settings.liveTokenDrag}
-            onChange={settings.toggleLiveTokenDrag}
+            onChange={(liveTokenDrag) => settings.change({ liveTokenDrag })}
           />
         )}
       </div>
@@ -162,9 +162,9 @@ function RulesSection({ settings }: { settings: GmSettings }) {
               {MOVEMENT_RULES.map((rule) => (
                 <Button
                   key={rule}
-                  tone={settings.movementRule === rule ? 'on' : 'default'}
-                  aria-pressed={settings.movementRule === rule}
-                  onClick={() => settings.setMovementRule(rule)}
+                  tone={settings.diagonalRule === rule ? 'on' : 'default'}
+                  aria-pressed={settings.diagonalRule === rule}
+                  onClick={() => settings.change({ diagonalRule: rule })}
                   title={`${MOVEMENT_LABELS[rule]}: ${MOVEMENT_TITLES[rule]}`}
                 >
                   {MOVEMENT_LABELS[rule]}
@@ -180,13 +180,13 @@ function RulesSection({ settings }: { settings: GmSettings }) {
           label="Cones catch the square at their tip"
           note="A house rule for Affected squares: a cone always catches the square right in front of the caster, even when less than half of it is covered. Off: only squares at least half covered count, as the rules say."
           checked={settings.coneTipSquare}
-          onChange={settings.toggleConeTipSquare}
+          onChange={(coneTipSquare) => settings.change({ coneTipSquare })}
         />
         <Check
           label="Fog passes through windows"
           note="On maps with walls, the fog tools stop at walls, closed doors and windows. Turned on, they reveal and cover through windows too. Light passes through windows either way."
           checked={settings.fogThroughWindows}
-          onChange={settings.toggleFogThroughWindows}
+          onChange={(fogThroughWindows) => settings.change({ fogThroughWindows })}
         />
       </div>
     </section>
@@ -234,7 +234,7 @@ function NewMapsSection({ settings }: { settings: GmSettings }) {
           label="Cover new maps in fog"
           note="Maps you add start fully fogged."
           checked={settings.fogNewMaps}
-          onChange={settings.toggleFogNewMaps}
+          onChange={(fogNewMaps) => settings.change({ fogNewMaps })}
         />
         <div>
           <p className="text-[13px] text-ink">New maps and handouts taller than wide</p>
@@ -245,7 +245,7 @@ function NewMapsSection({ settings }: { settings: GmSettings }) {
                   key={choice.rotation}
                   tone={settings.portraitRotation === choice.rotation ? 'on' : 'default'}
                   aria-pressed={settings.portraitRotation === choice.rotation}
-                  onClick={() => settings.setPortraitRotation(choice.rotation)}
+                  onClick={() => settings.change({ portraitRotation: choice.rotation })}
                 >
                   {choice.label}
                 </Button>
@@ -272,7 +272,7 @@ function SlideshowSection({ settings, app }: { settings: GmSettings; app: GmApp 
           label="Show rule hints"
           note="A short rules reminder along the bottom of the slideshow and the blackout, a new one with each picture, or as often as the pictures change during the blackout."
           checked={settings.showRuleHints}
-          onChange={settings.toggleRuleHints}
+          onChange={(showRuleHints) => settings.change({ showRuleHints })}
         />
         <div>
           <p className="text-[13px] text-ink">Each picture shows for</p>
@@ -283,7 +283,7 @@ function SlideshowSection({ settings, app }: { settings: GmSettings; app: GmApp 
                   key={seconds}
                   tone={settings.slideshowSeconds === seconds ? 'on' : 'default'}
                   aria-pressed={settings.slideshowSeconds === seconds}
-                  onClick={() => settings.setSlideshowSeconds(seconds)}
+                  onClick={() => settings.change({ slideshowSeconds: seconds })}
                 >
                   {slideshowTime(seconds)}
                 </Button>
@@ -321,7 +321,7 @@ function FrameColorSetting({ settings }: { settings: GmSettings }) {
             aria-label={FRAME_COLOR_STYLES[choice].label}
             title={FRAME_COLOR_STYLES[choice].label}
             aria-pressed={settings.frameColor === choice}
-            onClick={() => settings.setFrameColor(choice)}
+            onClick={() => settings.change({ frameColor: choice })}
             className={`h-8 w-8 shrink-0 rounded border border-black/40 ${
               settings.frameColor === choice
                 ? 'ring-2 ring-ink ring-offset-2 ring-offset-panel'
@@ -346,7 +346,7 @@ function PlayerScreenSection({
   settings: GmSettings;
   viewportSize: Size | null;
 }) {
-  const { screenDiagonal, gridSize } = settings;
+  const { playerScreenDiagonal: screenDiagonal, gridSize } = settings;
   const [diagonalText, setDiagonalText] = useState(screenDiagonal === null ? '' : String(screenDiagonal));
   const [gridText, setGridText] = useState(String(gridSize));
 
@@ -359,16 +359,16 @@ function PlayerScreenSection({
   // An empty diagonal means no grid; anything else not a number goes back to the saved value
   const commitDiagonal = () => {
     if (diagonalText.trim() === '') {
-      if (screenDiagonal !== null) settings.setScreenDiagonal(null);
+      if (screenDiagonal !== null) settings.change({ playerScreenDiagonal: null });
     } else if (validDiagonal === null) {
       setDiagonalText(screenDiagonal === null ? '' : String(screenDiagonal));
     } else if (validDiagonal !== screenDiagonal) {
-      settings.setScreenDiagonal(validDiagonal);
+      settings.change({ playerScreenDiagonal: validDiagonal });
     }
   };
   const commitGrid = () => {
     if (validGrid === null) setGridText(String(gridSize));
-    else if (validGrid !== gridSize) settings.setGridSize(validGrid);
+    else if (validGrid !== gridSize) settings.change({ gridSize: validGrid });
   };
 
   // Closing the dialog while typing keeps what was typed
@@ -444,7 +444,7 @@ function PlayerScreenSection({
           label="Show lighting on the player screen"
           note="The lights, shadows and darkness from the Walls tool or a Universal VTT map. Turn off on a slower computer: nothing is drawn then."
           checked={settings.showLighting}
-          onChange={settings.toggleLighting}
+          onChange={(showLighting) => settings.change({ showLighting })}
         />
       </div>
     </section>
@@ -461,7 +461,7 @@ function Check({
   label: string;
   note: string;
   checked: boolean;
-  onChange: () => void;
+  onChange: (checked: boolean) => void;
 }) {
   return (
     <label className="flex items-start gap-2.5 text-[13px] text-ink">
@@ -469,7 +469,7 @@ function Check({
         type="checkbox"
         aria-label={label}
         checked={checked}
-        onChange={onChange}
+        onChange={(event) => onChange(event.target.checked)}
         className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
       />
       <span>

@@ -14,9 +14,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AreaGrid,
   AreaShape,
-  AreaSquaresMode,
-  GridColor,
-  GridShown,
   GridStyle,
   EffectKind,
   HandoutMeta,
@@ -29,7 +26,6 @@ import type {
   MapView,
   MarkerColor,
   MediaType,
-  MovementRule,
   OptionalTool,
   PlayerScreenOption,
   Point,
@@ -59,6 +55,7 @@ import { useLightingSync } from './useLightingSync';
 import { blockingSegments, NO_DARKNESS } from '../lib/scene';
 import { DEFAULT_LIGHT, pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
 import { bindingFor, type Command } from '../lib/shortcuts';
+import type { Preferences } from '../lib/settings';
 import { cleanScreenText, MAX_SCREEN_TEXT, MAX_SCREEN_TEXTS } from '../lib/textScreen';
 import {
   clamp,
@@ -74,7 +71,6 @@ import {
 } from '../lib/geometry';
 import { deletesInLibrary, keyLabel, shortcutsPaused } from '../lib/platform';
 import { smallerVideoSize } from '../lib/video';
-import type { FrameColor } from '../lib/frameColors';
 import type { PingColor, PingTool } from '../lib/ping';
 import { parseBrightness, type TimeOfDay } from '../lib/timeOfDay';
 import {
@@ -283,86 +279,27 @@ export interface GmPlayerScreen {
 }
 
 /** The GM's settings that the toolbar and the Settings dialog change; saved as they change. */
-export interface GmSettings {
-  showLibrary: boolean;
+/** What changing a setting needs an action of its own for: more happens than saving it. */
+type SettingsWithAction = 'hiddenTools' | 'showLibrary' | 'showRulerToPlayers';
+
+export interface GmSettings extends Preferences {
+  /** Change some settings and save them */
+  change: (patch: Partial<Omit<Preferences, SettingsWithAction>>) => void;
   /** Brings the interface back first if it is hidden */
   toggleLibrary: () => void;
   /** Toolbar and panel hidden so the map fills the window; not saved, so the app always starts with them */
   interfaceHidden: boolean;
   toggleInterface: () => void;
-  /** Tools taken out of the tool rail, with their keys; what they put on maps stays */
-  hiddenTools: OptionalTool[];
   /** Hiding the current tool goes back to the View tool */
   toggleToolShown: (tool: OptionalTool) => void;
-  /** Where the map's grid is drawn: nowhere, on the player screen, or there and here too (View tool: Show grid) */
-  showGrid: GridShown;
   /** Off, then the player screen, then both windows, then off again */
   stepShowGrid: () => void;
-  /** How the map's grid is drawn in both windows (Grid tool); its opacity is set with setOpacity */
-  gridColor: GridColor;
-  setGridColor: (color: GridColor) => void;
-  gridOpacity: number;
-  /** Line width in screen pixels, 1 to 4 */
-  gridWidth: number;
-  setGridWidth: (width: number) => void;
-  /** Whether the squares each spell area covers are shown, over the areas or alone, for players too (Spells tool: Affected squares) */
-  areaSquares: AreaSquaresMode;
   /** Off, then the squares over the areas, then the squares alone, then off again */
   stepAreaSquares: () => void;
-  /** Whether the line at the bottom of the map says how the current tool works */
-  showToolHints: boolean;
-  toggleToolHints: () => void;
-  /** The wheel zooms the GM view, and Ctrl + wheel the player view: the other way round */
-  wheelZoomsView: boolean;
-  toggleWheelZoomsView: () => void;
-  /** Players see the frame dragged or zoomed only once the mouse is let go (or the wheel stops) */
-  moveViewOnRelease: boolean;
-  toggleMoveViewOnRelease: () => void;
-  /** Whether maps start fully fogged when they are added */
-  fogNewMaps: boolean;
-  toggleFogNewMaps: () => void;
-  /** How the Measure tool's Movement ruler counts diagonals */
-  movementRule: MovementRule;
-  setMovementRule: (rule: MovementRule) => void;
-  showRulerToPlayers: boolean;
+  /** Shows players the ruler on the map, or takes it away, at once */
   setShowRulerToPlayers: (show: boolean) => void;
-  /** How strongly markers, painted effects, spell areas and their squares show, 0.1 to 1 */
-  markerOpacity: number;
-  effectOpacity: number;
-  areaOpacity: number;
-  squareOpacity: number;
   /** Shows a new opacity at once; `save` once the slider is let go */
   setOpacity: (layer: OpacityLayer, value: number, save: boolean) => void;
-  /** How long the slideshow shows each picture */
-  slideshowSeconds: number;
-  setSlideshowSeconds: (seconds: number) => void;
-  /** Whether the blackout and slideshow show players a rule hint along the bottom */
-  showRuleHints: boolean;
-  toggleRuleHints: () => void;
-  /** Whether Universal VTT maps' lights and darkness are drawn on the player screen */
-  showLighting: boolean;
-  toggleLighting: () => void;
-  /** Whether the fog tools reveal and cover through windows; off, they stop at them */
-  fogThroughWindows: boolean;
-  toggleFogThroughWindows: () => void;
-  /** House rule: a cone always covers the square nearest its tip, outside the caster's */
-  coneTipSquare: boolean;
-  toggleConeTipSquare: () => void;
-  /** Players see a token move while the GM drags it; off, once it is let go */
-  liveTokenDrag: boolean;
-  toggleLiveTokenDrag: () => void;
-  /** The player screen's diagonal, for the true-scale grid; null when not set */
-  screenDiagonal: number | null;
-  setScreenDiagonal: (diagonal: number | null) => void;
-  /** The grid square size, in the same unit as the diagonal */
-  gridSize: number;
-  setGridSize: (size: number) => void;
-  /** Rotation for new maps and handouts taller than wide: 0, 90 or 270 */
-  portraitRotation: number;
-  setPortraitRotation: (rotation: number) => void;
-  /** Colour of the player view frame in the GM window */
-  frameColor: FrameColor;
-  setFrameColor: (color: FrameColor) => void;
 }
 
 /** The layers with an opacity setting. */
@@ -627,7 +564,6 @@ export function useGmController(): GmController {
     gridColor,
     gridOpacity,
     gridWidth,
-    showToolHints,
     wheelZoomsView,
     // The squares each spell area covers, over the areas or alone, in both windows
     areaSquares,
@@ -641,8 +577,6 @@ export function useGmController(): GmController {
     portraitRotation,
     frameColor,
     pingColor,
-    // Whether maps start fully fogged when added (the main process applies it)
-    fogNewMaps,
     // How strongly each layer shows; effects and spell areas on the player screen too
     markerOpacity,
     effectOpacity,
@@ -1970,16 +1904,11 @@ export function useGmController(): GmController {
     updateSettings({
       showGrid: GRID_SHOWN_MODES[(GRID_SHOWN_MODES.indexOf(showGrid) + 1) % GRID_SHOWN_MODES.length],
     });
-  const handleToggleToolHints = () => updateSettings({ showToolHints: !showToolHints });
-  const handleToggleWheelZoomsView = () => updateSettings({ wheelZoomsView: !wheelZoomsView });
-  const handleToggleMoveViewOnRelease = () => updateSettings({ moveViewOnRelease: !moveViewOnRelease });
   const handleStepAreaSquares = () =>
     updateSettings({
       areaSquares:
         AREA_SQUARES_MODES[(AREA_SQUARES_MODES.indexOf(areaSquares) + 1) % AREA_SQUARES_MODES.length],
     });
-  const handleToggleFogNewMaps = () => updateSettings({ fogNewMaps: !fogNewMaps });
-  const handleToggleRuleHints = () => updateSettings({ showRuleHints: !showRuleHints });
   // A line kept ready for the player screen, after the others; the same line twice is kept once
   const handleSaveText = (line: string) => {
     const text = cleanScreenText(line);
@@ -1995,11 +1924,7 @@ export function useGmController(): GmController {
     updateSettings({ screenTexts: [...screenTexts, { text, kill: false }] });
     return true;
   };
-  const handleToggleLighting = () => updateSettings({ showLighting: !showLighting });
-  const handleToggleFogThroughWindows = () => updateSettings({ fogThroughWindows: !fogThroughWindows });
-  const handleToggleConeTipSquare = () => updateSettings({ coneTipSquare: !coneTipSquare });
 
-  const handleMovementRuleChange = (rule: MovementRule) => updateSettings({ diagonalRule: rule });
   const handleOpacityChange = (layer: OpacityLayer, value: number, save: boolean) =>
     (save ? updateSettings : previewSettings)({ [layer]: value });
 
@@ -2453,94 +2378,18 @@ export function useGmController(): GmController {
   );
 
   const settingsActions = useHandlers({
+    change: updateSettings,
     toggleLibrary: handleToggleLibrary,
     toggleInterface: handleToggleInterface,
     toggleToolShown: handleToggleToolShown,
     stepShowGrid: handleStepShowGrid,
-    setGridColor: (color: GridColor) => updateSettings({ gridColor: color }),
-    setGridWidth: (width: number) => updateSettings({ gridWidth: width }),
-    toggleFogNewMaps: handleToggleFogNewMaps,
-    toggleToolHints: handleToggleToolHints,
-    toggleWheelZoomsView: handleToggleWheelZoomsView,
-    toggleMoveViewOnRelease: handleToggleMoveViewOnRelease,
     stepAreaSquares: handleStepAreaSquares,
-    setMovementRule: handleMovementRuleChange,
     setShowRulerToPlayers: handleShowRulerToPlayers,
     setOpacity: handleOpacityChange,
-    setSlideshowSeconds: (seconds: number) => updateSettings({ slideshowSeconds: seconds }),
-    toggleRuleHints: handleToggleRuleHints,
-    toggleLighting: handleToggleLighting,
-    toggleFogThroughWindows: handleToggleFogThroughWindows,
-    toggleConeTipSquare: handleToggleConeTipSquare,
-    toggleLiveTokenDrag: () => updateSettings({ liveTokenDrag: !liveTokenDrag }),
-    setScreenDiagonal: (diagonal: number | null) => updateSettings({ playerScreenDiagonal: diagonal }),
-    setGridSize: (size: number) => updateSettings({ gridSize: size }),
-    setPortraitRotation: (value: number) => updateSettings({ portraitRotation: value }),
-    setFrameColor: (color: FrameColor) => updateSettings({ frameColor: color }),
   });
   const settingsGroup = useMemo<GmSettings>(
-    () => ({
-      showLibrary,
-      interfaceHidden,
-      hiddenTools,
-      showGrid,
-      gridColor,
-      gridOpacity,
-      gridWidth,
-      showToolHints,
-      wheelZoomsView,
-      moveViewOnRelease,
-      areaSquares,
-      fogNewMaps,
-      movementRule,
-      showRulerToPlayers,
-      markerOpacity,
-      effectOpacity,
-      areaOpacity,
-      squareOpacity,
-      slideshowSeconds,
-      showRuleHints,
-      showLighting,
-      fogThroughWindows,
-      coneTipSquare,
-      liveTokenDrag,
-      screenDiagonal,
-      gridSize,
-      portraitRotation,
-      frameColor,
-      ...settingsActions,
-    }),
-    [
-      showLibrary,
-      interfaceHidden,
-      hiddenTools,
-      showGrid,
-      gridColor,
-      gridOpacity,
-      gridWidth,
-      showToolHints,
-      wheelZoomsView,
-      moveViewOnRelease,
-      areaSquares,
-      fogNewMaps,
-      movementRule,
-      showRulerToPlayers,
-      markerOpacity,
-      effectOpacity,
-      areaOpacity,
-      squareOpacity,
-      slideshowSeconds,
-      showRuleHints,
-      showLighting,
-      fogThroughWindows,
-      coneTipSquare,
-      liveTokenDrag,
-      screenDiagonal,
-      gridSize,
-      portraitRotation,
-      frameColor,
-      settingsActions,
-    ],
+    () => ({ ...settings, interfaceHidden, ...settingsActions }),
+    [settings, interfaceHidden, settingsActions],
   );
 
   // Nothing but actions, so always the same object
