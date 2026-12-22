@@ -44,6 +44,10 @@ All notable changes to this project are documented here. The format is based on
 - **Leaving a dark map** no longer shows it at full brightness while it fades out.
 - **Very small squares.** A grid of 2 to 4 pixels per square now shows for the
   players too, not only for the GM.
+- **The player screen starting up.** Fog that changes just as the player window opens
+  is no longer lost, and a map you leave and come back to very quickly no longer
+  stays hidden. A video map loaded during a blackout waits until it is lifted.
+- **A fog or effects change that can't be sent** to the players is reported.
 - **The selected wall** is let go when a new door cuts a wall, so Delete can't
   remove another one.
 - **Fog on the right map.** Reveal all, Cover all, undo and strokes made while

@@ -18,6 +18,7 @@
 // real one, would show players the whole map.
 
 import { useCallback, useRef, useState } from 'react';
+import { notify } from '../ui/notify';
 
 const MAX_HISTORY = 20;
 
@@ -179,7 +180,18 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
       changesRef.current += 1;
       drawnRef.current = true;
       enqueue(async () => {
-        const encoded = await state;
+        let encoded: LayerState;
+        try {
+          encoded = await state;
+        } catch (err) {
+          console.error('Could not encode the layer.', err);
+          notify(
+            'Players don’t see your last change to the fog or effects, and it isn’t saved. Your next change brings it along.',
+            'error',
+            { anchor: null },
+          );
+          return;
+        }
         const lost = optionsRef.current.canvasRef.current?.getContext('2d')?.isContextLost();
         if (encoded !== null && (lost || losses !== lossesRef.current)) {
           console.error('A change was dropped: the graphics driver restarted while it was encoded.');

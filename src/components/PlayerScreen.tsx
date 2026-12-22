@@ -121,17 +121,18 @@ export function PlayerScreen() {
   const mainRef = useRef<HTMLElement>(null);
   const fogCanvasRef = useRef<HTMLCanvasElement>(null);
   const mediaSizeRef = useRef<Size | null>(null);
-  // The latest snapshot for the current map. Kept, not consumed, so it can be
-  // re-applied when this window's copy of the map finishes loading: the
-  // snapshot often arrives first.
-  const latestFogRef = useRef<string | null>(null);
+  // The latest snapshot, for whichever map it names: it is drawn only on that
+  // one (latestFor). Kept, not consumed, so it can be applied again when this
+  // window's copy of the map finishes loading: the snapshot often arrives
+  // first, and in a window just opened even before the map's name.
+  const latestFogRef = useRef<FogSnapshot | null>(null);
   const currentMediaUrlRef = useRef<string | null>(null);
   // Snapshots decode asynchronously. Each gets a sequence number so a stale one
   // that finishes late is ignored.
   const snapshotSeqRef = useRef(0);
-  // Painted effects: the latest layer for the current map (null: none)
+  // Painted effects: the latest layer, kept in the same way
   const effectsCanvasRef = useRef<HTMLCanvasElement>(null);
-  const latestEffectsRef = useRef<string | null>(null);
+  const latestEffectsRef = useRef<EffectSnapshot | null>(null);
   const effectsSeqRef = useRef(0);
   // Lighting: the latest the GM window sent (for whichever map it names), and
   // the one drawn over the map on screen
@@ -145,6 +146,9 @@ export function PlayerScreen() {
   // The map rendered, which during a fade-out is still the old one, while
   // currentMediaUrlRef already names the one coming
   const shownMediaUrlRef = useRef<string | null>(null);
+  // Counts the maps rendered, as their key: one left and come back to before
+  // it was rendered must load again too, or it would stay hidden
+  const [mapCount, setMapCount] = useState(0);
 
   // ─── Fading through black ─────────────────────────────────────────────────
 
@@ -203,7 +207,8 @@ export function PlayerScreen() {
     applyLighting();
     void (async () => {
       // Hold let go on the same map: its fog and effects as they are now
-      if (latestFogRef.current) await applySnapshot(latestFogRef.current);
+      const fog = latestFor(latestFogRef.current);
+      if (fog) await applySnapshot(fog.dataUrl);
       else {
         const ctx = fogContext();
         if (ctx) fillMask(ctx, PLAYER_FOG_COLOR);
@@ -233,16 +238,15 @@ export function PlayerScreen() {
     }
   };
 
-  /**
-   * Whether a snapshot is for the map on screen. The main process sends
-   * only those, but one may still be on its way when the map changes.
-   */
+  /** Whether a message is for the map on screen, or for the one coming while the old one fades out. */
   const isShown = (mapId: string) => mediaUrlOf(mapId) === currentMediaUrlRef.current;
+  /** `message` if it is for that map: fog or effects of another one are never drawn. */
+  const latestFor = <T extends { mapId: string }>(message: T | null) =>
+    message && isShown(message.mapId) ? message : null;
 
-  const receiveSnapshot = ({ mapId, dataUrl }: FogSnapshot) => {
-    if (!isShown(mapId)) return;
-    latestFogRef.current = dataUrl;
-    void applySnapshot(dataUrl);
+  const receiveSnapshot = (snapshot: FogSnapshot) => {
+    latestFogRef.current = snapshot;
+    if (isShown(snapshot.mapId)) void applySnapshot(snapshot.dataUrl);
   };
 
   // ─── Painted effects (one snapshot per change, drawn under the fog) ──────
@@ -251,7 +255,7 @@ export function PlayerScreen() {
     const canvas = effectsCanvasRef.current;
     if (!canvas || fadingOut()) return;
     const seq = ++effectsSeqRef.current;
-    const dataUrl = latestEffectsRef.current;
+    const dataUrl = latestFor(latestEffectsRef.current)?.dataUrl;
     if (!dataUrl) {
       showLayer(canvas, null);
       return;
@@ -264,10 +268,9 @@ export function PlayerScreen() {
     }
   };
 
-  const receiveEffects = ({ mapId, dataUrl }: EffectSnapshot) => {
-    if (!isShown(mapId)) return;
-    latestEffectsRef.current = dataUrl;
-    void applyEffects();
+  const receiveEffects = (snapshot: EffectSnapshot) => {
+    latestEffectsRef.current = snapshot;
+    if (isShown(snapshot.mapId)) void applyEffects();
   };
 
   // ─── Lighting (drawn only when it, the map or the time of day changes) ────
@@ -289,13 +292,10 @@ export function PlayerScreen() {
   };
 
   const receiveState = (next: MapState) => {
-    // A different map: the stored snapshots belong to the old one
     if (next.mediaUrl !== currentMediaUrlRef.current) {
       currentMediaUrlRef.current = next.mediaUrl;
-      latestFogRef.current = null;
       // A snapshot of the old map still decoding must not draw on the new one
       snapshotSeqRef.current += 1;
-      latestEffectsRef.current = null;
       effectsSeqRef.current += 1;
       // Another map over the one on screen fades through black; no map at
       // all is a cut, so a map being removed lets go of its file at once
@@ -311,6 +311,7 @@ export function PlayerScreen() {
     setTokenDrag(null);
     if (next.mediaUrl !== shownMediaUrlRef.current) {
       shownMediaUrlRef.current = next.mediaUrl;
+      setMapCount((count) => count + 1);
       setRuler(null);
       // In the same render as the new map, so its image's load (handleMediaLoad)
       // always comes after: an effect could run after a cached image had loaded
@@ -349,7 +350,8 @@ export function PlayerScreen() {
     const ctx = canvas.getContext('2d', IN_MEMORY);
     if (ctx) fillMask(ctx, PLAYER_FOG_COLOR);
     void applyEffects();
-    if (latestFogRef.current) await applySnapshot(latestFogRef.current);
+    const fog = latestFor(latestFogRef.current);
+    if (fog) await applySnapshot(fog.dataUrl);
     if (fadeRef.current === 'black') startFadeIn();
   };
 
@@ -529,12 +531,13 @@ export function PlayerScreen() {
     const ctx = canvas.getContext('2d', IN_MEMORY);
     if (ctx) drawLighting(ctx, shownLighting, mediaSize, timeTint);
   }, [shownLighting, mediaSize, timeTint, mapMounted]);
+  // Also once it is there: under a blackout, it can come after its state
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     if (mapCovered) video.pause();
     else void video.play().catch(() => undefined);
-  }, [mapCovered, state.mediaUrl]);
+  }, [mapCovered, mapCount, mapMounted]);
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -594,7 +597,7 @@ export function PlayerScreen() {
           >
             {state.mediaType === 'video' ? (
               <video
-                key={state.mediaUrl}
+                key={mapCount}
                 ref={setVideo}
                 src={state.mediaUrl}
                 autoPlay
@@ -608,7 +611,7 @@ export function PlayerScreen() {
               />
             ) : (
               <img
-                key={state.mediaUrl}
+                key={mapCount}
                 src={state.mediaUrl}
                 alt=""
                 draggable={false}

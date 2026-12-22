@@ -8,13 +8,23 @@
 // Uses a scratch userData directory, so your real library is untouched.
 
 import { app, BrowserWindow, dialog, ipcMain, net, screen as displays } from 'electron';
-import '../dist-electron/main.js'; // must load before `ready` (registers the media protocol)
 import fs from 'node:fs';
 import path from 'node:path';
 import { checks } from './checks.mjs';
 import { driver, makePng, sleep, waitFor } from './app-driver.mjs';
 import { scratchDir } from './scratch-dir.mjs';
 import crypto from 'node:crypto';
+
+// Run just before the main process answers a player window that asks for
+// everything it should show, for a message that overtakes the answer
+let beforeSync = null;
+const handle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, handler) =>
+  handle(channel, (...args) => {
+    if (channel === 'player:requestSync') beforeSync?.();
+    return handler(...args);
+  });
+await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1952,6 +1962,33 @@ app.whenReady().then(async () => {
         (await waitFor(async () => (await playerFogAt(0.5, 0.5)) === 0)) === true &&
         (await playerFogAt(0.95, 0.95)) > 0,
     );
+    // One that arrives before the window knows which map it shows is kept for it
+    {
+      const [fog] = lastSent['fog:snapshot'];
+      beforeSync = () => player.webContents.send('fog:snapshot', fog);
+      player.webContents.reload();
+      await new Promise((resolve) => player.webContents.once('did-finish-load', resolve));
+      await waitFor(playerShowsMap);
+      check(
+        'fog that arrives while a player screen starts is shown',
+        fog.mapId === 'm_alpha' && (await waitFor(async () => (await playerFogAt(0.5, 0.5)) === 0)) === true,
+      );
+      beforeSync = null;
+      await waitFor(async () => (await playerEffectsWidth()) > 0);
+      // Another map and back before the window has drawn either
+      const state = lastPlayerState;
+      player.webContents.send('player:state', { ...state, blackout: true });
+      await waitFor(() => js(`!!document.querySelector('[aria-label="Blackout"]')`, player));
+      player.webContents.send('player:state', { ...state, blackout: true, mediaUrl: 'map-media://m_beta' });
+      player.webContents.send('player:state', { ...state, blackout: true });
+      player.webContents.send('player:state', state);
+      check('a map left and come back to at once is shown again', await waitFor(playerShowsMap));
+      check(
+        'with its own fog',
+        (await waitFor(async () => (await playerFogAt(0.5, 0.5)) === 0)) === true &&
+          (await playerFogAt(0.95, 0.95)) > 0,
+      );
+    }
     check('effects leave the fog alone', fogHash() === fogAfter);
     await press('z', { ctrlKey: true });
     check(
