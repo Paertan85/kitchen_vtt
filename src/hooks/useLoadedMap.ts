@@ -3,24 +3,37 @@
 //
 // Loading and unloading replace the whole object, so no per-map value can be
 // left over from the previous map: a new field gets its value from the
-// library entry in `loadedFrom`, or the type check fails. The player frame's
-// pan, the fog, the effects and the spell areas have their own owners and are
-// restored by loadMap in useGmController.
+// library entry in `loadedFrom`, or the type check fails. The fog, the effects
+// and the spell areas have their own owners and are restored by loadMap in
+// useGmController.
 
 import { useCallback, useState } from 'react';
-import type { FogRoom, MapEntryMeta, MapGrid, MapMarker, MapScene, MapToken, MediaType } from '../types/map';
+import type {
+  FogRoom,
+  MapEntryMeta,
+  MapGrid,
+  MapMarker,
+  MapPan,
+  MapScene,
+  MapToken,
+  MediaType,
+} from '../types/map';
 import type { Size } from '../lib/geometry';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, type TimeOfDay } from '../lib/timeOfDay';
 
 export interface LoadedMap {
   /** Library id, or null when no map is loaded */
   id: string | null;
+  /** The library entry it was loaded from, a new one for every load: what a change is compared with */
+  loadedFrom: MapEntryMeta | null;
   mediaUrl: string | null;
   mediaType: MediaType;
   /** Natural size of the media; null until it has loaded */
   mediaSize: Size | null;
   /** Player view zoom */
   zoom: number;
+  /** The player frame's top-left corner; null until the media has loaded */
+  pan: MapPan | null;
   rotation: number;
   mirrorHorizontal: boolean;
   mirrorVertical: boolean;
@@ -42,10 +55,12 @@ export interface LoadedMap {
 
 const NO_MAP: LoadedMap = {
   id: null,
+  loadedFrom: null,
   mediaUrl: null,
   mediaType: 'image',
   mediaSize: null,
   zoom: 1,
+  pan: null,
   rotation: 0,
   mirrorHorizontal: false,
   mirrorVertical: false,
@@ -62,10 +77,12 @@ const NO_MAP: LoadedMap = {
 /** A library entry, loaded from `mediaUrl`; its size follows once the media has loaded. */
 const loadedFrom = (meta: MapEntryMeta, mediaUrl: string, scene: MapScene | null): LoadedMap => ({
   id: meta.id,
+  loadedFrom: { ...meta },
   mediaUrl,
   mediaType: meta.mediaType,
   mediaSize: null,
   zoom: meta.zoom,
+  pan: null,
   rotation: meta.rotation,
   mirrorHorizontal: meta.mirrorHorizontal,
   mirrorVertical: meta.mirrorVertical,
@@ -105,6 +122,7 @@ export function useLoadedMap() {
     ),
     unload: useCallback(() => setMap(NO_MAP), []),
     setMediaSize: useCallback((size: Size) => set('mediaSize', size), [set]),
+    setPan: useCallback((pan: MapPan | null) => set('pan', pan), [set]),
     setZoom: useCallback((change: Change<number>) => set('zoom', change), [set]),
     setRotation: useCallback((rotation: number) => set('rotation', rotation), [set]),
     setMirrorHorizontal: useCallback((mirrored: boolean) => set('mirrorHorizontal', mirrored), [set]),

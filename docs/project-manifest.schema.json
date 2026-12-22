@@ -134,7 +134,7 @@
           "type": "object",
           "required": ["x", "y"],
           "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
-          "description": "Top-left corner of the player view, in pixels of the rotated map."
+          "description": "Top-left corner of the player view, in pixels of the rotated map. Left out: centred."
         },
         "rotation": { "$ref": "#/$defs/rotation" },
         "mirrorHorizontal": { "type": "boolean" },

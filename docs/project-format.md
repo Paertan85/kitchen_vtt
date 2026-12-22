@@ -199,28 +199,28 @@ All optional. They are only taken over when the library being imported into is e
 
 ### A map
 
-| Field              | Default         | Value                                                                                        |
-| ------------------ | --------------- | -------------------------------------------------------------------------------------------- |
-| `media`            | required        | Path of the image or video in the archive.                                                   |
-| `name`             | "Imported map"  | Shown in the library. Kitchen VTT keeps up to 80 characters.                                 |
-| `thumb`            | made from media | Path of a PNG thumbnail.                                                                     |
-| `fog`              | fully fogged    | Path of the PNG fog mask. See [Images](#images).                                             |
-| `effects`          | none            | Path of the PNG with painted effects. See [Images](#images).                                 |
-| `scene`            | none            | Path of a JSON file with walls, doors and lights. See [Scenes](#scenes).                     |
-| `width`, `height`  | measured        | The image's size in pixels, as shown (after its EXIF orientation).                           |
-| `mediaType`        | from the file   | `"image"` or `"video"`. Readers look at the file itself.                                     |
-| `zoom`             | `1`             | The player view's zoom: `1` shows one map pixel per screen pixel.                            |
-| `pan`              | `{"x":0,"y":0}` | The top-left corner of the player view: `{ "x": …, "y": … }`, in pixels of the map as shown. |
-| `rotation`         | `0`             | `0`, `90`, `180` or `270`, clockwise.                                                        |
-| `mirrorHorizontal` | `false`         | Flip left to right.                                                                          |
-| `mirrorVertical`   | `false`         | Flip top to bottom.                                                                          |
-| `grid`             | `null`          | The map's own grid, below. `null` until measured.                                            |
-| `circles`          | none            | Spell areas, below, at most 50. (Named after the first shape, the circle.)                   |
-| `rooms`            | none            | Fog rooms, below, at most 100. Only the GM sees them.                                        |
-| `markers`          | none            | Markers, below, at most 100. Only the GM sees them.                                          |
-| `tokens`           | none            | Tokens, below, at most 100, bottom first. Players see those that aren't hidden.              |
-| `timeOfDay`        | `"day"`         | `"day"`, `"dawn"`, `"dusk"` or `"night"`: dawn, dusk and night tint and darken the map.      |
-| `brightness`       | `1`             | How bright the player screen shows the map, `0.2` to `1`.                                    |
+| Field              | Default         | Value                                                                                                                                   |
+| ------------------ | --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `media`            | required        | Path of the image or video in the archive.                                                                                              |
+| `name`             | "Imported map"  | Shown in the library. Kitchen VTT keeps up to 80 characters.                                                                            |
+| `thumb`            | made from media | Path of a PNG thumbnail.                                                                                                                |
+| `fog`              | fully fogged    | Path of the PNG fog mask. See [Images](#images).                                                                                        |
+| `effects`          | none            | Path of the PNG with painted effects. See [Images](#images).                                                                            |
+| `scene`            | none            | Path of a JSON file with walls, doors and lights. See [Scenes](#scenes).                                                                |
+| `width`, `height`  | measured        | The image's size in pixels, as shown (after its EXIF orientation).                                                                      |
+| `mediaType`        | from the file   | `"image"` or `"video"`. Readers look at the file itself.                                                                                |
+| `zoom`             | `1`             | The player view's zoom: `1` shows one map pixel per screen pixel.                                                                       |
+| `pan`              | centred         | The top-left corner of the player view: `{ "x": …, "y": … }`, in pixels of the map as shown. Left out until the GM has placed the view. |
+| `rotation`         | `0`             | `0`, `90`, `180` or `270`, clockwise.                                                                                                   |
+| `mirrorHorizontal` | `false`         | Flip left to right.                                                                                                                     |
+| `mirrorVertical`   | `false`         | Flip top to bottom.                                                                                                                     |
+| `grid`             | `null`          | The map's own grid, below. `null` until measured.                                                                                       |
+| `circles`          | none            | Spell areas, below, at most 50. (Named after the first shape, the circle.)                                                              |
+| `rooms`            | none            | Fog rooms, below, at most 100. Only the GM sees them.                                                                                   |
+| `markers`          | none            | Markers, below, at most 100. Only the GM sees them.                                                                                     |
+| `tokens`           | none            | Tokens, below, at most 100, bottom first. Players see those that aren't hidden.                                                         |
+| `timeOfDay`        | `"day"`         | `"day"`, `"dawn"`, `"dusk"` or `"night"`: dawn, dusk and night tint and darken the map.                                                 |
+| `brightness`       | `1`             | How bright the player screen shows the map, `0.2` to `1`.                                                                               |
 
 ### grid
 

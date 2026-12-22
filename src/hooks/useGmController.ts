@@ -432,10 +432,19 @@ const ARROW_DIRECTIONS: Record<string, Point> = {
   ArrowDown: { x: 0, y: 1 },
 };
 
+/**
+ * Whether a map is viewed the same way. Its lists are replaced when they
+ * change, never edited, and a frame not placed yet (null) is no change.
+ */
+const sameView = (before: MapView, now: MapView) =>
+  (Object.keys(now) as (keyof MapView)[]).every((key) =>
+    key === 'pan'
+      ? !before.pan || !now.pan || (before.pan.x === now.pan.x && before.pan.y === now.pan.y)
+      : before[key] === now[key],
+  );
+
 /** Pan and fog to apply once the map being loaded has finished loading. */
 interface PendingRestore {
-  /** The load this belongs to; a newer load replaces it */
-  token: number;
   mapId: string;
   name: string;
   mediaType: MediaType;
@@ -492,10 +501,13 @@ export function useGmController(): GmController {
   const loadedMap = useLoadedMap();
   const {
     id: currentMapId,
+    loadedFrom,
     mediaUrl,
     mediaType,
     mediaSize,
     zoom,
+    // The player frame, moved once per animation frame while dragged (see applyPan)
+    pan,
     rotation,
     mirrorHorizontal,
     mirrorVertical,
@@ -511,6 +523,7 @@ export function useGmController(): GmController {
   const {
     setMediaSize,
     setZoom,
+    setPan,
     setRotation,
     setMirrorHorizontal,
     setMirrorVertical,
@@ -521,8 +534,9 @@ export function useGmController(): GmController {
     setTimeOfDay,
     setBrightness,
   } = loadedMap;
-  // The player frame, moved once per animation frame while dragged (see applyPan)
-  const [pan, setPan] = useState<MapPan | null>(null);
+  // The map loaded now, for work that waited for a file or a dialog meanwhile
+  const currentMapIdRef = useRef(currentMapId);
+  currentMapIdRef.current = currentMapId;
 
   // ─── Tools ──────────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<Tool>('view');
@@ -675,16 +689,11 @@ export function useGmController(): GmController {
   };
   const [dialog, setDialog] = useState<GmDialogs['open']>(null);
 
-  // Suppresses view saves while a map is being restored, so the restore can't
-  // overwrite what it is loading
-  const restoringRef = useRef(false);
   const pendingRestoreRef = useRef<PendingRestore | null>(null);
   // Bumped by every load and unload, so only the latest of quick loads applies
   const loadTokenRef = useRef(0);
-  // The load whose map is in place. Its restore ends the suppression: a load
-  // started since that never put its map in place (its file is missing)
-  // mustn't leave view saves off for the map that stays loaded.
-  const shownTokenRef = useRef(0);
+  // The map picked last, on screen or still on its way
+  const pickedMapRef = useRef<string | null>(null);
 
   const reloadLibrary = useCallback(async () => {
     let snapshot: LibrarySnapshot | null | undefined;
@@ -755,7 +764,7 @@ export function useGmController(): GmController {
         });
       }
     },
-    [api],
+    [api, setPan],
   );
 
   /** A drag of the frame, or a wheel zoom of it, begins: players keep their view until it ends. */
@@ -852,8 +861,12 @@ export function useGmController(): GmController {
     flushViewSave();
   }, [fogIdle, effectsIdle, whenSceneSaved, flushViewSave]);
 
+  // The view of the loaded map as loaded, or as last seen here
+  const lastViewRef = useRef<{ from: MapEntryMeta; view: MapView } | null>(null);
+  // Save the view when something in it changed. Loading a map changes nothing,
+  // and what the GM changes before its picture is there counts like any other.
   useEffect(() => {
-    if (!currentMapId || restoringRef.current) return;
+    if (!loadedFrom) return;
     const view: MapView = {
       zoom,
       pan,
@@ -867,14 +880,20 @@ export function useGmController(): GmController {
       timeOfDay,
       brightness,
     };
-    if (pendingViewSave.current) window.clearTimeout(pendingViewSave.current.timer);
+    const last = lastViewRef.current?.from === loadedFrom ? lastViewRef.current.view : loadedFrom;
+    lastViewRef.current = { from: loadedFrom, view: { ...view, pan: pan ?? last.pan } };
+    if (sameView(last, view)) return;
+    const { id } = loadedFrom;
+    const pending = pendingViewSave.current;
+    if (pending && pending.id !== id) flushViewSave();
+    else if (pending) window.clearTimeout(pending.timer);
     const timer = window.setTimeout(() => {
       pendingViewSave.current = null;
-      saveView(currentMapId, view);
+      saveView(id, view);
     }, VIEW_SAVE_DELAY_MS);
-    pendingViewSave.current = { id: currentMapId, view, timer };
+    pendingViewSave.current = { id, view, timer };
   }, [
-    currentMapId,
+    loadedFrom,
     zoom,
     pan,
     rotation,
@@ -887,6 +906,7 @@ export function useGmController(): GmController {
     timeOfDay,
     brightness,
     saveView,
+    flushViewSave,
   ]);
 
   // The change is still on screen, and kept by the main process to try again
@@ -930,8 +950,9 @@ export function useGmController(): GmController {
   const loadAreas = spellAreas.load;
   const loadMapState = loadedMap.load;
   const loadMap = useCallback(
-    async (meta: MapEntryMeta, options: { centerFrame?: boolean } = {}) => {
+    async (meta: MapEntryMeta) => {
       const token = ++loadTokenRef.current;
+      pickedMapRef.current = meta.id;
       // The last stroke reaches the disk before this map's fog is read back
       await settleSaves();
       // A map just added has fog saved too, unless it starts fully fogged
@@ -983,14 +1004,15 @@ export function useGmController(): GmController {
       // picture has loaded (handleMediaLoad), and stay so if it never does
       detachFog();
       detachEffects();
-      restoringRef.current = true;
-      shownTokenRef.current = token;
+      // Nor may the last map's frame, still waiting to be drawn, land on this one
+      if (panFrameRequest.current !== null) cancelAnimationFrame(panFrameRequest.current);
+      panFrameRequest.current = null;
+      panRef.current = null;
       pendingRestoreRef.current = {
-        token,
         mapId: meta.id,
         name: meta.name,
         mediaType: meta.mediaType,
-        pan: options.centerFrame ? null : meta.pan,
+        pan: meta.pan,
         fog: savedFog ?? null,
         effects: savedEffects ?? null,
       };
@@ -1016,17 +1038,15 @@ export function useGmController(): GmController {
       setMediaSize(size);
       await fog.initialize(restore.mapId, size, restore.fog);
       await effects.initialize(restore.mapId, size, restore.effects);
-      // Another map was put in place meanwhile; its restore ends the suppression
-      if (restore.token !== shownTokenRef.current) return;
-      restoringRef.current = false;
-      if (restore.mediaType === 'video') void adviseOnVideo(restore.mapId, restore.name, size);
+      // Unless another map was put in place meanwhile
+      if (restore.mediaType === 'video' && restore.mapId === currentMapIdRef.current)
+        void adviseOnVideo(restore.mapId, restore.name, size);
     },
-    [api, fog, effects, setMediaSize],
+    [api, fog, effects, setMediaSize, setPan],
   );
 
   const handleMediaError = useCallback(() => {
     pendingRestoreRef.current = null;
-    restoringRef.current = false;
     const name = maps.find((entry) => entry.id === currentMapId)?.name ?? 'this map';
     notify(`Couldn’t open “${name}”. The file may be damaged or in an unsupported format.`, 'error');
   }, [maps, currentMapId]);
@@ -1066,7 +1086,7 @@ export function useGmController(): GmController {
     if (!result) return;
     reportImport(result, 'map', anchor);
     await reloadLibrary();
-    if (result.firstMap) await loadMap(result.firstMap, { centerFrame: true });
+    if (result.firstMap) await loadMap(result.firstMap);
   };
 
   /**
@@ -1102,7 +1122,7 @@ export function useGmController(): GmController {
     }
     if (!result.firstMap) return;
     // With no map loaded, the first one added is, as with Add maps…
-    if (!currentMapId) await loadMap(result.firstMap, { centerFrame: true });
+    if (!currentMapIdRef.current) await loadMap(result.firstMap);
     else if (pasted) setSelectedMapId(result.firstMap.id);
   };
 
@@ -1142,9 +1162,8 @@ export function useGmController(): GmController {
   /** Show no map, in either window. */
   const unloadMap = () => {
     loadTokenRef.current += 1; // a load still reading its files must not apply
-    shownTokenRef.current = loadTokenRef.current; // nor one still restoring
+    pickedMapRef.current = null;
     pendingRestoreRef.current = null;
-    restoringRef.current = false;
     loadedMap.unload();
     applyPan(null, null);
     fog.release();
@@ -1164,7 +1183,9 @@ export function useGmController(): GmController {
       danger: true,
     });
     if (!confirmed) return;
-    const wasLoaded = id === currentMapId;
+    // Picked a moment ago, it may have come up behind the question, or still be on its way
+    const wasLoaded = id === currentMapIdRef.current;
+    if (id === pickedMapRef.current) loadTokenRef.current += 1;
     // Players can't be held on a map that is going: its file must be let go of
     if (held?.mapId === id) releaseHold();
     if (wasLoaded) {
@@ -1233,7 +1254,7 @@ export function useGmController(): GmController {
     if (leftOut.length > 0) notify(leftOut.join(' '), 'error', { anchor });
     const snapshot = await reloadLibrary();
     if (snapshot && result.settingsApplied) restoreSettings(snapshot.settings);
-    if (!currentMapId && result.firstMap) await loadMap(result.firstMap);
+    if (!currentMapIdRef.current && result.firstMap) await loadMap(result.firstMap);
   };
 
   const handleNewProject = async () => {
@@ -1506,8 +1527,10 @@ export function useGmController(): GmController {
     }
     if (!mediaSize || !viewportSize) return;
     // The player window takes its screen's shape, unless it is full screen already
+    const id = currentMapId;
     const resized = await api?.matchPlayerWindowToScreen();
-    if (!resized) return;
+    // The sizes below are of the map it was asked for
+    if (!resized || currentMapIdRef.current !== id) return;
     const map = orientedSize(mediaSize, rotation);
     const fitZoom = clampZoom(Math.max(resized.width / map.w, resized.height / map.h));
     const frame = { w: resized.width / fitZoom, h: resized.height / fitZoom };
@@ -1775,15 +1798,16 @@ export function useGmController(): GmController {
   };
 
   const saveGrid = async (next: MapGrid | null) => {
-    if (!currentMapId) return;
-    if (!(await api?.saveMapGrid(currentMapId, next))) {
+    const id = currentMapId;
+    if (!id) return;
+    if (!(await api?.saveMapGrid(id, next).catch(() => false))) {
       notify('Couldn’t save the grid.', 'error');
       return;
     }
+    setMaps((entries) => entries.map((entry) => (entry.id === id ? { ...entry, grid: next } : entry)));
+    // Another map came up while it was saved: the grid isn't that one's
+    if (currentMapIdRef.current !== id) return;
     setGrid(next);
-    setMaps((entries) =>
-      entries.map((entry) => (entry.id === currentMapId ? { ...entry, grid: next } : entry)),
-    );
     const after = next ? afterGridRef.current : null;
     setCalibration(null);
     notify(next ? 'Grid saved for this map' : 'Grid removed from this map');

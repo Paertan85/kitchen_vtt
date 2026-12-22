@@ -44,6 +44,13 @@ All notable changes to this project are documented here. The format is based on
 - **Leaving a dark map** no longer shows it at full brightness while it fades out.
 - **Very small squares.** A grid of 2 to 4 pixels per square now shows for the
   players too, not only for the GM.
+- **Changing a map while it loads.** A map turned, zoomed or otherwise changed before
+  its picture is there keeps the change; it used to be forgotten unless you changed
+  something else later. Just opening a map no longer saves it again.
+- **Several maps added at once** all open with the player frame in the middle, not only
+  the first one.
+- **Quick map switches.** A grid you save just before switching no longer shows on the
+  map you switch to, and a map you remove while it loads no longer comes up.
 - **The player screen starting up.** Fog that changes just as the player window opens
   is no longer lost, and a map you leave and come back to very quickly no longer
   stays hidden. A video map loaded during a blackout waits until it is lifted.

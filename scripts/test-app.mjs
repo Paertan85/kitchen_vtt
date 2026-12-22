@@ -15,14 +15,14 @@ import { driver, makePng, sleep, waitFor } from './app-driver.mjs';
 import { scratchDir } from './scratch-dir.mjs';
 import crypto from 'node:crypto';
 
-// Run just before the main process answers a player window that asks for
-// everything it should show, for a message that overtakes the answer
-let beforeSync = null;
+// By channel: run before the main process answers a request, with what came
+// with it, to count one, keep one waiting or let a message overtake its answer
+const beforeAnswer = {};
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, handler) =>
-  handle(channel, (...args) => {
-    if (channel === 'player:requestSync') beforeSync?.();
-    return handler(...args);
+  handle(channel, async (event, ...args) => {
+    await beforeAnswer[channel]?.(...args);
+    return handler(event, ...args);
   });
 await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
 
@@ -1965,7 +1965,7 @@ app.whenReady().then(async () => {
     // One that arrives before the window knows which map it shows is kept for it
     {
       const [fog] = lastSent['fog:snapshot'];
-      beforeSync = () => player.webContents.send('fog:snapshot', fog);
+      beforeAnswer['player:requestSync'] = () => player.webContents.send('fog:snapshot', fog);
       player.webContents.reload();
       await new Promise((resolve) => player.webContents.once('did-finish-load', resolve));
       await waitFor(playerShowsMap);
@@ -1973,7 +1973,7 @@ app.whenReady().then(async () => {
         'fog that arrives while a player screen starts is shown',
         fog.mapId === 'm_alpha' && (await waitFor(async () => (await playerFogAt(0.5, 0.5)) === 0)) === true,
       );
-      beforeSync = null;
+      delete beforeAnswer['player:requestSync'];
       await waitFor(async () => (await playerEffectsWidth()) > 0);
       // Another map and back before the window has drawn either
       const state = lastPlayerState;
@@ -5026,6 +5026,117 @@ app.whenReady().then(async () => {
       );
     } finally {
       dialog.showOpenDialog = showOpenDialog;
+    }
+
+    // Loading: only what the GM changes is saved, and a map picked while
+    // something still waits for the one before gets none of it
+    {
+      const current = () => readIndex().settings.currentMapId;
+      const saved = (id) => readIndex().maps.find((m) => m.id === id);
+      const shows = async (name, width) =>
+        (await waitFor(async () => saved(current())?.name === name && (await fogWidth()) === width)) === true;
+      /** Keep requests on a channel waiting until the function it returns is called. */
+      const keepWaiting = (channel) => {
+        let release;
+        const gate = new Promise((resolve) => (release = resolve));
+        let reached = false;
+        beforeAnswer[channel] = () => {
+          reached = true;
+          return gate;
+        };
+        return {
+          reached: () => waitFor(() => reached),
+          release: () => {
+            delete beforeAnswer[channel];
+            release();
+          },
+        };
+      };
+      const newest = saved(current());
+      const views = [];
+      beforeAnswer['library:saveMapView'] = (id) => void views.push(id);
+      const loaded = await shows(newest.name, 400);
+      await loadMap('Beta');
+      const beta = await shows('Beta', 800);
+      await loadMap(newest.name);
+      const back = await shows(newest.name, 400);
+      // A pause, not a wait: the check is that nothing is saved
+      await sleep(900);
+      check(
+        'loading maps saves nothing on them',
+        loaded && beta && back && views.length === 0,
+        JSON.stringify(views),
+      );
+      delete beforeAnswer['library:saveMapView'];
+      const [panX, panY] = lastSent['viewport:pan'];
+      const centre = [(400 - lastViewportSize[0]) / 2, (300 - lastViewportSize[1]) / 2];
+      check(
+        'an added map keeps opening with the player frame in its middle until the GM moves it',
+        saved(newest.id).pan === null && Math.hypot(panX - centre[0], panY - centre[1]) < 1,
+        JSON.stringify({ stored: saved(newest.id).pan, sent: [panX, panY], centre }),
+      );
+
+      // Zoomed in the step that puts the map in place, before its picture and fog are there
+      const zoomBefore = saved('m_beta').zoom;
+      await js(
+        `new MutationObserver((records, observer) => {
+          if (!document.querySelector('main img[src="map-media://m_beta"]')) return;
+          observer.disconnect();
+          window.__fogWidthThen = document.querySelector('canvas[aria-label="Fog of war"]')?.width ?? 0;
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, cancelable: true }));
+        }).observe(document.querySelector('main'), { subtree: true, childList: true, attributes: true });`,
+      );
+      await loadMap('Beta');
+      await shows('Beta', 800);
+      check(
+        'a change made while a map loads is saved',
+        (await waitFor(() => saved('m_beta').zoom > zoomBefore)) === true,
+        JSON.stringify({ zoomBefore, zoom: saved('m_beta').zoom, fog: await js('window.__fogWidthThen') }),
+      );
+
+      // Beta's grid still being saved as another map comes up
+      const gridBefore = saved('m_beta').grid;
+      await click('[aria-label="Menu"]');
+      await sleep(100);
+      await clickText('Set map grid…');
+      await waitFor(() => js(`!!document.querySelector('[aria-label="Grid calibration"]')`));
+      const grid = keepWaiting('library:saveMapGrid');
+      await clickText('Save grid');
+      const asked = await grid.reached();
+      await loadMap(newest.name);
+      await shows(newest.name, 400);
+      grid.release();
+      await sleep(300);
+      await press('g');
+      check(
+        'a grid saved as another map comes up isn’t shown on that one',
+        !!gridBefore &&
+          asked === true &&
+          (await waitFor(() => js(`document.body.textContent.includes('This map has no grid yet.')`))) ===
+            true,
+      );
+      await press('v');
+
+      // Removed while its files are still being read
+      const known = readIndex().maps.length;
+      const files = keepWaiting('library:loadMapFog');
+      await loadMap('Delta');
+      const reading = await files.reached();
+      await click(`[aria-label="Options for Delta"]`);
+      await sleep(200);
+      await clickText('Remove…');
+      await waitFor(() => js(`!!document.querySelector('[role="dialog"]')`));
+      await js(
+        `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Remove').click()`,
+      );
+      await waitFor(() => readIndex().maps.length === known - 1);
+      files.release();
+      await sleep(500);
+      check(
+        'a map removed while it loads doesn’t come up',
+        reading === true && !saved('m_delta') && current() === newest.id && (await fogWidth()) === 400,
+        JSON.stringify({ current: saved(current())?.name, fog: await fogWidth() }),
+      );
     }
 
     // Fill screen: a player window that isn't full screen takes the shape of

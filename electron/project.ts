@@ -14,6 +14,7 @@ import type {
   TokenMeta,
   LibrarySettings,
   MapEntryMeta,
+  MapPan,
   ProjectImportSummary,
 } from '../src/types/map';
 import type { AreaReport } from '../src/lib/areas';
@@ -105,7 +106,9 @@ interface ProjectArea extends SpellArea {
  * export can't leave out one added later. Readers fill in what a file lacks,
  * and older ones ignore what they don't know.
  */
-interface ProjectMapRecord extends Omit<MapValues, 'circles' | 'tokens'> {
+interface ProjectMapRecord extends Omit<MapValues, 'circles' | 'tokens' | 'pan'> {
+  /** Left out until the player frame has been placed */
+  pan?: MapPan;
   name: string;
   mediaType: MapEntryMeta['mediaType'];
   width: number;
@@ -249,7 +252,7 @@ export async function exportProject(
       width: map.width,
       height: map.height,
       zoom: map.zoom,
-      pan: map.pan,
+      ...(map.pan ? { pan: map.pan } : {}),
       rotation: map.rotation,
       mirrorHorizontal: map.mirrorHorizontal,
       mirrorVertical: map.mirrorVertical,

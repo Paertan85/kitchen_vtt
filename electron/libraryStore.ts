@@ -467,10 +467,10 @@ const finiteOr = (value: unknown, fallback: number) =>
  */
 export function mapValuesFrom(raw: Record<string, unknown>, areas?: AreaReport): MapValues {
   const zoom = finiteOr(raw.zoom, 1);
-  const pan = raw.pan && typeof raw.pan === 'object' ? (raw.pan as Record<string, unknown>) : {};
+  const pan = raw.pan && typeof raw.pan === 'object' ? (raw.pan as Record<string, unknown>) : null;
   return {
     zoom: zoom > 0 ? zoom : 1,
-    pan: { x: finiteOr(pan.x, 0), y: finiteOr(pan.y, 0) },
+    pan: pan && { x: finiteOr(pan.x, 0), y: finiteOr(pan.y, 0) },
     rotation: normalizeRotation(finiteOr(raw.rotation, 0)),
     mirrorHorizontal: raw.mirrorHorizontal === true,
     mirrorVertical: raw.mirrorVertical === true,

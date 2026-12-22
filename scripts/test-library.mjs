@@ -1288,6 +1288,11 @@ app.whenReady().then(async () => {
     // Effects: optional per-map layer, saved as PNG, removed again with null
     const effectsUrl = `data:image/png;base64,${makePng({ width: 32, height: 32, rgb: [255, 100, 20] }).toString('base64')}`;
     check('a map starts without effects', (await lib.loadMapEffects(c.id)) === null);
+    check(
+      'and without a place for the player frame, so it opens centred',
+      c.pan === null,
+      JSON.stringify(c.pan),
+    );
     check('saveMapEffects stores a PNG', (await lib.saveMapEffects(c.id, effectsUrl)) === true);
     check('effects reload losslessly', (await lib.loadMapEffects(c.id)) === effectsUrl);
     check(

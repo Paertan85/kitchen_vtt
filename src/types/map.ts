@@ -387,7 +387,8 @@ export interface MapEntryMeta {
   width: number;
   height: number;
   zoom: number;
-  pan: MapPan;
+  /** Null until the player frame has been placed: the map opens with it centred */
+  pan: MapPan | null;
   rotation: number;
   mirrorHorizontal: boolean;
   mirrorVertical: boolean;
