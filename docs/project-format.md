@@ -185,7 +185,7 @@ Positions and sizes use these units:
 | `requires`   | no       | Features a reader must have. Leave it out unless you need it: see [Compatibility](#compatibility). |
 | `extensions` | no       | Your own data: see [Compatibility](#compatibility).                                                |
 
-\* At least one map or handout.
+\* At least one map, handout or token picture.
 
 ### settings
 
@@ -338,7 +338,7 @@ Anything malformed is left out. Readers without scenes ignore the file.
 
 ### Limits
 
-Kitchen VTT reads up to 10,000 maps and 10,000 handouts, a manifest of up to 16 MB, fog masks, effects and thumbnails of up to 64 MB each, and up to 100,000 files in the archive. It refuses a project that needs more disk space than is free.
+Kitchen VTT reads up to 10,000 maps, 10,000 handouts and 10,000 token pictures, a manifest of up to 16 MB, fog masks, effects and thumbnails of up to 64 MB each, and up to 100,000 files in the archive. It refuses a project that needs more disk space than is free.
 
 ## How Kitchen VTT reads a file
 

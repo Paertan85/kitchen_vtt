@@ -127,6 +127,9 @@ const nameFromPath = (sourcePath: string) =>
     .replace(/\.[^.]+$/, '')
     .slice(0, MAX_NAME_LENGTH);
 
+/** What was added isn't listed, so its folder, perhaps with a large video, goes at once. */
+const dropFolder = (dir: string) => fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+
 export async function addHandout(sourcePath: string): Promise<HandoutMeta | null> {
   const header = await readHeader(sourcePath, HEADER_BYTES);
   const ext = detectExt(header);
@@ -138,22 +141,27 @@ export async function addHandout(sourcePath: string): Promise<HandoutMeta | null
   const id = newId(HANDOUT_ID_PREFIX);
   const dir = handoutDir(id);
   await fs.mkdir(dir, { recursive: true });
-  await fs.copyFile(sourcePath, path.join(dir, `image.${ext}`));
-  if (thumb) await fs.writeFile(path.join(dir, 'thumb.png'), thumb);
+  try {
+    await fs.copyFile(sourcePath, path.join(dir, `image.${ext}`));
+    if (thumb) await fs.writeFile(path.join(dir, 'thumb.png'), thumb);
 
-  const handout: HandoutMeta = {
-    id,
-    name: nameFromPath(sourcePath),
-    width: size.width,
-    height: size.height,
-    rotation: 0,
-    addedAt: Date.now(),
-  };
-  await mutateIndex((index) => {
-    handout.rotation = rotationForNew(size, index.settings);
-    index.handouts.push(handout);
-  });
-  return handout;
+    const handout: HandoutMeta = {
+      id,
+      name: nameFromPath(sourcePath),
+      width: size.width,
+      height: size.height,
+      rotation: 0,
+      addedAt: Date.now(),
+    };
+    await mutateIndex((index) => {
+      handout.rotation = rotationForNew(size, index.settings);
+      index.handouts.push(handout);
+    });
+    return handout;
+  } catch (err) {
+    await dropFolder(dir);
+    throw err;
+  }
 }
 
 export async function rotateHandout(id: unknown, rotation: unknown): Promise<boolean> {
@@ -529,37 +537,42 @@ export async function addMap(sourcePath: string): Promise<MapEntryMeta | null> {
   const dir = mapDir(id);
   await fs.mkdir(dir, { recursive: true });
 
-  const mediaPath = path.join(dir, `image.${ext}`);
-  await fs.copyFile(sourcePath, mediaPath);
+  try {
+    const mediaPath = path.join(dir, `image.${ext}`);
+    await fs.copyFile(sourcePath, mediaPath);
 
-  // Decode straight from disk rather than buffering the whole file in JS; a
-  // video's size comes from its track header
-  const probe =
-    ext === 'webm' ? { size: readVideoSize(header), thumb: null } : probeImage(mediaPath, header, ext);
-  const size = probe.size ?? { width: 0, height: 0 };
-  const { thumb } = probe;
-  if (thumb) await fs.writeFile(path.join(dir, 'thumb.png'), thumb);
+    // Decode straight from disk rather than buffering the whole file in JS; a
+    // video's size comes from its track header
+    const probe =
+      ext === 'webm' ? { size: readVideoSize(header), thumb: null } : probeImage(mediaPath, header, ext);
+    const size = probe.size ?? { width: 0, height: 0 };
+    const { thumb } = probe;
+    if (thumb) await fs.writeFile(path.join(dir, 'thumb.png'), thumb);
 
-  const entry: MapEntryMeta = {
-    id,
-    name: nameFromPath(sourcePath),
-    mediaType: ext === 'webm' ? 'video' : 'image',
-    width: size.width,
-    height: size.height,
-    hasFog: false,
-    ...mapValuesFrom({}),
-    // A grid its file or folder name gives, such as "Saltmarsh (170x140).jpg"
-    grid: gridFromPath(sourcePath, size),
-    addedAt: Date.now(),
-  };
-  await mutateIndex(async (index) => {
-    entry.rotation = rotationForNew(size, index.settings);
-    // A map without a fog mask starts fully fogged. Unless the GM asked for
-    // that (Settings: Cover new maps in fog), it gets a mask that hides nothing.
-    if (!index.settings.fogNewMaps) entry.hasFog = await saveRevealedFog(dir);
-    index.maps.push(entry);
-  });
-  return entry;
+    const entry: MapEntryMeta = {
+      id,
+      name: nameFromPath(sourcePath),
+      mediaType: ext === 'webm' ? 'video' : 'image',
+      width: size.width,
+      height: size.height,
+      hasFog: false,
+      ...mapValuesFrom({}),
+      // A grid its file or folder name gives, such as "Saltmarsh (170x140).jpg"
+      grid: gridFromPath(sourcePath, size),
+      addedAt: Date.now(),
+    };
+    await mutateIndex(async (index) => {
+      entry.rotation = rotationForNew(size, index.settings);
+      // A map without a fog mask starts fully fogged. Unless the GM asked for
+      // that (Settings: Cover new maps in fog), it gets a mask that hides nothing.
+      if (!index.settings.fogNewMaps) entry.hasFog = await saveRevealedFog(dir);
+      index.maps.push(entry);
+    });
+    return entry;
+  } catch (err) {
+    await dropFolder(dir);
+    throw err;
+  }
 }
 
 /**
@@ -612,8 +625,8 @@ async function addUvttMap(sourcePath: string): Promise<MapEntryMeta | null> {
     });
     return entry;
   } catch (err) {
-    // Nothing is listed yet: the folder goes, and the file is reported as skipped
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    await dropFolder(dir);
+    // The file is reported as skipped
     if (err instanceof UvttError) return null;
     throw err;
   }

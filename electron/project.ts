@@ -726,9 +726,9 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       return !!png;
     };
 
-    /** Copy a map's walls, doors and lights, checked; false if it has none worth keeping. */
+    /** Copy a map's walls, doors and lights, checked: null if it has none, false if they can't be read. */
     const copyScene = async (ref: unknown, dest: string) => {
-      if (ref === undefined || ref === null) return false;
+      if (ref === undefined || ref === null) return null;
       const bytes = await source.read(ref, MAX_SIDECAR_BYTES);
       if (!bytes) return false;
       let scene;
@@ -737,7 +737,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       } catch {
         return false;
       }
-      if (!sceneHasContent(scene)) return false;
+      if (!sceneHasContent(scene)) return null;
       await fs.writeFile(dest, JSON.stringify(scene));
       return true;
     };
@@ -746,6 +746,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
     let skipped = 0;
     let fogLeftOut = 0;
     let effectsLeftOut = 0;
+    let scenesLeftOut = 0;
     const areas: AreaReport = { leftOut: 0, restyled: 0 };
 
     // Token pictures first, so the maps' tokens can name their new ids
@@ -802,6 +803,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       // Optional field: files from before effects existed simply have none
       if ((await copyLayer(record.effects, path.join(dir, 'effects.png'))) === false) effectsLeftOut += 1;
       const hasScene = await copyScene(record.scene, path.join(dir, 'scene.json'));
+      if (hasScene === false) scenesLeftOut += 1;
       newMaps.push({
         id,
         name: cleanName(record.name, 'Imported map'),
@@ -878,6 +880,7 @@ export async function importProject(sourcePath: string): Promise<ProjectImportSu
       areasRestyled: areas.restyled,
       fogLeftOut,
       effectsLeftOut,
+      scenesLeftOut,
       settingsApplied,
       firstMap: newMaps[0] ?? null,
     };

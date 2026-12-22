@@ -1731,6 +1731,28 @@ app.whenReady().then(async () => {
       JSON.stringify(cutFog),
     );
 
+    const withScene = (scene) => async (name) =>
+      lib.importProject(
+        await fixture(
+          name,
+          await makeZip({
+            'manifest.json': {
+              ...forkManifest,
+              maps: [{ name: 'Walls', media: 'maps/1/media.png', scene: 'maps/1/scene.json' }],
+            },
+            'maps/1/media.png': mapPng,
+            'maps/1/scene.json': scene,
+          }),
+        ),
+      );
+    const cutScene = await withScene('{"walls": [[0, 0,')('cut-scene.minivtt');
+    const emptyScene = await withScene({ walls: [], doors: [], lights: [] })('empty-scene.minivtt');
+    check(
+      'walls that can’t be read are counted for the GM; a map with none is not',
+      cutScene.scenesLeftOut === 1 && !cutScene.firstMap?.hasScene && emptyScene.scenesLeftOut === 0,
+      JSON.stringify({ cut: cutScene.scenesLeftOut, empty: emptyScene.scenesLeftOut }),
+    );
+
     const needsFeature = await rejects(
       'needs-feature.minivtt',
       await makeZip({
@@ -2644,6 +2666,20 @@ app.whenReady().then(async () => {
     check(
       'nothing is saved over an unreadable index',
       saveRefused && (await fs.stat(unreadable)).isDirectory(),
+    );
+    // What was copied of a map or handout that can't be listed goes again
+    const folders = async () => {
+      const inLibrary = await fs.readdir(path.join(tmp, 'library'));
+      const handouts = await fs.readdir(path.join(tmp, 'library', 'handouts')).catch(() => []);
+      return [...inLibrary, ...handouts].filter((name) => /^[mh]_/.test(name)).length;
+    };
+    const foldersBefore = await folders();
+    const picture = await fixture('refused.png', mapPng);
+    const refusedAdds = await Promise.allSettled([lib.addMap(picture), lib.addHandout(picture)]);
+    check(
+      'a map or handout that can’t be listed leaves no folder behind',
+      refusedAdds.every((add) => add.status === 'rejected') && (await folders()) === foldersBefore,
+      JSON.stringify({ added: refusedAdds.map((add) => add.status), foldersBefore, now: await folders() }),
     );
     const stillKept = await leftover('m_unlisted_unreadable');
     await lib.removeLeftovers();

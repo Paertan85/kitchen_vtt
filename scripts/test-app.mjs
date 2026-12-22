@@ -7,7 +7,7 @@
 //
 // Uses a scratch userData directory, so your real library is untouched.
 
-import { app, BrowserWindow, dialog, ipcMain, net, screen as displays } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, screen as displays } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checks } from './checks.mjs';
@@ -5214,6 +5214,14 @@ app.whenReady().then(async () => {
       await sleep(100);
       await clickText('Set map grid…');
       await waitFor(() => js(`!!document.querySelector('[aria-label="Grid calibration"]')`));
+      await clickText('Type size');
+      await sleep(100);
+      await js(`(() => {
+        const input = document.querySelector('[aria-label="Set the map grid"] input[aria-label="Squares across"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '20');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await sleep(100);
       const grid = keepWaiting('library:saveMapGrid');
       await clickText('Save grid');
       const asked = await grid.reached();
@@ -5468,6 +5476,30 @@ app.whenReady().then(async () => {
           return null;
         }
       };
+      // Ctrl+R waits for a stroke still being encoded, as closing and quitting do
+      {
+        const before = await waitFor(fogFileHash);
+        await press('f');
+        await sleep(200);
+        await clickText('Brush');
+        await sleep(100);
+        await js(`(() => { const real = window.createImageBitmap;
+          window.createImageBitmap = (...args) => new Promise((r) => setTimeout(r, 800)).then(() => real.apply(window, args)); })()`);
+        await drag(await centerOf('canvas[aria-label="Fog of war"]'), 0, 40);
+        const reloaded = new Promise((resolve) => main.webContents.once('did-finish-load', resolve));
+        Menu.getApplicationMenu()
+          .items[0].submenu.items.find((item) => item.label === 'Reload')
+          .click();
+        await reloaded;
+        check(
+          'a fog stroke still being encoded is saved before Ctrl+R reloads the window',
+          !!before && (await waitFor(() => fogFileHash() !== before)) === true,
+        );
+        await waitFor(() =>
+          js(`(document.querySelector('canvas[aria-label="Fog of war"]')?.width ?? 0) > 0`),
+        );
+        await sleep(600);
+      }
       let fogAtExit = 'unread';
       const atExit = new Promise((resolve) =>
         app.once('will-quit', (event) => {

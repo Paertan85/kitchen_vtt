@@ -604,6 +604,8 @@ export interface ProjectImportSummary {
   fogLeftOut: number;
   /** Maps whose painted effects couldn't be read */
   effectsLeftOut: number;
+  /** Maps whose walls, doors and lights couldn't be read */
+  scenesLeftOut: number;
   /** Whether the file's player screen settings were adopted (only into an empty library) */
   settingsApplied: boolean;
   /** The first imported map, so the GM window can open it if nothing is loaded */

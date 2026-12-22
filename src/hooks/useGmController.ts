@@ -1250,6 +1250,8 @@ export function useGmController(): GmController {
         `The fog of ${plural(result.fogLeftOut, 'map')} couldn’t be read, so ${result.fogLeftOut === 1 ? 'it starts' : 'they start'} fully fogged.`,
       result.effectsLeftOut > 0 &&
         `The painted effects of ${plural(result.effectsLeftOut, 'map')} couldn’t be read.`,
+      result.scenesLeftOut > 0 &&
+        `The walls, doors and lights of ${plural(result.scenesLeftOut, 'map')} couldn’t be read.`,
     ].filter(Boolean);
     if (leftOut.length > 0) notify(leftOut.join(' '), 'error', { anchor });
     const snapshot = await reloadLibrary();
@@ -2434,10 +2436,8 @@ export function useGmController(): GmController {
     chooseSlideshowFolder: () => void overlays.chooseSlideshowFolder(),
     revealSlideshowFolder: () => void overlays.revealSlideshowFolder(),
     toggleFullScreen: () => void api?.toggleFullScreen(),
-    reload: async () => {
-      await settleSaves();
-      api?.reloadWindow();
-    },
+    // The main process has the window send its saves first
+    reload: () => api?.reloadWindow(),
     toggleDevTools: () => api?.toggleDevTools(),
     // The main process has the window send its saves first
     quit: () => api?.quitApp(),

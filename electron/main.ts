@@ -189,22 +189,25 @@ function createGmWindow() {
 
 // The GM window encodes a fog or effects change before sending it here, and
 // a window that closes mid-encode loses it. So before it closes, by its close
-// button, the system's quit (Cmd+Q, the dock) or the app's own Quit, it is
-// asked to send what it still has, and closes once it has answered.
+// button, the system's quit (Cmd+Q, the dock) or the app's own Quit, or
+// reloads, it is asked to send what it still has, and goes on once it has
+// answered.
 
 /** How long a GM window that doesn't answer may hold up closing. */
 const GM_SETTLE_TIMEOUT_MS = 5000;
 
 /** Set once the GM window has sent everything it had: it may then close. */
 let gmSettled = false;
-/** What to do once it has: close it, or quit the app. Null while not asked. */
-let afterGmSettled: 'close' | 'quit' | null = null;
+/** What to do once it has, from the least to the most: a quit asked for while closing still quits. */
+const AFTER_SETTLED = ['reload', 'close', 'quit'] as const;
+type AfterSettled = (typeof AFTER_SETTLED)[number];
+/** Null while not asked */
+let afterGmSettled: AfterSettled | null = null;
 let gmSettleTimer: NodeJS.Timeout | null = null;
 
-function settleGmWindow(then: 'close' | 'quit') {
-  const asked = afterGmSettled !== null;
-  // A quit asked for while closing still quits
-  if (afterGmSettled !== 'quit') afterGmSettled = then;
+function settleGmWindow(then: AfterSettled) {
+  const asked = afterGmSettled;
+  if (!asked || AFTER_SETTLED.indexOf(then) > AFTER_SETTLED.indexOf(asked)) afterGmSettled = then;
   if (asked) return;
   // A page still loading, or one that has crashed, has nothing to send
   if (!isOpen(gmWindow) || gmWindow.webContents.isLoading() || gmWindow.webContents.isCrashed()) {
@@ -219,11 +222,22 @@ function gmWindowSettled() {
   if (afterGmSettled === null) return;
   if (gmSettleTimer) clearTimeout(gmSettleTimer);
   gmSettleTimer = null;
-  gmSettled = true;
   const then = afterGmSettled;
   afterGmSettled = null;
+  if (then === 'reload') {
+    if (isOpen(gmWindow)) gmWindow.webContents.reload();
+    return;
+  }
+  gmSettled = true;
   if (then === 'quit') app.quit();
   else if (isOpen(gmWindow)) gmWindow.close();
+}
+
+/** Reload a window (Ctrl+R, Menu → Reload): the GM window once its last changes are on their way to disk. */
+function reloadWindow(window: BrowserWindow | null) {
+  if (!isOpen(window)) return;
+  if (window === gmWindow) settleGmWindow('reload');
+  else window.webContents.reload();
 }
 
 /** The display the GM window is on, or null when it is closed. */
@@ -557,7 +571,7 @@ ipcMain.handle('window:isFullScreen', async (event) => {
 
 // The GM window's menu bar is hidden, so its useful commands live in the
 // settings menu. They act on the window that asks.
-ipcMain.on('window:reload', (event) => event.sender.reload());
+ipcMain.on('window:reload', (event) => reloadWindow(BrowserWindow.fromWebContents(event.sender)));
 ipcMain.on('window:toggleDevTools', (event) => event.sender.toggleDevTools());
 ipcMain.on('app:quit', () => app.quit());
 ipcMain.on('window:savesSettled', (event) => {
@@ -755,6 +769,9 @@ const projectErrorMessage = (err: unknown, fallback: string) => {
   return fallback;
 };
 
+/** The project file being written, if any: quitting waits for it, or half of it would stay behind. */
+let exporting: Promise<unknown> | null = null;
+
 ipcMain.handle(
   'library:exportProject',
   async (): Promise<ProjectResult<{ maps: number; handouts: number; tokens: number }> | null> => {
@@ -770,10 +787,14 @@ ipcMain.handle(
     // Include fog and effects painted in the last moment before exporting
     await flushAllSaves();
     try {
-      const counts = await library.exportProject(chosen.filePath);
+      const written = library.exportProject(chosen.filePath);
+      exporting = written.catch(() => undefined);
+      const counts = await written;
       return { ok: true, fileName: path.basename(chosen.filePath), ...counts };
     } catch (err) {
       return { ok: false, error: projectErrorMessage(err, 'Couldn’t save the project file.') };
+    } finally {
+      exporting = null;
     }
   },
 );
@@ -858,7 +879,8 @@ app.on('activate', () => {
 
 // Write any waiting fog or effects save, and finish one being written, before
 // the process exits: cut short, the file would be lost. The same goes for an
-// index write, such as the view save the GM window sends as it closes.
+// index write, such as the view save the GM window sends as it closes, and for
+// a project file being written.
 let quitAfterFlush = false;
 app.on('before-quit', (event) => {
   // First the GM window sends what it is still encoding; then quit again
@@ -867,11 +889,13 @@ app.on('before-quit', (event) => {
     settleGmWindow('quit');
     return;
   }
-  if (quitAfterFlush || (!fogSaves.isBusy() && !effectSaves.isBusy() && !library.isIndexBusy())) return;
+  if (quitAfterFlush) return;
+  if (!fogSaves.isBusy() && !effectSaves.isBusy() && !library.isIndexBusy() && !exporting) return;
   event.preventDefault();
   quitAfterFlush = true;
   void flushAllSaves()
     .then(library.whenIndexIdle)
+    .then(() => exporting)
     .finally(() => app.quit());
 });
 
@@ -887,7 +911,11 @@ app.whenReady().then(async () => {
       {
         label: 'Kitchen VTT',
         submenu: [
-          { role: 'reload' },
+          {
+            label: 'Reload',
+            accelerator: 'CmdOrCtrl+R',
+            click: () => reloadWindow(BrowserWindow.getFocusedWindow() ?? gmWindow),
+          },
           { role: 'toggleDevTools' },
           { role: 'togglefullscreen' },
           { role: 'quit' },

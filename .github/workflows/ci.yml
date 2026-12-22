@@ -187,8 +187,13 @@ jobs:
             found && /^## / { exit }
             found { print }
           ' CHANGELOG.md > notes.md
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            # Run again: replace the files, keep the text as it was edited
+          if draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2> /dev/null); then
+            # Run again: replace the files, keep the text as it was edited. Never
+            # those of a release people already download
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already published. Its installers are left as they are."
+              exit 1
+            fi
             gh release upload "$TAG" installers/* --clobber
           else
             gh release create "$TAG" installers/* --draft --verify-tag \

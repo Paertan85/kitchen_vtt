@@ -58,6 +58,11 @@ All notable changes to this project are documented here. The format is based on
 - **Dialogs and help.** Tab stays inside a dialog, Esc closes a dialog before the help
   beneath it, help stays inside the window when you change tool, Text opens with the
   interface hidden, and two messages from one click no longer cover each other.
+- **Ctrl+R** saves your last fog stroke before it reloads the window, and quitting
+  during an export finishes the project file first.
+- **Files left behind.** A map or handout that can't be added no longer leaves its copy
+  in the library folder.
+- **Importing a project** tells you when a map's walls, doors and lights couldn't be read.
 - **The player screen starting up.** Fog that changes just as the player window opens
   is no longer lost, and a map you leave and come back to very quickly no longer
   stays hidden. A video map loaded during a blackout waits until it is lifted.
