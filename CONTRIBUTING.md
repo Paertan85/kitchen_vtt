@@ -186,7 +186,8 @@ The version only changes when a release is made: minor for new features
 
 If a release's build fails or needs redoing, run the **CI** workflow by hand
 (Actions → CI → Run workflow) with the tag filled in. It builds that version
-again and replaces the draft's files, keeping its text.
+again and replaces the draft's files, keeping its text. It stops if that
+version is already published, so files people download never change.
 
 ## License
 
