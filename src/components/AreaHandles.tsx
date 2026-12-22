@@ -136,11 +136,11 @@ export function AreaHandles({
               <button
                 type="button"
                 aria-label={`${turns ? 'Turn' : 'Aim'} the ${label.toLowerCase()}`}
-                title={
+                title={keyLabel(
                   turns
                     ? 'Drag to turn the cube (it settles square to the grid near a right angle)'
-                    : 'Drag to aim and set the length (5 ft steps; Ctrl: turn in 45° steps)'
-                }
+                    : 'Drag to aim and set the length (5 ft steps; Ctrl: turn in 45° steps)',
+                )}
                 // Its ::before reaches 4px past its edge, so it is easier to grab than it looks
                 className="absolute z-40 h-3.5 w-3.5 rotate-45 cursor-crosshair border-2 border-accent bg-ground before:absolute before:-inset-1.5"
                 style={{ left: tip.x - 7, top: tip.y - 7 }}

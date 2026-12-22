@@ -1292,6 +1292,16 @@ await section('Keyboard shortcuts', async () => {
         ),
     );
     check(
+      'a key that types a letter outside a to z counts by its place',
+      press('я', { ctrlKey: true, code: 'KeyZ' }) === 'undo' &&
+        press('И', { shiftKey: true, code: 'KeyB' }) === 'slideshow' &&
+        press('à', { ctrlKey: true, code: 'Digit0' }) === 'viewFit' &&
+        // Typed with AltGr, on a key of its own, or a Latin letter that moved: as it is
+        press('ż', { ctrlKey: true, altKey: true, code: 'KeyZ' }) === null &&
+        press('å', { code: 'BracketLeft' }) === null &&
+        press('z', { ctrlKey: true, code: 'KeyW' }) === 'undo',
+    );
+    check(
       'keys find their commands, with and without modifiers',
       press('z', { ctrlKey: true }) === 'undo' &&
         press('Z', { ctrlKey: true, shiftKey: true }) === 'redo' &&

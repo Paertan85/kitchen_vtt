@@ -158,7 +158,7 @@ export const ToolRail = memo(function ToolRail({
                 onClick={() => setTool(tool)}
                 // The View tool works without a map: it is where the app starts
                 disabled={tool !== 'view' && !hasMap}
-                title={title}
+                title={keyLabel(title)}
                 className={railButton(current)}
               >
                 <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />

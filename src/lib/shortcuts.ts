@@ -132,14 +132,28 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
 /** The modifier and key fields of a KeyboardEvent. */
 export interface KeyPress {
   key: string;
+  /** The key's place on the keyboard, such as KeyZ, whatever it types */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
 }
 
+/**
+ * The key pressed, in lower case. One that types a letter outside a to z
+ * counts as the letter or digit in its place on a Latin keyboard: Ctrl+Я is
+ * Ctrl+Z on a Russian one, and Ctrl+à is Ctrl+0 on a French one. Not with
+ * AltGr (Ctrl+Alt), which types such letters on purpose.
+ */
+export const pressedKey = ({ key, code, altKey }: KeyPress): string => {
+  const place = /^(?:Key|Digit)([A-Z0-9])$/.exec(code ?? '')?.[1];
+  const outside = key.length === 1 && key > '\u007f';
+  return (outside && place && !altKey ? place : key).toLowerCase();
+};
+
 const matches = (binding: KeyBinding, press: KeyPress) => {
-  if (binding.key.toLowerCase() !== press.key.toLowerCase()) return false;
+  if (binding.key.toLowerCase() !== pressedKey(press)) return false;
   if (binding.anyModifiers) return true;
   const ctrl = press.ctrlKey || press.metaKey;
   if (ctrl !== !!binding.ctrl) return false;

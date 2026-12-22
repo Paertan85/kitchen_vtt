@@ -16,6 +16,7 @@ import { OPACITY_MAX, OPACITY_MIN, OPTIONAL_TOOLS } from '../lib/settings';
 import type { OptionalTool } from '../types/map';
 import { SLIDESHOW_SECONDS } from '../lib/slideshow';
 import type { GmApp, GmSettings, OpacityLayer } from '../hooks/useGmController';
+import { keyLabel } from '../lib/platform';
 
 interface SettingsDialogProps {
   settings: GmSettings;
@@ -131,7 +132,9 @@ function ToolsSection({ settings }: { settings: GmSettings }) {
         />
         <Check
           label="Mouse wheel zooms your view"
-          note="Ctrl + wheel over the frame then zooms the player view instead. The wheel still sizes brushes, markers and spell areas."
+          note={keyLabel(
+            'Ctrl + wheel over the frame then zooms the player view instead. The wheel still sizes brushes, markers and spell areas.',
+          )}
           checked={settings.wheelZoomsView}
           onChange={(wheelZoomsView) => settings.change({ wheelZoomsView })}
         />

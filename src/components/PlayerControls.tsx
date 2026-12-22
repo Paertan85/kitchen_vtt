@@ -642,7 +642,9 @@ function ZoomField({
   return (
     <span
       className="relative inline-flex"
-      title="Player view zoom: type a percentage, or use the + and − keys, the mouse wheel over the player frame in the View tool (Ctrl + mouse wheel with Settings → Mouse wheel zooms your view), or Alt + mouse wheel in 1% steps"
+      title={keyLabel(
+        'Player view zoom: type a percentage, or use the + and − keys, the mouse wheel over the player frame in the View tool (Ctrl + mouse wheel with Settings → Mouse wheel zooms your view), or Alt + mouse wheel in 1% steps',
+      )}
     >
       <input
         type="number"

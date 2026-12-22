@@ -1545,12 +1545,18 @@ app.whenReady().then(async () => {
     const fogBeforeMove = fogHash();
     const beforeMove = savedRooms()[0];
     inside = await roomInside();
-    await drag(inside, area.w * 0.05, 0);
+    // Let go further on than the last move, as a quick drag is: where it ends counts
+    mouse('mouseDown', inside.x, inside.y);
+    mouse('mouseMove', inside.x + area.w * 0.025, inside.y);
+    await sleep(100);
+    mouse('mouseUp', inside.x + area.w * 0.05, inside.y);
     await waitFor(() => savedRooms()[0].x !== beforeMove.x);
     const moved = savedRooms()[0];
     check(
-      'dragging a room moves it',
-      moved.x > beforeMove.x && moved.y === beforeMove.y && moved.width === beforeMove.width,
+      'dragging a room moves it, to where the mouse is let go',
+      Math.abs(moved.x - beforeMove.x - 800 * 0.05) < 3 &&
+        moved.y === beforeMove.y &&
+        moved.width === beforeMove.width,
       JSON.stringify({ beforeMove, moved }),
     );
     const rightEdge = await centerOf('[data-room][data-side="1,0"]');

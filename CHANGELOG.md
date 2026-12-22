@@ -63,6 +63,8 @@ All notable changes to this project are documented here. The format is based on
 - **Files left behind.** A map or handout that can't be added no longer leaves its copy
   in the library folder.
 - **Importing a project** tells you when a map's walls, doors and lights couldn't be read.
+- **Keyboard shortcuts** work on Cyrillic, Greek and other keyboards that don't type
+  a to z, and Ctrl+0 on a French one. More hints name the Mac keys on a Mac.
 - **The player screen starting up.** Fog that changes just as the player window opens
   is no longer lost, and a map you leave and come back to very quickly no longer
   stays hidden. A video map loaded during a blackout waits until it is lifted.

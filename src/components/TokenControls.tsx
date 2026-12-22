@@ -175,7 +175,9 @@ export function TokenControls({ tokens }: { tokens: GmTokens }) {
           tone={tokens.snap ? 'on' : 'plain'}
           aria-pressed={tokens.snap}
           onClick={tokens.toggleSnap}
-          title="Snap: tokens keep to the grid’s squares. Off, they go where you drop them. Holding Ctrl while dragging does the opposite."
+          title={keyLabel(
+            'Snap: tokens keep to the grid’s squares. Off, they go where you drop them. Holding Ctrl while dragging does the opposite.',
+          )}
         >
           Snap
         </Button>

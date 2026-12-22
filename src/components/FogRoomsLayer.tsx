@@ -32,6 +32,7 @@ import {
 } from '../lib/rect';
 import { MAX_ROOM_NAME, ROOM_STATUS_LABELS, roomLabel, type RoomStatus } from '../lib/rooms';
 import { ctrlHeld, keyLabel, shortcutsPaused } from '../lib/platform';
+import { pressedKey } from '../lib/shortcuts';
 import type { RoomEdits } from '../hooks/useRoomEdits';
 import { useRoomStatus } from '../hooks/useRoomStatus';
 import { notify } from '../ui/notify';
@@ -155,7 +156,7 @@ export function FogRoomsLayer({
   useEffect(() => {
     if (!editable) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
+      const key = pressedKey(event);
       if ((key !== 'c' && key !== 'v') || !ctrlHeld(event) || event.altKey || event.shiftKey) return;
       if (event.repeat || shortcutsPaused(event.target)) return;
       const pointer = pointerRef.current;
@@ -203,52 +204,52 @@ export function FogRoomsLayer({
     }
   };
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    pointerRef.current = { x: event.clientX, y: event.clientY };
-    if (!drag || drag.pointerId !== event.pointerId) return;
+  /** The drag with the mouse where `event` has it; null when its room is gone. */
+  const dragTo = (current: Drag, event: React.PointerEvent<HTMLDivElement>): Drag | null => {
     const point = toMapPoint(event.clientX, event.clientY);
-    if (!point) return;
+    if (!point) return current;
     const snap = ctrlHeld(event) ? grid : null;
-    if (drag.kind === 'draw') {
-      setDrag({ ...drag, rect: clipToMap(rectFromCorners(drag.start, point, snap), media) });
-      return;
-    }
-    const room = roomById(drag.id);
-    if (!room) {
-      setDrag(null);
-      return;
-    }
-    if (drag.kind === 'resize') {
-      setDrag({ ...drag, rect: resizeRect(room, drag.edges, point, media, snap) });
-      return;
-    }
+    if (current.kind === 'draw')
+      return { ...current, rect: clipToMap(rectFromCorners(current.start, point, snap), media) };
+    const room = roomById(current.id);
+    if (!room) return null;
+    if (current.kind === 'resize')
+      return { ...current, rect: resizeRect(room, current.edges, point, media, snap) };
     // Only the left button moves a room, and only once the mouse has really moved
     if (
-      drag.kind === 'press' &&
-      (drag.button !== 0 || !slipped(drag.from, { x: event.clientX, y: event.clientY }))
+      current.kind === 'press' &&
+      (current.button !== 0 || !slipped(current.from, { x: event.clientX, y: event.clientY }))
     )
-      return;
-    const delta = { x: point.x - drag.start.x, y: point.y - drag.start.y };
+      return current;
+    const delta = { x: point.x - current.start.x, y: point.y - current.start.y };
     const rect = moveRect(room, delta, media, snap);
-    setDrag({ kind: 'move', pointerId: drag.pointerId, id: drag.id, start: drag.start, rect });
+    return { kind: 'move', pointerId: current.pointerId, id: current.id, start: current.start, rect };
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    pointerRef.current = { x: event.clientX, y: event.clientY };
+    if (drag?.pointerId === event.pointerId) setDrag(dragTo(drag, event));
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!drag || drag.pointerId !== event.pointerId) return;
+    // Where the button is let go counts too: the mouse may have moved on since its last move
+    const last = event.type === 'pointerup' ? dragTo(drag, event) : drag;
     setDrag(null);
-    if (drag.kind === 'draw') {
-      if (drag.rect && bigEnough(drag.rect)) edits.add(drag.rect);
+    if (!last) return;
+    if (last.kind === 'draw') {
+      if (last.rect && bigEnough(last.rect)) edits.add(last.rect);
       return;
     }
-    const room = roomById(drag.id);
+    const room = roomById(last.id);
     if (!room) return;
-    if (drag.kind === 'press') {
+    if (last.kind === 'press') {
       // A click: the left button reveals, the right one covers
-      if (!slipped(drag.from, { x: event.clientX, y: event.clientY }))
-        onFill(room, drag.button === 0 ? 'reveal' : 'cover');
+      if (!slipped(last.from, { x: event.clientX, y: event.clientY }))
+        onFill(room, last.button === 0 ? 'reveal' : 'cover');
       return;
     }
-    if (!sameRect(drag.rect, room) && bigEnough(drag.rect)) edits.reshape(room.id, drag.rect);
+    if (!sameRect(last.rect, room) && bigEnough(last.rect)) edits.reshape(room.id, last.rect);
   };
 
   const roomTitle = keyLabel(
