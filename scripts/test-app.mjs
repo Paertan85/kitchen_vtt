@@ -5204,14 +5204,18 @@ app.whenReady().then(async () => {
         })()`);
       const place = (name) => readIndex().settings.mapOrder?.indexOf(maps[name]) ?? -1;
       const maps = Object.fromEntries(readIndex().maps.map((m) => [m.name, m.id]));
-      const down = await dragMap('Alpha', 'Gamma');
-      const landedBelow = await waitFor(() => place('Alpha') === place('Gamma') + 1);
-      const up = await dragMap('Alpha', 'Beta');
-      const landedAbove = await waitFor(() => place('Alpha') === place('Beta') - 1);
+      // The seeded maps left by now, as they are listed
+      const [top, middle, bottom] = await js(
+        `[...document.querySelectorAll('[aria-label="Maps"] li button[aria-label]')].map((b) => b.getAttribute('aria-label')).filter((name) => ['Beta', 'Gamma', 'Delta'].includes(name))`,
+      );
+      const down = await dragMap(top, bottom);
+      const landedBelow = await waitFor(() => place(top) === place(bottom) + 1);
+      const up = await dragMap(top, middle);
+      const landedAbove = await waitFor(() => place(top) === place(middle) - 1);
       check(
         'the line shown while a map is dragged is where it lands',
         down === 'below' && landedBelow === true && up === 'above' && landedAbove === true,
-        JSON.stringify({ down, landedBelow, up, landedAbove }),
+        JSON.stringify({ top, middle, bottom, down, landedBelow, up, landedAbove }),
       );
 
       // Beta's grid still being saved as another map comes up
