@@ -19,35 +19,33 @@
 // pass for a cheap one. Uses a scratch userData directory, so your real
 // library is untouched.
 
-import { app, BrowserWindow, screen } from 'electron';
+import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  commandLine,
+  driver,
+  fullScreen,
+  MAP_FILE,
+  openPlayerWindow,
+  readyGmWindow,
+  reloadWithNothingOpen,
+  reportSkipped,
+  runReport,
+  sleep,
+  waitFor,
+} from './app-driver.mjs';
 import { scratchDir } from './scratch-dir.mjs';
 
-const args = process.argv.slice(process.argv.findIndex((arg) => arg.endsWith('cpu-report.mjs')) + 1);
-const option = (name) => {
-  const at = args.indexOf(name);
-  return at >= 0 ? args[at + 1] : undefined;
-};
+const { args, option } = commandLine('cpu-report.mjs');
 const FULLSCREEN = args.includes('--fullscreen');
 const ACTION_MS = Number(option('--seconds') ?? 3) * 1000;
 const inputs = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--seconds');
 
 await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
 
-// Covered windows keep rendering (as in test-app.mjs)
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
-app.commandLine.appendSwitch('disable-background-timer-throttling');
-app.on('browser-window-created', (_event, window) => window.webContents.setBackgroundThrottling(false));
-
 const scratch = scratchDir('cpu');
 app.setPath('userData', path.join(scratch, 'userData'));
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// By extension only, as in memory-report.mjs
-const MEDIA = /\.(png|jpe?g|gif|webp|bmp|webm)$/i;
 
 /** The map files to load: every media file in the folders given, and the files given */
 function collectMaps() {
@@ -57,7 +55,7 @@ function collectMaps() {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (entry.name.toLowerCase() !== 'handouts') walk(full);
-      } else if (MEDIA.test(entry.name)) maps.push(full);
+      } else if (MAP_FILE.test(entry.name)) maps.push(full);
     }
   };
   for (const input of inputs) {
@@ -68,16 +66,7 @@ function collectMaps() {
   return maps;
 }
 
-app.whenReady().then(async () => {
-  try {
-    await run();
-  } catch (err) {
-    console.error(err);
-  }
-  // The scratch folder is deleted once the app has quit
-  for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  app.exit(0);
-});
+runReport(run);
 
 async function run() {
   const mapFiles = inputs.length ? collectMaps() : [];
@@ -88,23 +77,8 @@ async function run() {
     return;
   }
 
-  await sleep(500);
-  const gm = BrowserWindow.getAllWindows()[0];
-  const loaded = (window) =>
-    window.webContents.isLoading()
-      ? new Promise((resolve) => window.webContents.once('did-finish-load', resolve))
-      : Promise.resolve();
-  await loaded(gm);
-  const js = (code, target = gm) => target.webContents.executeJavaScript(code);
-  const waitFor = async (condition, timeoutMs) => {
-    const end = Date.now() + timeoutMs;
-    for (;;) {
-      const value = await condition().catch(() => null);
-      if (value || Date.now() > end) return value;
-      await sleep(100);
-    }
-  };
-  await waitFor(() => js('!!window.electronAPI'), 10000);
+  const gm = await readyGmWindow();
+  const { js } = driver(gm);
 
   // ─── CPU ────────────────────────────────────────────────────────────────────
 
@@ -160,35 +134,10 @@ async function run() {
   const started = Date.now();
   const imported = await js(`window.electronAPI.importMaps(${JSON.stringify(mapFiles)})`);
   show(`import (${((Date.now() - started) / 1000).toFixed(1)} s)`, cpu());
-  if (imported.skipped.length)
-    console.log(`Skipped (not a map Kitchen VTT can open): ${imported.skipped.join(', ')}`);
-  await js(`window.electronAPI.saveSettings({ showWelcome: false, currentMapId: null })`);
-  gm.webContents.reload();
-  await sleep(300);
-  await loaded(gm);
-  await sleep(1500);
-  const library = await js('window.electronAPI.loadLibrary()');
-
-  await js('window.electronAPI.openPlayerWindow()');
-  const player = await waitFor(async () => BrowserWindow.getAllWindows().find((w) => w !== gm), 10000);
-  await loaded(player);
-  await sleep(1500);
-  if (FULLSCREEN) {
-    const main = screen.getPrimaryDisplay();
-    const other = screen.getAllDisplays().find((display) => display.id !== main.id);
-    const pixels = (display) =>
-      `${Math.round(display.size.width * display.scaleFactor)}×${Math.round(display.size.height * display.scaleFactor)}`;
-    if (other) {
-      player.setBounds(other.workArea);
-      player.setFullScreen(true);
-      console.log(`Player window full screen on ${pixels(other)}`);
-    } else {
-      console.log('Only one display: the player window stays a window');
-    }
-    gm.setFullScreen(true);
-    console.log(`GM window full screen on ${pixels(main)}`);
-    await sleep(2000);
-  }
+  reportSkipped(imported);
+  const library = await reloadWithNothingOpen(gm);
+  const player = await openPlayerWindow(gm);
+  if (FULLSCREEN) await fullScreen(gm, player);
   gm.focus();
   gm.webContents.focus();
   roles = new Map([
@@ -260,6 +209,7 @@ async function run() {
         js(`(() => { const el = [...document.querySelectorAll('img, video')].find((e) => e.getAttribute('src') === 'map-media://${map.id}');
           return el && (el instanceof HTMLVideoElement ? el.readyState >= 2 : el.complete && el.naturalWidth > 0); })()`),
       60000,
+      100,
     );
     const seconds = ((Date.now() - begin) / 1000).toFixed(1);
     // The decode and the copy to the GPU finish seconds after the load event
@@ -289,7 +239,9 @@ async function run() {
         await new Promise((resolve) => setTimeout(resolve, 100));
         button.click();
       })()`);
-    const nightLayer = () => js(`!!document.querySelector('[aria-label="Time of day"]')`, player);
+    // On a map with its own light and darkness, Night goes into its light map
+    const nightLayer = () =>
+      js(`!!document.querySelector('[aria-label="Time of day"], canvas[aria-label="Lighting"]')`, player);
     await timeOfDay('Night');
     await sleep(1500);
     await measure('  idle, Night time of day', () => sleep(ACTION_MS), nightLayer);

@@ -11,20 +11,9 @@ import { app, BrowserWindow, dialog, ipcMain, net, screen as displays } from 'el
 import '../dist-electron/main.js'; // must load before `ready` (registers the media protocol)
 import fs from 'node:fs';
 import path from 'node:path';
+import { driver, makePng, sleep, waitFor } from './app-driver.mjs';
 import { scratchDir } from './scratch-dir.mjs';
-import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-
-// Keep animation frames running when other windows cover the test windows
-// (Windows otherwise marks them occluded and pauses requestAnimationFrame)
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
-app.commandLine.appendSwitch('disable-background-timer-throttling');
-// A window another one covers completely is hidden, which holds back its
-// animation frames and mouse moves until it shows again. On the small screen
-// of a macOS runner the player window covers the GM window, so test windows
-// keep rendering whatever covers them.
-app.on('browser-window-created', (_event, window) => window.webContents.setBackgroundThrottling(false));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -36,6 +25,13 @@ ipcMain.on('player:state', (_event, state) => {
   playerStates += 1;
   lastPlayerState = state;
 });
+// The last fog and view position sent, to send them again the same way
+const lastSent = {};
+for (const channel of ['fog:snapshot', 'viewport:pan']) {
+  ipcMain.on(channel, (event, ...args) => {
+    if (event.sender) lastSent[channel] = args;
+  });
+}
 // The size the player screen last reported, to send it again as if from there
 let lastViewportSize = null;
 ipcMain.on('viewport:size', (event, ...size) => {
@@ -63,7 +59,6 @@ function relayedTo(target, channel, ...args) {
   return sent;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
 const check = (name, pass, detail = '') => {
   results.push(pass);
@@ -74,41 +69,6 @@ const check = (name, pass, detail = '') => {
     console.log(`::error title=App test failed::${line.replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
   }
 };
-
-/** A solid grey RGB PNG, built by hand so seeding can run before `ready`. */
-function makePng(width, height) {
-  const table = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc32 = (bytes) => {
-    let c = 0xffffffff;
-    for (const byte of bytes) c = table[(c ^ byte) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body), body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // RGB
-  const rows = Buffer.alloc((width * 3 + 1) * height, 150);
-  for (let y = 0; y < height; y++) rows[y * (width * 3 + 1)] = 0; // filter: none
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header),
-    chunk('IDAT', zlib.deflateSync(rows)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
 
 /** A plain grey 24-bit BMP, which the main process can't decode (so it makes no thumbnail). */
 function makeBmp(width, height) {
@@ -231,13 +191,8 @@ app.whenReady().then(async () => {
   if (main.webContents.isLoading())
     await new Promise((resolve) => main.webContents.once('did-finish-load', resolve));
 
-  const js = (code, target = main) => target.webContents.executeJavaScript(code);
+  const { js, settle, click, clickText } = driver(main);
   const zoomText = () => js(`document.querySelector('[aria-label="Zoom percentage"]').value`);
-  const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  const clickText = (text) =>
-    js(
-      `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`,
-    );
   // The Settings dialog: Ctrl+, opens it, its × closes it (Esc would also clear the ruler)
   const openSettings = async () => {
     await press(',', { ctrlKey: true });
@@ -283,22 +238,8 @@ app.whenReady().then(async () => {
   const centerOf = (selector) =>
     js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null;
       const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  // Waits for a result instead of a fixed time: a slow CI machine gets up to
-  // ten seconds, a fast one doesn't wait at all
-  const waitFor = async (condition, timeoutMs = 10000) => {
-    const end = Date.now() + timeoutMs;
-    for (;;) {
-      const value = await condition();
-      if (value || Date.now() > end) return value;
-      await sleep(25);
-    }
-  };
   // The GM page is ready once it has drawn its toolbar
   await waitFor(() => js(`!!document.querySelector('[aria-label="Zoom percentage"]')`));
-  // Two animation frames in the GM window: for the result of an event sent
-  // from the page itself to show. Input sent by the system takes a real pause
-  const settle = () =>
-    js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
   const drag = async (from, dx, dy, button = 'left', keys = []) => {
     mouse('mouseDown', from.x, from.y, button, keys);
     for (let i = 1; i <= 5; i++) {
@@ -613,12 +554,27 @@ app.whenReady().then(async () => {
         feet: 5,
       };
       // What the GM window really sends gets through, so the forged ones are told apart
-      const passed =
-        relayed('player:state', realState).length === 1 &&
-        relayed('ruler:update', ruler).length === 1 &&
-        relayed('ruler:update', null).length === 1 &&
-        relayed('ping:show', { x: 10, y: 10, color: 'red' }).length === 1;
-      check('valid player screen messages are relayed', passed);
+      const tokenDrag = { mapId: 'm_alpha', id: 'k1', x: 10, y: 10 };
+      const valid = [
+        ['player:state', realState],
+        ['ruler:update', ruler],
+        ['ruler:update', null],
+        ['ping:show', { x: 10, y: 10, color: 'red' }],
+        ['ping:dot', { x: 10, y: 10, color: 'red' }],
+        ['ping:dot', null],
+        ['tokens:drag', tokenDrag],
+        ['tokens:drag', null],
+        ['effects:snapshot', { mapId: 'm_alpha', dataUrl: null, persist: false }],
+        ['fog:snapshot', ...(lastSent['fog:snapshot'] ?? [])],
+        ['viewport:pan', ...(lastSent['viewport:pan'] ?? [])],
+      ];
+      const stopped = valid.filter(([channel, ...args]) => relayed(channel, ...args).length !== 1);
+      const passed = stopped.length === 0;
+      check(
+        'valid player screen messages are relayed',
+        passed,
+        stopped.map(([channel]) => channel).join(', '),
+      );
       const forged = {
         'a map that isn’t a library file': ['player:state', { ...realState, mediaUrl: 'file:///etc/hosts' }],
         'a zoom of 0': ['player:state', { ...realState, zoom: 0 }],
@@ -636,6 +592,9 @@ app.whenReady().then(async () => {
         'a ping of another colour': ['ping:show', { x: 10, y: 10, color: 'chartreuse' }],
         'a ping off any point': ['ping:show', { x: '10', y: 10, color: 'red' }],
         'a ping dot of another colour': ['ping:dot', { x: 10, y: 10, color: 'chartreuse' }],
+        'a dragged token without a place': ['tokens:drag', { ...tokenDrag, x: NaN }],
+        'a dragged token of a bad id': ['tokens:drag', { ...tokenDrag, id: '../x' }],
+        'a dragged token on a map not on screen': ['tokens:drag', { ...tokenDrag, mapId: 'm_beta' }],
         'fog that isn’t a PNG': [
           'fog:snapshot',
           { mapId: 'm_alpha', dataUrl: 'data:text/html,hi', persist: false },
@@ -1300,9 +1259,8 @@ app.whenReady().then(async () => {
       at('pointermove', 40);
       at('pointerup', 40);
     })()`);
-    await sleep(900);
-    const fogRaced = fogHash();
-    check('a stroke painted while an undo decodes is kept', fogRaced !== fogAfter && fogRaced !== fogBefore);
+    const raced = () => ![fogAfter, fogBefore, null].includes(fogHash());
+    check('a stroke painted while an undo decodes is kept', (await waitFor(raced)) === true);
     await press('z', { ctrlKey: true });
     check(
       'and the next undo takes that stroke back, not the one before',
@@ -2012,6 +1970,8 @@ app.whenReady().then(async () => {
           !fs.existsSync(effectsFile) && (await gmEffectsWidth()) === 0 && (await playerEffectsWidth()) === 0,
       )) === true,
     );
+    // A pause, not a wait: the fog saves half a second after a change
+    await sleep(700);
     check('undo in the Effects tool leaves the fog alone', fogHash() === fogAfter);
 
     // Spell areas have their own tool, which keeps the mouse pointer
@@ -3448,7 +3408,7 @@ app.whenReady().then(async () => {
     check('that is saved', (await waitFor(() => readIndex().settings.diagonalRule === 'uniform')) === true);
     // Whether new maps start fully fogged; the main process applies it as a map is added
     check(
-      'new maps start without fog until Settings says otherwise',
+      'Cover new maps in fog is off until Settings says otherwise',
       readIndex().settings.fogNewMaps !== true,
     );
     await settingsCheck('Cover new maps in fog');
@@ -3507,7 +3467,7 @@ app.whenReady().then(async () => {
       (await waitFor(async () => (await playerRuler()) === `${2 * feetPerCell} ft`)) === true,
       String(await playerRuler()),
     );
-    check('and stays on after a restart', readIndex().settings.showRulerToPlayers === true);
+    check('and is saved, so it stays on after a restart', readIndex().settings.showRulerToPlayers === true);
     // Clicks build a path round a corner: three squares right, then three
     // down. From two squares above the middle, so it stays on the map however
     // large its squares came out where the window is small
@@ -3613,12 +3573,14 @@ app.whenReady().then(async () => {
 
     // Blackout reaches the player screen
     await press('b');
-    await sleep(400);
     check(
       'blackout covers the player screen',
-      (await js(`!!document.querySelector('[aria-label="Blackout"]')`, player)) === true,
+      (await waitFor(() => js(`!!document.querySelector('[aria-label="Blackout"]')`, player))) === true,
     );
-    check('and Live turns red', (await liveMark()).live?.includes('text-crimson-bright') === true);
+    check(
+      'and Live turns red',
+      (await waitFor(async () => (await liveMark()).live?.includes('text-crimson-bright'))) === true,
+    );
     // With a rule hint on a dark band, in the middle of the blackout, turned
     // like portrait maps and handouts (Rotate left, the default)
     const ruleHint = () =>
@@ -3751,11 +3713,13 @@ app.whenReady().then(async () => {
     // The hint changes on a timer during the blackout, so the one last seen
     const lastSeenHint = (await ruleHint())?.text;
     await press('b');
-    await sleep(400);
     check(
       'blackout can be lifted',
-      (await js(`!document.querySelector('[aria-label="Blackout"]')`, player)) === true &&
-        (await ruleHint()) === null,
+      (await waitFor(
+        async () =>
+          (await js(`!document.querySelector('[aria-label="Blackout"]')`, player)) &&
+          (await ruleHint()) === null,
+      )) === true,
     );
     await press('b');
     const nextBlackoutHint = await waitFor(ruleHint);
@@ -3927,7 +3891,7 @@ app.whenReady().then(async () => {
       return shown.length === 1 && shown[0].loaded && shown[0].shown && shown;
     });
     check(
-      'P shows the first picture, turned like a portrait handout',
+      'Shift+B shows the first picture, turned like a portrait handout',
       !!firstSlide && isPicture(firstSlide[0], 0) && firstSlide[0].transform.includes('rotate(270deg)'),
       JSON.stringify(firstSlide),
     );
@@ -4267,9 +4231,11 @@ app.whenReady().then(async () => {
       await loadMap('Alpha');
       await waitFor(() => readIndex().settings.currentMapId === 'm_alpha');
       await waitFor(async () => (await zoomText()) === '150');
+      // A pause, not a wait: a wrong save would come 400 ms after the switch
+      await sleep(700);
       check(
         'switching away and back keeps each map’s own values',
-        (await waitFor(() => kept('m_gamma') === gammaSaved)) === true && kept('m_alpha') === alphaBefore,
+        kept('m_gamma') === gammaSaved && kept('m_alpha') === alphaBefore,
         `gamma ${kept('m_gamma')}, alpha ${kept('m_alpha')} was ${alphaBefore}`,
       );
     }
@@ -4510,10 +4476,10 @@ app.whenReady().then(async () => {
         JSON.stringify({ first, second }),
       );
       await press('ArrowLeft');
-      await sleep(100);
       check(
         '← steps back to larger squares',
-        JSON.stringify(parseFit(await fitText())) === JSON.stringify(first),
+        (await waitFor(async () => JSON.stringify(parseFit(await fitText())) === JSON.stringify(first))) ===
+          true,
       );
       await clickText('Save grid');
       const savedFit = await waitFor(() => {
@@ -4758,7 +4724,7 @@ app.whenReady().then(async () => {
         await sleep(30);
       }
       playerMouse('mouseUp', from.x + 60, from.y + 30);
-      await sleep(300);
+      await waitFor(async () => Math.abs((await handoutBox()).x - shown.x - 60) < 1);
       const moved = await handoutBox();
       check(
         'dragging it moves it with the mouse',
@@ -4773,7 +4739,7 @@ app.whenReady().then(async () => {
           { deltaY: -100, clientX: ${at.x}, clientY: ${at.y}, bubbles: true, cancelable: true }))`,
         player,
       );
-      await sleep(300);
+      await waitFor(async () => (await handoutBox()).w > moved.w * 1.05);
       const zoomed = await handoutBox();
       const spot = { x: (at.x - zoomed.x) / zoomed.w, y: (at.y - zoomed.y) / zoomed.h };
       check(
@@ -4878,8 +4844,10 @@ app.whenReady().then(async () => {
     await click('[aria-label="Options for Beta"]');
     await sleep(200);
     await clickText('Remove…');
-    await sleep(400);
-    check('the remove dialog opens on its Remove button', (await focusedText()) === 'Remove');
+    check(
+      'the remove dialog opens on its Remove button',
+      (await waitFor(async () => (await focusedText()) === 'Remove')) === true,
+    );
     key('keyDown', 'Shift');
     key('keyDown', 'Tab', ['shift']);
     key('keyUp', 'Tab', ['shift']);
@@ -4892,8 +4860,10 @@ app.whenReady().then(async () => {
     );
     key('keyDown', 'Escape');
     key('keyUp', 'Escape');
-    await sleep(300);
-    check('Escape closes the dialog', !(await js(`!!document.querySelector('[role="dialog"]')`)));
+    check(
+      'Escape closes the dialog',
+      (await waitFor(() => js(`!document.querySelector('[role="dialog"]')`))) === true,
+    );
     check(
       'without removing anything',
       readIndex().maps.some((m) => m.id === 'm_beta'),
@@ -5011,7 +4981,8 @@ app.whenReady().then(async () => {
       await sleep(800);
       check(
         'a new map starts without fog, for players too',
-        (await fogAlphaAt(0.5, 0.5)) === 0 && (await playerFogAlpha()) === 0,
+        (await waitFor(async () => (await fogAlphaAt(0.5, 0.5)) === 0 && (await playerFogAlpha()) === 0)) ===
+          true,
         `${await fogAlphaAt(0.5, 0.5)}, ${await playerFogAlpha()}`,
       );
       await openSettings();
@@ -5035,7 +5006,10 @@ app.whenReady().then(async () => {
       if (player.isFullScreen()) player.setFullScreen(false);
       if (player.isMaximized()) player.unmaximize();
       player.setContentSize(800, 800);
-      await sleep(400);
+      await waitFor(() => {
+        const [width, height] = player.getContentSize();
+        return !player.isFullScreen() && Math.abs(width - height) < 100;
+      });
       const shape = displays.getDisplayMatching(player.getBounds()).size;
       const fillPressed = () =>
         js(
@@ -5043,6 +5017,10 @@ app.whenReady().then(async () => {
         );
       await clickText('Fill screen');
       await waitFor(async () => (await fillPressed()) === 'true');
+      await waitFor(() => {
+        const [width, height] = player.getContentSize();
+        return Math.abs(width / height - shape.width / shape.height) < 0.02;
+      });
       const [width, height] = player.getContentSize();
       check(
         'Fill screen gives a player window in a window its screen’s shape',
