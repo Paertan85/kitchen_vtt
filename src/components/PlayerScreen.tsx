@@ -46,6 +46,10 @@ import { drawLighting, lightingCanvasSize } from '../lib/lighting';
 import { screenTextSize } from '../lib/textScreen';
 
 const PLAYER_FOG_COLOR = '#000000';
+// The fog and the darkness hide things from players, so their canvases are kept
+// in ordinary memory: a graphics driver that restarts empties the ones it holds,
+// which would show the bare map. The first getContext of a canvas decides.
+const IN_MEMORY: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 const MIN_HANDOUT_ZOOM = 0.1;
 const MAX_HANDOUT_ZOOM = 5;
 const CONTROLS_IDLE_MS = 2000;
@@ -213,7 +217,7 @@ export function PlayerScreen() {
 
   const fogContext = () => {
     const canvas = fogCanvasRef.current;
-    return canvas && canvas.width > 0 ? canvas.getContext('2d') : null;
+    return canvas && canvas.width > 0 ? canvas.getContext('2d', IN_MEMORY) : null;
   };
 
   // The GM's whole stroke arrives as one snapshot, so a room is revealed at once
@@ -342,7 +346,7 @@ export function PlayerScreen() {
     canvas.height = mask.height;
     mediaSizeRef.current = size;
     setMediaSize(size);
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', IN_MEMORY);
     if (ctx) fillMask(ctx, PLAYER_FOG_COLOR);
     void applyEffects();
     if (latestFogRef.current) await applySnapshot(latestFogRef.current);
@@ -522,7 +526,7 @@ export function PlayerScreen() {
     const size = lightingCanvasSize(mediaSize);
     canvas.width = size.width;
     canvas.height = size.height;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', IN_MEMORY);
     if (ctx) drawLighting(ctx, shownLighting, mediaSize, timeTint);
   }, [shownLighting, mediaSize, timeTint, mapMounted]);
   useEffect(() => {

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Fixed
+
+- **Fog after a graphics restart.** When the graphics driver restarts, the player
+  screen keeps its fog and darkness instead of showing the bare map.
+
 ## 1.10.0 - 2026-12-14
 
 ### Added
