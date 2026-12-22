@@ -9,7 +9,9 @@ All notable changes to this project are documented here. The format is based on
 ### Fixed
 
 - **Fog after a graphics restart.** When the graphics driver restarts, the player
-  screen keeps its fog and darkness instead of showing the bare map.
+  screen keeps its fog and darkness instead of showing the bare map, and the GM
+  window draws its fog and effects again. Until it has, nothing can be painted,
+  so an empty mask is never saved over the map's fog.
 
 ## 1.10.0 - 2026-12-14
 

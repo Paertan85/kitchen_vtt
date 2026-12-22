@@ -10,6 +10,12 @@
 //
 // Undo needs no extra work: the state before a change is the one encoded at
 // the end of the change before it.
+//
+// When the graphics driver restarts, a canvas loses its picture: the browser
+// tells it so (contextlost), and later that it can be drawn on again
+// (contextrestored). Until the layer is drawn again from the history, nothing
+// can be painted and nothing encoded is sent: a wiped mask, saved over the
+// real one, would show players the whole map.
 
 import { useCallback, useRef, useState } from 'react';
 
@@ -19,6 +25,8 @@ const MAX_HISTORY = 20;
 export type LayerState = string | null;
 
 export interface LayerHistoryOptions {
+  /** The layer's canvas, watched for a graphics restart. */
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
   /** Hand a state to the main process: relayed to players, and saved when `persist` is set. */
   send: (mapId: string, state: LayerState, persist: boolean) => void;
   /**
@@ -30,6 +38,10 @@ export interface LayerHistoryOptions {
   show: (state: LayerState, stillCurrent: () => boolean) => Promise<boolean>;
   /** Whether a stroke is under way; undo and redo do nothing then. */
   busy: () => boolean;
+  /** The canvas lost its picture: drop a stroke under way. */
+  wiped: () => void;
+  /** The canvas shows `state` again after that. */
+  redrawn?: (state: LayerState) => void;
 }
 
 export interface LayerHistory {
@@ -48,6 +60,8 @@ export interface LayerHistory {
   release: () => void;
   /** Resolves once every change so far has been encoded and sent. */
   whenIdle: () => Promise<void>;
+  /** Whether the layer can be changed: it belongs to a map, and its canvas shows it. */
+  ready: () => boolean;
   /** The map whose layer this is, or null. */
   mapId: () => string | null;
   canUndo: boolean;
@@ -68,6 +82,11 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
   const undoRef = useRef<LayerState[]>([]);
   const redoRef = useRef<LayerState[]>([]);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+  // Graphics restarts so far, and whether the canvas still has to be drawn again after one
+  const lossesRef = useRef(0);
+  const wipedRef = useRef(false);
+  // Whether the map's layer has been drawn at all: one still decoding draws itself
+  const drawnRef = useRef(false);
   const [status, setStatus] = useState({ canUndo: false, canRedo: false, isEmpty: true });
 
   const sync = useCallback(
@@ -91,6 +110,7 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
       const run = ++runRef.current;
       mapIdRef.current = mapId;
       currentRef.current = null;
+      drawnRef.current = false;
       undoRef.current = [];
       redoRef.current = [];
       sync();
@@ -99,12 +119,44 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
     [sync],
   );
 
+  const handleLost = useCallback(() => {
+    lossesRef.current += 1;
+    wipedRef.current = true;
+    optionsRef.current.wiped();
+  }, []);
+
+  /** Draw the layer again, behind any change still encoding from before the restart. */
+  const handleRestored = useCallback(
+    () =>
+      enqueue(async () => {
+        const run = runRef.current;
+        const losses = lossesRef.current;
+        // No map, or one still loading, which draws its own layer
+        if (!drawnRef.current) {
+          wipedRef.current = false;
+          return;
+        }
+        const state = currentRef.current;
+        const current = () => run === runRef.current && losses === lossesRef.current;
+        if (!(await optionsRef.current.show(state, current)) || !current()) return;
+        wipedRef.current = false;
+        optionsRef.current.redrawn?.(state);
+      }),
+    [enqueue],
+  );
+
   const start = useCallback(
     (mapId: string) => {
       const run = reset(mapId);
+      const canvas = optionsRef.current.canvasRef.current;
+      // The same two functions each time, so a canvas has them once
+      canvas?.addEventListener('contextlost', handleLost);
+      canvas?.addEventListener('contextrestored', handleRestored);
+      // A new map's layer is drawn whole, unless the canvas can't be drawn on yet
+      wipedRef.current = canvas?.getContext('2d')?.isContextLost() ?? false;
       return () => run === runRef.current;
     },
-    [reset],
+    [reset, handleLost, handleRestored],
   );
 
   const release = useCallback(() => void reset(null), [reset]);
@@ -112,6 +164,7 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
   const adopt = useCallback(
     (state: LayerState) => {
       currentRef.current = state;
+      drawnRef.current = true;
       sync();
     },
     [sync],
@@ -121,10 +174,17 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
     (state: LayerState | Promise<LayerState>, record = true) => {
       const mapId = mapIdRef.current;
       const run = runRef.current;
+      const losses = lossesRef.current;
       if (!mapId) return;
       changesRef.current += 1;
+      drawnRef.current = true;
       enqueue(async () => {
         const encoded = await state;
+        const lost = optionsRef.current.canvasRef.current?.getContext('2d')?.isContextLost();
+        if (encoded !== null && (lost || losses !== lossesRef.current)) {
+          console.error('A change was dropped: the graphics driver restarted while it was encoded.');
+          return;
+        }
         // Saved even when another map has been loaded since: it belongs to this one
         optionsRef.current.send(mapId, encoded, true);
         if (run !== runRef.current) return;
@@ -144,7 +204,7 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
     (from: React.RefObject<LayerState[]>, to: React.RefObject<LayerState[]>) =>
       enqueue(async () => {
         const mapId = mapIdRef.current;
-        if (!mapId || from.current.length === 0 || optionsRef.current.busy()) return;
+        if (!mapId || wipedRef.current || from.current.length === 0 || optionsRef.current.busy()) return;
         const run = runRef.current;
         const changes = changesRef.current;
         const target = from.current[from.current.length - 1];
@@ -177,6 +237,7 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
   const redo = useCallback(() => step(redoRef, undoRef), [step]);
   const whenIdle = useCallback(() => queueRef.current, []);
   const mapId = useCallback(() => mapIdRef.current, []);
+  const ready = useCallback(() => mapIdRef.current !== null && !wipedRef.current, []);
 
   return {
     start,
@@ -186,6 +247,7 @@ export function useLayerHistory(options: LayerHistoryOptions): LayerHistory {
     redo,
     release,
     whenIdle,
+    ready,
     mapId,
     canUndo: status.canUndo,
     canRedo: status.canRedo,

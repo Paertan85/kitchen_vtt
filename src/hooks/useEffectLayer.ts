@@ -59,6 +59,7 @@ export function useEffectLayer(): EffectLayer {
     window.electronAPI?.sendEffectsSnapshot({ mapId, dataUrl, persist });
 
   const history = useLayerHistory({
+    canvasRef,
     send,
     show: async (state, stillCurrent) => {
       const image = state ? await loadImage(state) : null;
@@ -68,8 +69,12 @@ export function useEffectLayer(): EffectLayer {
       return true;
     },
     busy: () => !!strokeRef.current,
+    wiped: () => {
+      strokeRef.current = null;
+      if (scratchRef.current) showLayer(scratchRef.current, null);
+    },
   });
-  const { start, adopt, commit, release: releaseHistory, mapId: currentMapId } = history;
+  const { start, adopt, commit, release: releaseHistory, mapId: currentMapId, ready } = history;
 
   const initialize = useCallback(
     async (mapId: string, media: Size, saved: string | null) => {
@@ -126,7 +131,7 @@ export function useEffectLayer(): EffectLayer {
       const canvas = canvasRef.current;
       const scratch = scratchRef.current;
       const media = mediaRef.current;
-      if (!canvas || !scratch || !currentMapId() || !media.w || strokeRef.current) return;
+      if (!canvas || !scratch || !ready() || !media.w || strokeRef.current) return;
       // Nothing to erase on an empty layer (a 0×0 canvas)
       if (!kind && canvas.width === 0) return;
       const size = effectMaskSize(media);
@@ -145,7 +150,7 @@ export function useEffectLayer(): EffectLayer {
       };
       segment(point, { x: point.x + 0.01, y: point.y + 0.01 });
     },
-    [currentMapId], // eslint-disable-line react-hooks/exhaustive-deps
+    [ready], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const continueStroke = useCallback((point: Point) => {
@@ -170,10 +175,10 @@ export function useEffectLayer(): EffectLayer {
 
   const clear = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas || canvas.width === 0 || strokeRef.current) return;
+    if (!canvas || canvas.width === 0 || !ready() || strokeRef.current) return;
     showLayer(canvas, null);
     commit(null);
-  }, [commit]);
+  }, [commit, ready]);
 
   return {
     canvasRef,

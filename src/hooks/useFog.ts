@@ -133,23 +133,35 @@ export function useFog(): Fog {
   }, []);
   const changed = useCallback(() => listenersRef.current.forEach((listener) => listener()), []);
 
+  /** Drop a stroke in progress, and its copy of the mask. */
+  const dropStroke = useCallback(() => {
+    freeCanvas(strokeRef.current?.before?.canvas ?? null);
+    strokeRef.current = null;
+  }, []);
+
   const history = useLayerHistory({
+    canvasRef,
     // A fog state is never empty: the mask always exists
     send: (mapId, state, persist) => {
       if (state) window.electronAPI?.sendFogSnapshot({ mapId, dataUrl: state, persist });
     },
     show: async (state, stillCurrent) => {
-      if (!state) return false;
-      const image = await loadImage(state);
+      const image = state ? await loadImage(state) : null;
       const ctx = context();
       if (!ctx || !stillCurrent()) return false;
-      drawSnapshot(ctx, image, GM_FOG_COLOR);
+      // No state yet: a map that starts fully fogged, whose mask was never encoded
+      if (image) drawSnapshot(ctx, image, GM_FOG_COLOR);
+      else fillMask(ctx, GM_FOG_COLOR);
       changed();
       return true;
     },
     busy: () => !!strokeRef.current,
+    wiped: dropStroke,
+    redrawn: (state) => {
+      if (!state && canvasRef.current) commit(encodeMask(canvasRef.current), false);
+    },
   });
-  const { start, adopt, commit, release: releaseHistory } = history;
+  const { start, adopt, commit, release: releaseHistory, ready } = history;
 
   /** The mask has just been painted: send it as it is now (encoded in the background). */
   const publish = useCallback(() => {
@@ -276,12 +288,6 @@ export function useFog(): Fog {
     }
   }, []);
 
-  /** Drop a stroke in progress, and its copy of the mask. */
-  const dropStroke = useCallback(() => {
-    freeCanvas(strokeRef.current?.before?.canvas ?? null);
-    strokeRef.current = null;
-  }, []);
-
   const initialize = useCallback(
     async (mapId: string, media: Size, savedMask: string | null) => {
       const canvas = canvasRef.current;
@@ -355,6 +361,7 @@ export function useFog(): Fog {
   const beginStroke = useCallback(
     (mode: FogMode, point: Point, radius: number) => {
       dropStroke();
+      if (!ready()) return;
       const stroke: Stroke = {
         mode,
         last: point,
@@ -368,7 +375,7 @@ export function useFog(): Fog {
       // A zero-length segment paints a dot where the stroke starts
       paint(stroke, point, { x: point.x + 0.01, y: point.y + 0.01 });
     },
-    [paint, dropStroke],
+    [paint, dropStroke, ready],
   );
 
   const continueStroke = useCallback(
@@ -395,14 +402,14 @@ export function useFog(): Fog {
     (outline: Point[], mode: FogMode, clipFrom?: Point | null) => {
       const ctx = context();
       // A click or a line encloses nothing
-      if (!ctx || outline.length < 3) return;
+      if (!ctx || !ready() || outline.length < 3) return;
       // Only the outline's box can change, so only that is copied
       const before = clipFrom ? copyBefore(null, boxAround(outline, 0)) : null;
       fillOutline(ctx, outline, mode, mediaRef.current, GM_FOG_COLOR);
       if (before && clipFrom) keepWithinWalls(before, clipFrom, outline, 0);
       publish();
     },
-    [publish, copyBefore, boxAround, keepWithinWalls],
+    [publish, copyBefore, boxAround, keepWithinWalls, ready],
   );
 
   const setBlockers = useCallback((segments: Float64Array | null) => {
@@ -413,17 +420,17 @@ export function useFog(): Fog {
 
   const revealAll = useCallback(() => {
     const ctx = context();
-    if (!ctx) return;
+    if (!ctx || !ready()) return;
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     publish();
-  }, [publish]);
+  }, [publish, ready]);
 
   const coverAll = useCallback(() => {
     const ctx = context();
-    if (!ctx) return;
+    if (!ctx || !ready()) return;
     fillMask(ctx, GM_FOG_COLOR);
     publish();
-  }, [publish]);
+  }, [publish, ready]);
 
   return {
     canvasRef,
