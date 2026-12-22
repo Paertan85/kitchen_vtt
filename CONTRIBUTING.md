@@ -31,7 +31,8 @@ npm run dev          # start the app with hot reload
 npm run typecheck    # TypeScript, strict mode
 npm run lint         # ESLint
 npm run format       # Prettier
-npm test             # library tests (runs inside Electron)
+npm test             # tests of src/lib, and of the library (inside Electron)
+npm run test:lib     # only those of src/lib: about a second
 npm run test:app     # end-to-end test of the built app
 npm run check        # all of the checks: types, lint, formatting and both tests
 ```
@@ -105,8 +106,9 @@ A few guidelines:
 - **Go through the index queue.** Changes to `index.json` must use
   `mutateIndex()` from `electron/libraryStore.ts`, so concurrent saves can't
   overwrite each other.
-- **Add a test** for library changes in `scripts/test-library.mjs`, and for
-  user-visible behaviour in `scripts/test-app.mjs` where practical.
+- **Add a test** for `src/lib` in `scripts/test-lib.mjs`, for library changes in
+  `scripts/test-library.mjs`, and for user-visible behaviour in
+  `scripts/test-app.mjs` where practical.
 - **Update the changelog** under "Unreleased" for anything user-facing.
 
 ## How the code is laid out

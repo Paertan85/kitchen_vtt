@@ -11,6 +11,7 @@ import { app, BrowserWindow, dialog, ipcMain, net, screen as displays } from 'el
 import '../dist-electron/main.js'; // must load before `ready` (registers the media protocol)
 import fs from 'node:fs';
 import path from 'node:path';
+import { checks } from './checks.mjs';
 import { driver, makePng, sleep, waitFor } from './app-driver.mjs';
 import { scratchDir } from './scratch-dir.mjs';
 import crypto from 'node:crypto';
@@ -59,16 +60,7 @@ function relayedTo(target, channel, ...args) {
   return sent;
 }
 
-const results = [];
-const check = (name, pass, detail = '') => {
-  results.push(pass);
-  const line = `${name}${detail ? ` — ${detail}` : ''}`;
-  console.log(`${pass ? 'PASS' : 'FAIL'}  ${line}`);
-  // On GitHub, a failed check is also named in the run's summary
-  if (!pass && process.env.GITHUB_ACTIONS) {
-    console.log(`::error title=App test failed::${line.replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
-  }
-};
+const { check, summary } = checks('App test failed');
 
 /** A plain grey 24-bit BMP, which the main process can't decode (so it makes no thumbnail). */
 function makeBmp(width, height) {
@@ -5257,7 +5249,5 @@ app.whenReady().then(async () => {
     check('test run completed without throwing', false, err?.stack ?? String(err));
   }
 
-  const passed = results.filter(Boolean).length;
-  console.log(`\n${passed}/${results.length} passed`);
-  app.exit(passed === results.length ? 0 : 1);
+  app.exit(summary());
 });
