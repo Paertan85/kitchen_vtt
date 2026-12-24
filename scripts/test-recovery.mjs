@@ -733,24 +733,45 @@ app.whenReady().then(async () => {
       };
     };
     const blackoutShown = () => playerJs(`!!document.querySelector('[aria-label="Blackout"]')`);
-    const restore = async () => {
-      await menu('Backups…');
-      await clickText('Restore…');
-      await says('Go back to the library as it was');
+    const startAgain = async (how) => {
       const stop = watchBare();
       const loaded = loadedAgain(main);
-      await clickText('Restore');
+      await how();
       await within(loaded);
       await ready();
       await waitFor(() => !!lastState?.mediaUrl);
       await sleep(500);
       return stop();
     };
+    // Ctrl+R in the GM window
+    const reload = () => startAgain(() => js('window.electronAPI.reloadWindow()'));
+    const restore = async () => {
+      await menu('Backups…');
+      await clickText('Restore…');
+      await says('Go back to the library as it was');
+      return startAgain(() => clickText('Restore'));
+    };
     if (lastState?.blackout) await press('b');
     await waitFor(() => lastState?.blackout === false);
+    await reload();
+    check(
+      'Ctrl+R with nothing over the map leaves it on the players’ screen, and says nothing',
+      lastState.blackout === false &&
+        !(await blackoutShown()) &&
+        !(await js(`document.body.textContent.includes('Players see a blackout')`)),
+    );
     await press('b');
     await waitFor(() => lastState?.blackout === true);
-    let bare = await restore();
+    let bare = await reload();
+    check(
+      'Ctrl+R under a blackout leaves the players’ screen black',
+      bare.length === 0 && lastState.blackout && (await blackoutShown()),
+      JSON.stringify({ bare, blackout: lastState.blackout }),
+    );
+    check('which the GM is told', await says('Players see a blackout, as something covered their map'));
+    if (!lastState.blackout) await press('b');
+    await waitFor(() => lastState?.blackout === true);
+    bare = await restore();
     check(
       'a backup restored under a blackout leaves the players’ screen black',
       bare.length === 0 && lastState.blackout && (await blackoutShown()),
@@ -758,25 +779,36 @@ app.whenReady().then(async () => {
     );
     check('and the GM is told', await says('Players see a blackout, as something covered their map'));
 
-    // Held on one map, while the GM gets the other ready
-    await press('b');
-    await waitFor(() => lastState?.blackout === false);
-    // By id: a restored library can have either map under an earlier name
-    const [heldId, nextId] = lastState.mediaUrl.includes('m_alpha')
-      ? ['m_alpha', 'm_beta']
-      : ['m_beta', 'm_alpha'];
-    const nextName = readIndex().maps.find((map) => map.id === nextId).name;
-    await press('h');
-    await sleep(200);
-    await click(`[aria-label="Options for ${nextName}"]`);
-    await sleep(200);
-    await clickText('Load');
-    await waitFor(() => lastState?.mediaUrl?.includes(nextId));
-    await ready();
+    /** Held on one map, while the GM gets the other ready; the id of the one players see */
+    const holdAndLoadOther = async () => {
+      if (lastState?.blackout) await press('b');
+      await waitFor(() => lastState?.blackout === false);
+      // By id: a restored library can have either map under an earlier name
+      const [heldId, nextId] = lastState.mediaUrl.includes('m_alpha')
+        ? ['m_alpha', 'm_beta']
+        : ['m_beta', 'm_alpha'];
+      const nextName = readIndex().maps.find((map) => map.id === nextId).name;
+      await press('h');
+      await sleep(200);
+      await click(`[aria-label="Options for ${nextName}"]`);
+      await sleep(200);
+      await clickText('Load');
+      await waitFor(() => lastState?.mediaUrl?.includes(nextId));
+      await ready();
+      return heldId;
+    };
+    const heldId = await holdAndLoadOther();
     check(
       'while held, players still see the first map',
       await waitFor(() => playerJs(`document.querySelector('main img').src.includes('${heldId}')`)),
     );
+    bare = await reload();
+    check(
+      'Ctrl+R under Hold doesn’t show the map got ready',
+      bare.length === 0 && lastState.blackout && (await blackoutShown()),
+      JSON.stringify({ bare, blackout: lastState.blackout }),
+    );
+    await holdAndLoadOther();
     bare = await restore();
     check(
       'nor does one restored under Hold show the map got ready',

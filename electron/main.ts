@@ -254,7 +254,12 @@ function gmWindowSettled() {
   const then = afterGmSettled;
   afterGmSettled = null;
   if (then === 'reload') {
-    if (isOpen(gmWindow)) gmWindow.webContents.reload();
+    if (!isOpen(gmWindow)) return;
+    const blackout = coverMap();
+    // Reloaded again before the last notice was read: that is still to be told
+    if (startNotice) startNotice = { ...startNotice, blackout };
+    else if (blackout) startNotice = { kind: 'reloaded', blackout };
+    gmWindow.webContents.reload();
     return;
   }
   gmSettled = true;
@@ -262,9 +267,12 @@ function gmWindowSettled() {
   else if (isOpen(gmWindow)) gmWindow.close();
 }
 
-/** What the GM window is told when it next loads the library: it crashed, or a backup was restored. */
+/** What the GM window is told when it next loads the library: why it started again. */
 let startNotice: StartNotice | null = null;
-/** Players were given a blackout the GM window hasn't started yet: crashing before that, it still counts */
+/**
+ * Players were given a blackout the GM window hasn't started yet. Until it has,
+ * nothing it sends uncovers the map, and starting afresh again it still counts.
+ */
 let coverOwed = false;
 
 /**
@@ -581,14 +589,16 @@ ipcMain.on('player:hold', (_event, hold: unknown) => {
 });
 
 ipcMain.on('player:state', (_event, value: unknown) => {
-  const state = normalizeMapState(value, library.isCurrentListing);
-  if (!state) return;
+  const sent = normalizeMapState(value, library.isCurrentListing);
+  if (!sent) return;
+  if (sent.blackout) coverOwed = false;
+  // From the page that is going, or the new one before it knows of the blackout
+  const state = coverOwed ? { ...sent, blackout: true } : sent;
   // Another map: what was kept belongs to the old one, and the GM window
   // sends the new map's pan, fog and effects once it has loaded
   if (state.mediaUrl !== latest.state?.mediaUrl)
     Object.assign(latest, { pan: null, fog: null, effects: null });
   latest.state = state;
-  if (state.blackout) coverOwed = false;
   // Lighting can arrive before the state of the map it is for: only another map's is dropped
   if (latest.lighting && !isShown(latest.lighting.mapId)) latest.lighting = null;
   sendToPlayer('player:state', shownState(state, held));

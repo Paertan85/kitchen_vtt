@@ -50,7 +50,9 @@ All notable changes to this project are documented here. The format is based on
 ### Fixed
 
 - **Reloading the GM window** (Ctrl+R) no longer forgets that the player screen
-  is open, or its size.
+  is open, or its size. And it no longer shows players the map when they weren't
+  seeing it (Blackout, Hold, a handout, the slideshow or your own text): they
+  get a blackout, and you are told.
 - **Held keys.** Holding B no longer flickers the player screen between black and
   the map. A held key repeats only where that is useful: undo, redo, the zooms,
   the brush size and the arrow keys. Arrow keys in an open menu no longer move

@@ -484,11 +484,14 @@ const projectCounts = ({ maps, handouts, tokens }: { maps: number; handouts: num
     ? `${plural(maps, 'map')}, ${plural(handouts, 'handout')} and ${plural(tokens, 'token')}`
     : `${plural(maps, 'map')} and ${plural(handouts, 'handout')}`;
 
-/** Say why the window has just started again: it crashed, or a backup was put back. */
+/** Say why the window has just started again, or, reloaded by the GM, only what players see now. */
 function tellStartNotice(notice: StartNotice) {
-  const covered = notice.blackout
-    ? ' Players see a blackout, as something covered their map: press B to end it.'
-    : '';
+  const blackout = 'Players see a blackout, as something covered their map: press B to end it.';
+  if (notice.kind === 'reloaded') {
+    if (notice.blackout) notify(blackout, 'info', { anchor: null, durationMs: 10000 });
+    return;
+  }
+  const covered = notice.blackout ? ` ${blackout}` : '';
   if (notice.kind === 'crashed') {
     notify(`This window crashed and was loaded again. Your maps are as they were.${covered}`, 'error', {
       anchor: null,

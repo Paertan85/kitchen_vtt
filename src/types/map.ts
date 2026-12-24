@@ -571,13 +571,14 @@ export interface RulerState {
 export type IndexDamage = 'restored' | 'lost';
 
 /**
- * What the GM window is told as it starts again: its page crashed, or a
- * backup was restored. `blackout`: something covered the players' map, so the
- * window starts with a blackout. `missing`: names of maps and handouts whose
- * files are gone, which the backup couldn't bring back.
+ * What the GM window is told as it starts again: its page crashed, a backup
+ * was restored, or it was reloaded with the map covered. `blackout`: something
+ * covered the players' map, so the window starts with a blackout. `missing`:
+ * names of maps and handouts whose files are gone, which the backup couldn't
+ * bring back.
  */
 export type StartNotice = { blackout: boolean } & (
-  { kind: 'crashed' } | { kind: 'restored'; missing: string[] }
+  { kind: 'crashed' } | { kind: 'reloaded' } | { kind: 'restored'; missing: string[] }
 );
 
 /** The library plus settings, as returned on startup. */
