@@ -301,7 +301,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         'True scale',
-        'Zoom so the map’s squares are the same size as your miniatures’ squares. Needs the screen size and your square size in Settings, where you can check it with a bank card.',
+        'Zoom so the map’s squares are the same size as your miniatures’ squares. Needs the screen size and your square size in Settings, where you can check it on the player screen.',
       ],
       ['Fill screen', 'Zoom so the map fills the whole player screen, with no black edges.'],
       [

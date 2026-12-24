@@ -22,6 +22,8 @@ export interface DelayedMapSave<T> {
   flushFor(mapId: unknown): Promise<void>;
   /** This map's latest change while it isn't on disk; null when it is. */
   unsaved(mapId: unknown): { value: T } | null;
+  /** Drop every change not on disk yet: the files were replaced by others (a backup put back). */
+  forget(): void;
   /** Whether a save is waiting, being written, or to be tried again. */
   isBusy(): boolean;
 }
@@ -85,6 +87,12 @@ export function delayedMapSave<T>(
     flushFor: (mapId) =>
       pending?.mapId === mapId || (typeof mapId === 'string' && failed.has(mapId)) ? flush() : written,
     unsaved: (mapId) => (typeof mapId === 'string' && latest.get(mapId)) || null,
+    forget() {
+      if (pending) clearTimeout(pending.timer);
+      pending = null;
+      latest.clear();
+      failed.clear();
+    },
     isBusy: () => pending !== null || writing > 0 || failed.size > 0,
   };
 }

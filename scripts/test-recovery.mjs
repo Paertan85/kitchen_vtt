@@ -1,7 +1,7 @@
 // What the app does when something goes wrong around it: started twice, a
 // screen that goes away and comes back, a window that crashes or hangs. And
-// what helps after that: the backups, the problem report, the bank-card check
-// and walls from a file. Drives the built app, like test-app.mjs, in a run of
+// what helps after that: the backups, the problem report, the check of the
+// square size and walls from a file. Drives the built app, like test-app.mjs, in a run of
 // its own.
 //
 //   npm run test:recovery       (Linux CI: part of npm run test:app)
@@ -68,7 +68,13 @@ for (const id of ['m_alpha', 'm_beta']) {
 }
 fs.writeFileSync(
   path.join(libraryDir, 'm_beta', 'scene.json'),
-  JSON.stringify({ walls: [[400, 0, 400, 600]], doors: [], lights: [], ambient: '#ffffff' }),
+  JSON.stringify({
+    walls: [[400, 0, 400, 600]],
+    // Named as a Universal VTT file's first door is
+    doors: [{ id: 'door1', a: { x: 200, y: 100 }, b: { x: 200, y: 200 }, open: true }],
+    lights: [],
+    ambient: '#ffffff',
+  }),
 );
 fs.writeFileSync(
   path.join(libraryDir, 'index.json'),
@@ -444,46 +450,91 @@ app.whenReady().then(async () => {
     check('and the GM is told why', await says('kept crashing'));
   });
 
-  await section('The bank-card check', async () => {
+  await section('The square size check', async () => {
     await click('button[title^="Open the player window"]');
     await playerReady();
     await press(',', { ctrlKey: true });
-    await clickText('Check with a bank card…');
-    const cardSize = () =>
-      playerJs(`(() => { const r = document.querySelector('[data-card]')?.getBoundingClientRect();
-        const s = document.querySelector('[data-inches] span')?.getBoundingClientRect();
-        return r && s && { w: r.width, h: r.height, inch: s.width, screen: [innerWidth, innerHeight] }; })()`);
-    const size = await waitFor(cardSize);
+    await clickText('Check the square size…');
+    const squareSize = () =>
+      playerJs(`(() => { const block = document.querySelector('[data-squares]');
+        const cells = [...(block?.children ?? [])].map((cell) => cell.getBoundingClientRect());
+        return block && { w: cells[0].width, h: cells[0].height, count: cells.length,
+          across: new Set(cells.map((cell) => cell.left)).size, down: new Set(cells.map((cell) => cell.top)).size,
+          screen: [innerWidth, innerHeight] }; })()`);
+    const size = await waitFor(squareSize);
     // 40 inches corner to corner
     const perInch = size && Math.hypot(...size.screen) / 40;
     check(
-      'a card’s outline shows on the player screen, at its size',
+      '3 × 3 squares show on the player screen, each the grid square size',
       !!size &&
-        Math.abs(size.w - (85.6 / 25.4) * perInch) < 0.6 &&
-        Math.abs(size.h - (53.98 / 25.4) * perInch) < 0.6 &&
-        Math.abs(size.inch - perInch) < 0.6,
+        size.count === 9 &&
+        size.across === 3 &&
+        size.down === 3 &&
+        Math.abs(size.w - perInch) < 0.1 &&
+        Math.abs(size.h - perInch) < 0.1,
       JSON.stringify(size),
     );
-    for (let i = 0; i < 5; i++) await click('[aria-label="Larger outline"]');
+    for (let i = 0; i < 5; i++) await click('[aria-label="Larger squares"]');
     const larger = await waitFor(async () => {
-      const now = await cardSize();
+      const now = await squareSize();
       return now && now.w > size.w && now;
     });
     check(
-      'a larger outline makes the screen’s diagonal smaller, and saves it',
+      'larger squares make the screen’s diagonal smaller, and that is saved',
       Math.abs(larger.w / size.w - 1.01) < 0.004 &&
         (await waitFor(() => Math.abs(readIndex().settings.playerScreenDiagonal - 40 / 1.01) < 0.011)),
       `${readIndex().settings.playerScreenDiagonal}`,
     );
-    await clickText('cm');
+    // Closed while the slider is still held: it never says it was let go
+    await js(`(() => { const slider = document.querySelector('input[aria-label="Size of the squares"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '110');
+      slider.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`);
+    await waitFor(async () => (await squareSize()).w > larger.w * 1.05);
+    await press('Escape');
+    const heldAt = 40 / 1.01 / 1.1;
     check(
-      'a diagonal in centimetres makes an inch 2.54 times as many pixels',
-      await waitFor(async () => Math.abs((await cardSize()).w / larger.w - 2.54) < 0.02),
+      'a slider still held as Settings closes is saved where it was',
+      await waitFor(() => readIndex().settings.playerScreenDiagonal < 37),
+      `${readIndex().settings.playerScreenDiagonal}, about ${heldAt.toFixed(2)} or ${(40 / 1.1).toFixed(2)}`,
+    );
+    await press(',', { ctrlKey: true });
+    await clickText('Check the square size…');
+    await waitFor(squareSize);
+    // Typing the diagonal the check started from starts it over
+    const typed = readIndex().settings.playerScreenDiagonal;
+    await click('[aria-label="Larger squares"]');
+    await waitFor(() => readIndex().settings.playerScreenDiagonal !== typed);
+    await js(`(() => { const field = [...document.querySelectorAll('label')]
+        .find((label) => label.textContent.includes('Screen diagonal')).querySelector('input');
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '${typed}');
+      field.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`);
+    await sleep(100);
+    // The test window has no focus, so blur() sends no event: send React's focusout itself
+    await js(`document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+    check(
+      'the first diagonal typed again puts the slider back in its middle',
+      await waitFor(() =>
+        js(`document.querySelector('input[aria-label="Size of the squares"]')?.value === '100'`),
+      ),
+    );
+    // Two inches to a square, typed while they are shown
+    const before = (await squareSize()).w;
+    await js(`(() => { const field = [...document.querySelectorAll('label')]
+        .find((label) => label.textContent.includes('Grid square size')).querySelector('input');
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '2');
+      field.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`);
+    await sleep(100);
+    await js(`document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+    check(
+      'and they follow the grid square size',
+      await waitFor(async () => Math.abs((await squareSize()).w / before - 2) < 0.02),
     );
     await click('[role="dialog"] [aria-label="Close"]');
     check(
       'closing Settings brings the map back',
-      await waitFor(() => playerJs(`!document.querySelector('[data-card]')`)),
+      await waitFor(() => playerJs(`!document.querySelector('[data-squares]')`)),
     );
   });
 
@@ -571,6 +622,7 @@ app.whenReady().then(async () => {
       await waitFor(() => sceneOf('m_beta').walls[0].join() === '400,0,400,600'),
       JSON.stringify(sceneOf('m_beta')),
     );
+    check('with its door open, as it was', sceneOf('m_beta').doors[0]?.open === true);
     fs.writeFileSync(openFile, '{"hello": "world"}');
     await clickText('Import…');
     check(
@@ -581,10 +633,12 @@ app.whenReady().then(async () => {
 
   await section('Report a problem', async () => {
     console.error('Failed to import map "C:\\Users\\Someone\\Secret Lair.png": part of the test');
+    await js(`window.electronAPI.importMaps(['C:\\\\nowhere\\\\Someone\\'s Secret.png'])`);
     await menu('Report a problem…');
     const shown = (label) => js(`document.querySelector('pre[aria-label="${label}"]')?.textContent ?? ''`);
     const about = await waitFor(() => shown('This computer'));
     const log = await shown('What went wrong lately');
+    check('the focus is in the dialog', await js(`!!document.activeElement.closest('[aria-modal="true"]')`));
     check(
       'the report says what the app runs on',
       [app.getVersion(), process.versions.electron, 'Graphics', 'Screen 1', 'Screen 2: 3840 × 2160'].every(
@@ -596,6 +650,7 @@ app.whenReady().then(async () => {
       'and what went wrong, without names of files or people',
       log.includes('GM window crashed') &&
         log.includes('Failed to import map') &&
+        log.includes('Failed to import a map') &&
         !/Someone|Secret/.test(log),
       log.slice(-600),
     );
@@ -659,6 +714,92 @@ app.whenReady().then(async () => {
     await menu('Backups…');
     check('the library from before is in the list now', await waitFor(() => js(`${rows}.length === 2`)));
     await press('Escape');
+  });
+
+  await section('Starting again while something covers the map', async () => {
+    answer = 0;
+    if (!player()) await click('button[title^="Open the player window"]');
+    await playerReady();
+    /** Every state sent from now on that shows a map uncovered */
+    const watchBare = () => {
+      const bare = [];
+      const watch = (_event, state) => {
+        if (state?.mediaUrl && !state.blackout) bare.push(state.mediaUrl);
+      };
+      ipcMain.on('player:state', watch);
+      return () => {
+        ipcMain.removeListener('player:state', watch);
+        return bare;
+      };
+    };
+    const blackoutShown = () => playerJs(`!!document.querySelector('[aria-label="Blackout"]')`);
+    const restore = async () => {
+      await menu('Backups…');
+      await clickText('Restore…');
+      await says('Go back to the library as it was');
+      const stop = watchBare();
+      const loaded = loadedAgain(main);
+      await clickText('Restore');
+      await within(loaded);
+      await ready();
+      await waitFor(() => !!lastState?.mediaUrl);
+      await sleep(500);
+      return stop();
+    };
+    if (lastState?.blackout) await press('b');
+    await waitFor(() => lastState?.blackout === false);
+    await press('b');
+    await waitFor(() => lastState?.blackout === true);
+    let bare = await restore();
+    check(
+      'a backup restored under a blackout leaves the players’ screen black',
+      bare.length === 0 && lastState.blackout && (await blackoutShown()),
+      JSON.stringify(bare),
+    );
+    check('and the GM is told', await says('Players see a blackout, as something covered their map'));
+
+    // Held on one map, while the GM gets the other ready
+    await press('b');
+    await waitFor(() => lastState?.blackout === false);
+    // By id: a restored library can have either map under an earlier name
+    const [heldId, nextId] = lastState.mediaUrl.includes('m_alpha')
+      ? ['m_alpha', 'm_beta']
+      : ['m_beta', 'm_alpha'];
+    const nextName = readIndex().maps.find((map) => map.id === nextId).name;
+    await press('h');
+    await sleep(200);
+    await click(`[aria-label="Options for ${nextName}"]`);
+    await sleep(200);
+    await clickText('Load');
+    await waitFor(() => lastState?.mediaUrl?.includes(nextId));
+    await ready();
+    check(
+      'while held, players still see the first map',
+      await waitFor(() => playerJs(`document.querySelector('main img').src.includes('${heldId}')`)),
+    );
+    bare = await restore();
+    check(
+      'nor does one restored under Hold show the map got ready',
+      bare.length === 0 && lastState.blackout && (await blackoutShown()),
+      JSON.stringify(bare),
+    );
+
+    // Two crashes in quick succession: at the first word from the page loaded again
+    const stop = watchBare();
+    let loaded = loadedAgain(main);
+    ipcMain.once('player:state', () => main.webContents.forcefullyCrashRenderer());
+    main.webContents.forcefullyCrashRenderer();
+    await within(loaded, 5000);
+    loaded = loadedAgain(main);
+    await ready();
+    await waitFor(() => !!lastState?.mediaUrl);
+    await sleep(500);
+    bare = stop();
+    check(
+      'a second crash before it is all back doesn’t lose the blackout',
+      bare.length === 0 && lastState.blackout && (await blackoutShown()),
+      JSON.stringify({ bare, blackout: lastState.blackout }),
+    );
   });
 
   app.exit(summary());

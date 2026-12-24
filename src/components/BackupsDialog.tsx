@@ -18,13 +18,16 @@ const count = (number: number, word: string) => `${number} ${word}${number === 1
 
 export function BackupsDialog({ list, restore, onClose }: BackupsDialogProps) {
   const [backups, setBackups] = useState<BackupInfo[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [restoring, setRestoring] = useState(false);
   useEffect(() => {
     let closed = false;
     void list()
-      .catch(() => [])
+      .catch(() => null)
       .then((found) => {
-        if (!closed) setBackups(found);
+        if (closed) return;
+        setBackups(found);
+        setFailed(!found);
       });
     return () => {
       closed = true;
@@ -43,7 +46,12 @@ export function BackupsDialog({ list, restore, onClose }: BackupsDialogProps) {
         each map’s fog, painted effects, walls and lights, if anything changed since the last. The maps
         themselves aren’t in it: to keep those too, use Export project.
       </p>
-      {backups === null ? (
+      {failed ? (
+        <p className="mt-4 text-[13px] text-ink">
+          Couldn’t read the backups. If another program (a virus scanner or backup) has them open, wait a
+          moment and open this again.
+        </p>
+      ) : backups === null ? (
         <p className="mt-4 text-[13px] text-muted">Looking for backups…</p>
       ) : backups.length === 0 ? (
         <p className="mt-4 text-[13px] text-ink">

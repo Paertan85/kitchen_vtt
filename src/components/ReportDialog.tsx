@@ -42,30 +42,33 @@ export function ReportDialog({ make, save, openIssues, onClose }: ReportDialogPr
       footer={
         <>
           <Button onClick={openIssues}>Open the issues page</Button>
-          <Button tone="active" onClick={save} disabled={!report} data-autofocus>
+          <Button tone="active" onClick={save} disabled={!report}>
             Save report…
           </Button>
         </>
       }
     >
-      <p className="text-[13px] leading-relaxed text-muted">
-        Save this as a zip file and attach it to an issue on GitHub, with what you did and what went wrong.
-        Nothing is sent by itself, and nothing but what you see here is in it: no maps, and names of files,
-        folders and your account are taken out.
-      </p>
-      {failed && <p className="mt-4 text-[13px] text-ink">Couldn’t put the report together.</p>}
-      {report && (
-        <>
-          <h3 className={heading}>This computer</h3>
-          <pre aria-label="This computer" className={text}>
-            {report.about}
-          </pre>
-          <h3 className={heading}>What went wrong lately</h3>
-          <pre aria-label="What went wrong lately" className={`${text} max-h-72`}>
-            {report.log}
-          </pre>
-        </>
-      )}
+      {/* The report is still being made as this opens, so the focus can't start on Save */}
+      <div tabIndex={-1} data-autofocus className="outline-hidden">
+        <p className="text-[13px] leading-relaxed text-muted">
+          Save this as a zip file and attach it to an issue on GitHub, with what you did and what went wrong.
+          Nothing is sent by itself, and nothing but what you see here is in it: no maps, and names of files,
+          folders and your account are taken out.
+        </p>
+        {failed && <p className="mt-4 text-[13px] text-ink">Couldn’t put the report together.</p>}
+        {report && (
+          <>
+            <h3 className={heading}>This computer</h3>
+            <pre aria-label="This computer" className={text}>
+              {report.about}
+            </pre>
+            <h3 className={heading}>What went wrong lately</h3>
+            <pre aria-label="What went wrong lately" className={`${text} max-h-72`}>
+              {report.log}
+            </pre>
+          </>
+        )}
+      </div>
     </Dialog>
   );
 }

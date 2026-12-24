@@ -103,17 +103,21 @@ function inTurn<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /** Back the library up, unless it is empty or as it was at the last backup; true when one was made. */
-export const makeBackup = (now = Date.now()): Promise<boolean> => inTurn(() => backUp(now));
+export const makeBackup = (now = Date.now()): Promise<boolean> =>
+  inTurn(async () => (await backUp(now)).made);
 
-async function backUp(now: number, keep?: number): Promise<boolean> {
+/** Makes a backup if anything changed; `files` is what each map has now, all of it stored. */
+async function backUp(now: number, keep?: number): Promise<{ made: boolean; files: Manifest['files'] }> {
   // A copy: the read hands out the object the caller may go on to change
   const index = await withIndex((current) => structuredClone(current));
-  if (index.maps.length + index.handouts.length + index.tokens.length === 0) return false;
-  const newest = (await backupTimes())[0];
+  const files: Manifest['files'] = {};
+  if (index.maps.length + index.handouts.length + index.tokens.length === 0) return { made: false, files };
+  const times = await backupTimes();
+  // Not one from a day the computer's clock was ahead: that isn't the last one made
+  const newest = times.find((time) => time <= now);
   const previous = newest === undefined ? null : await readManifest(newest).catch(() => null);
 
   await fs.mkdir(FILES_DIR(), { recursive: true });
-  const files: Manifest['files'] = {};
   for (const { id } of index.maps) {
     for (const name of MAP_FILES) {
       const key = `${id}/${name}`;
@@ -138,21 +142,24 @@ async function backUp(now: number, keep?: number): Promise<boolean> {
   }
 
   const unchanged = previous !== null && sameContent(previous, { index, files });
+  const kept = keep === undefined ? [] : [keep];
   if (!unchanged) {
-    // Later than every other, even if the computer's clock was set back
-    const madeAt = Math.max(now, (newest ?? 0) + 1);
+    let madeAt = now;
+    while (times.includes(madeAt)) madeAt += 1;
+    kept.push(madeAt);
     const manifest: Manifest = { madeAt, index, files };
     await writeFileAtomic(manifestFile(madeAt), Buffer.from(JSON.stringify(manifest)));
   }
-  await thinOut(now, keep);
-  return !unchanged;
+  // The backup is made: an old one that can't be deleted now goes another time
+  await thinOut(now, kept).catch((err) => console.error('Couldn’t delete old backups:', err));
+  return { made: !unchanged, files };
 }
 
 /** Delete the backups too old to keep, then the files no backup has any more. */
-async function thinOut(now: number, keep?: number): Promise<void> {
+async function thinOut(now: number, keep: number[]): Promise<void> {
   const times = await backupTimes();
   const kept = keptBackups(times, now);
-  if (keep !== undefined) kept.add(keep);
+  for (const time of keep) kept.add(time);
   const going = times.filter((time) => !kept.has(time));
   for (const time of going) await fs.rm(manifestFile(time), { force: true });
 
@@ -170,10 +177,11 @@ async function thinOut(now: number, keep?: number): Promise<void> {
   }
 }
 
-/** The backups there are, newest first; one that can't be read is left out. */
+/** The backups there are, newest first; one that can't be read is left out. Throws when none of them can be. */
 export async function listBackups(): Promise<BackupInfo[]> {
   const found: BackupInfo[] = [];
-  for (const time of await backupTimes()) {
+  const times = await backupTimes();
+  for (const time of times) {
     try {
       const { index } = await readManifest(time);
       found.push({ madeAt: time, maps: index.maps.length, handouts: index.handouts.length });
@@ -181,7 +189,14 @@ export async function listBackups(): Promise<BackupInfo[]> {
       console.error(`Couldn’t read the backup ${time}:`, err);
     }
   }
+  if (found.length === 0 && times.length > 0) throw new Error('None of the backups could be read');
   return found;
+}
+
+/** Put `file` as `hash` has it, or away for null. */
+async function putBack(file: string, hash: string | null): Promise<void> {
+  if (hash) await writeFileAtomic(file, await fs.readFile(storedFile(hash)));
+  else await fs.rm(file, { force: true });
 }
 
 /** Thrown when a backup can't be restored; the library is then as it was. */
@@ -209,8 +224,17 @@ export const restoreBackup = (madeAt: unknown): Promise<{ missing: string[] }> =
       console.error('Couldn’t read a backup:', err);
       throw new BackupError('That backup is damaged, so nothing was changed.');
     }
-    await backUp(Date.now(), madeAt);
+    let current: Manifest['files'];
+    try {
+      current = (await backUp(Date.now(), madeAt)).files;
+    } catch (err) {
+      console.error('Couldn’t back the library up before restoring:', err);
+      throw new BackupError(
+        'The library as it is now couldn’t be backed up first, so nothing was changed. If another program (a virus scanner or backup) has it open, wait a moment and try again.',
+      );
+    }
 
+    const listedNow = await withIndex((index) => new Set(index.maps.map((map) => map.id)));
     const missing: string[] = [];
     const stillThere = async <T extends { id: string; name: string }>(
       entries: T[],
@@ -227,26 +251,49 @@ export const restoreBackup = (madeAt: unknown): Promise<{ missing: string[] }> =
     const handouts = await stillThere(backup.index.handouts, resolveHandoutPath);
     const tokens = await stillThere(backup.index.tokens, resolveTokenPath);
 
-    for (const { id } of maps) {
-      for (const name of MAP_FILES) {
-        const file = path.join(mapDir(id), name);
-        const stored = backup.files[`${id}/${name}`];
-        if (stored) await writeFileAtomic(file, await fs.readFile(storedFile(stored.hash)));
-        else await fs.rm(file, { force: true });
+    // Only what differs is replaced: fewer files another program could be
+    // holding. If one can't be, those before it go back to what they were
+    const replaced: { file: string; hash: string | null }[] = [];
+    try {
+      for (const { id } of maps) {
+        for (const name of MAP_FILES) {
+          const key = `${id}/${name}`;
+          const now = current[key]?.hash ?? null;
+          const then = backup.files[key]?.hash ?? null;
+          const file = path.join(mapDir(id), name);
+          // A map not in the list now may still have files, which `current` doesn't know
+          const listed = listedNow.has(id);
+          if (listed && now === then) continue;
+          await putBack(file, then);
+          if (listed) replaced.push({ file, hash: now });
+        }
       }
+      await mutateIndex((index) => {
+        const since = <T extends { id: string }>(now: T[], then: { id: string }[]) => {
+          const listed = new Set(then.map((entry) => entry.id));
+          return now.filter((entry) => !listed.has(entry.id));
+        };
+        const { currentMapId } = index.settings;
+        index.maps = [...maps, ...since(index.maps, backup.index.maps)];
+        index.handouts = [...handouts, ...since(index.handouts, backup.index.handouts)];
+        index.tokens = [...tokens, ...since(index.tokens, backup.index.tokens)];
+        // The map on screen stays the one on screen
+        index.settings = { ...backup.index.settings, currentMapId };
+        return true;
+      });
+    } catch (err) {
+      console.error('Couldn’t restore a backup:', err);
+      let stuck = false;
+      for (const { file, hash } of replaced) {
+        await putBack(file, hash).catch((failed) => {
+          stuck = true;
+          console.error('Couldn’t undo a restore:', failed);
+        });
+      }
+      if (stuck) throw err;
+      throw new BackupError(
+        'Couldn’t restore the backup, so the library is as it was before. If another program (a virus scanner or backup) has it open, wait a moment and try again.',
+      );
     }
-    await mutateIndex((index) => {
-      const since = <T extends { id: string }>(now: T[], then: { id: string }[]) => {
-        const listed = new Set(then.map((entry) => entry.id));
-        return now.filter((entry) => !listed.has(entry.id));
-      };
-      const { currentMapId } = index.settings;
-      index.maps = [...maps, ...since(index.maps, backup.index.maps)];
-      index.handouts = [...handouts, ...since(index.handouts, backup.index.handouts)];
-      index.tokens = [...tokens, ...since(index.tokens, backup.index.tokens)];
-      // The map on screen stays the one on screen
-      index.settings = { ...backup.index.settings, currentMapId };
-      return true;
-    });
     return { missing };
   });

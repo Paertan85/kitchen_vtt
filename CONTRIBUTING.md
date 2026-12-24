@@ -173,14 +173,14 @@ src/
   components/PlayerScreen.tsx  The player window
   components/Dialogs.tsx       Welcome screen and keyboard shortcuts
   components/SettingsDialog.tsx Every setting, in one dialog
-  components/CardCheck.tsx     The bank-card check: the outline on the player screen, and its controls
+  components/SquareCheck.tsx   The square size check: 3 × 3 squares on the player screen, and its controls
   components/BackupsDialog.tsx The list of backups, and going back to one
   components/ReportDialog.tsx  Report a problem
   ui/                          Buttons, menus, dialogs, toasts and confirmations
   lib/                         Pure helpers shared by the windows and the main process:
                                grid, spell areas, rectangles, fog rooms, markers, settings, shortcuts, fog, geometry,
                                the slideshow's picture times and URLs, finding a printed grid,
-                               reading Foundry scenes, the bank card's size,
+                               reading Foundry scenes, the square size check,
                                and PNG encoding in a worker (png.ts)
   types/                       Types shared by all processes
 scripts/            Tests and the Windows icon patch used by electron-builder
@@ -217,7 +217,9 @@ records where each installer was built, so anyone can check a download with
 `gh attestation verify <file> --repo Paertan85/kitchen_vtt`.
 
 If a release's build fails or needs redoing, run the **CI** workflow by hand
-(Actions → CI → Run workflow) with the tag filled in. It builds that version
+(Actions → CI → Run workflow): choose the tag under **Use workflow from**, and
+leave the version tag field empty. That way the signed record names the commit
+that was built. It builds that version
 again and replaces the draft's files, keeping its text. It stops if that
 version is already published, so files people download never change.
 

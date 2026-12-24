@@ -39,6 +39,10 @@ function ambientOf(darkness: number): string {
 export interface FoundryContent {
   size: { width: number; height: number };
   scene: MapScene;
+  /** The scene has several levels, and this is its first one's */
+  firstLevel: boolean;
+  /** A hex grid with a margin: how wide that is isn't known exactly, so all of it may be off by part of a hex */
+  hexMargin: boolean;
 }
 
 /** Whether a file's JSON looks like a Foundry scene, rather than another kind of file. */
@@ -52,7 +56,8 @@ export const isFoundryScene = (json: unknown): boolean => {
  * corner; null when the file isn't one. A wall that stops nothing is left out.
  * One that stops movement but neither sight nor light, or lets sight through
  * from close by, is a window. Secret doors become doors: only the GM sees them.
- * Hidden lights and those that cast darkness are left out.
+ * Hidden lights and those that cast darkness are left out. Of a scene with
+ * several levels (version 14), only what is on the one it opens with is kept.
  */
 export function foundryContent(json: unknown): FoundryContent | null {
   if (!isFoundryScene(json)) return null;
@@ -73,12 +78,23 @@ export function foundryContent(json: unknown): FoundryContent | null {
   const top = margin(height) - numberOr(background.offsetY, numberOr(raw.shiftY, 0));
   const place = (x: number, y: number): Point => ({ x: x - left, y: y - top });
 
+  // Rows or columns of hexes, in versions before and since 10
+  const gridType = numberOr(grid.type, numberOr(raw.gridType, 1));
+
+  // What is on no level in particular is on all of them
+  const levels = (Array.isArray(raw.levels) ? raw.levels : []).map((level) => objectOf(level)._id);
+  const level = typeof raw.initialLevel === 'string' ? raw.initialLevel : levels[0];
+  const oneLevel = levels.length > 1 && typeof level === 'string';
+  const onLevel = (entry: Json) =>
+    !oneLevel || !Array.isArray(entry.levels) || entry.levels.length === 0 || entry.levels.includes(level);
+
   const walls: number[][] = [];
   const doors: unknown[] = [];
   for (const entry of raw.walls as unknown[]) {
     if (walls.length * 2 >= MAX_WALL_POINTS) break;
     const wall = objectOf(entry);
     const c = wall.c;
+    if (!onLevel(wall)) continue;
     if (!Array.isArray(c) || c.length < 4 || !c.slice(0, 4).every(isFiniteNumber)) continue;
     const a = place(c[0] as number, c[1] as number);
     const b = place(c[2] as number, c[3] as number);
@@ -103,6 +119,7 @@ export function foundryContent(json: unknown): FoundryContent | null {
   const lights: unknown[] = [];
   for (const entry of Array.isArray(raw.lights) ? (raw.lights as unknown[]) : []) {
     const light = objectOf(entry);
+    if (!onLevel(light)) continue;
     // In `config` since version 9
     const config = light.config ? objectOf(light.config) : light;
     const reach = Math.max(numberOr(config.dim, 0), numberOr(config.bright, 0));
@@ -121,5 +138,7 @@ export function foundryContent(json: unknown): FoundryContent | null {
   return {
     size: { width, height },
     scene: normalizeScene({ walls, doors, lights, ambient: ambientOf(darkness), bakedLighting: false }),
+    firstLevel: oneLevel,
+    hexMargin: gridType >= 2 && gridType <= 5 && padding > 0,
   };
 }

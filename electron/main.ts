@@ -264,19 +264,20 @@ function gmWindowSettled() {
 
 /** What the GM window is told when it next loads the library: it crashed, or a backup was restored. */
 let startNotice: StartNotice | null = null;
+/** Players were given a blackout the GM window hasn't started yet: crashing before that, it still counts */
+let coverOwed = false;
 
-/** The GM window's page is gone: false when the window was closing anyway. */
-function gmWindowCrashed(): boolean {
-  // Asked to send its last changes, it never will: go on without them
-  if (afterGmSettled !== null) {
-    gmWindowSettled();
-    return false;
-  }
-  // The page forgets what covers the map. A map being got ready under a
-  // blackout or Hold must not show as it comes back, so it comes back blacked out
+/**
+ * The GM window's page starts afresh, and forgets what covers the map. A map
+ * being got ready under a blackout or Hold must not show as it comes back, so
+ * players get a blackout instead; true when something covered it. That goes in
+ * the notice, so the page starts with a blackout too.
+ */
+function coverMap(): boolean {
   const state = latest.state;
-  const covered = !!held || !!(state?.blackout || state?.slideshow || state?.handoutUrl || state?.textScreen);
-  startNotice = { kind: 'crashed', blackout: covered };
+  const covered =
+    !!held || !!(state?.blackout || state?.slideshow || state?.handoutUrl || state?.textScreen) || coverOwed;
+  coverOwed = covered;
   if (covered && state) {
     held = null;
     latest.state = {
@@ -289,6 +290,17 @@ function gmWindowCrashed(): boolean {
     };
     sendToPlayer('player:state', latest.state);
   }
+  return covered;
+}
+
+/** The GM window's page is gone: false when the window was closing anyway. */
+function gmWindowCrashed(): boolean {
+  // Asked to send its last changes, it never will: go on without them
+  if (afterGmSettled !== null) {
+    gmWindowSettled();
+    return false;
+  }
+  startNotice = { kind: 'crashed', blackout: coverMap() };
   return true;
 }
 
@@ -576,6 +588,7 @@ ipcMain.on('player:state', (_event, value: unknown) => {
   if (state.mediaUrl !== latest.state?.mediaUrl)
     Object.assign(latest, { pan: null, fog: null, effects: null });
   latest.state = state;
+  if (state.blackout) coverOwed = false;
   // Lighting can arrive before the state of the map it is for: only another map's is dropped
   if (latest.lighting && !isShown(latest.lighting.mapId)) latest.lighting = null;
   sendToPlayer('player:state', shownState(state, held));
@@ -718,7 +731,8 @@ async function importFiles(paths: unknown, kind: 'map' | 'handout'): Promise<Imp
         result.skipped.push(path.basename(sourcePath));
       }
     } catch (err) {
-      console.error(`Failed to import ${kind} "${sourcePath}":`, err);
+      // Not its name: the log is for problem reports
+      console.error(`Failed to import a ${kind}:`, err);
       result.skipped.push(path.basename(sourcePath));
     }
   }
@@ -782,11 +796,12 @@ async function orRefused(change: Promise<boolean>): Promise<boolean> {
 // A damaged index is reported with the first load after it was found, and
 // what else happened to the library or the window with the load after that
 ipcMain.handle('library:load', async (): Promise<LibrarySnapshot> => {
-  const snapshot = await library.loadSnapshot();
-  const indexDamage = library.takeIndexDamage();
+  // Taken before the wait: a page that crashes meanwhile leaves a new one for the next
   const notice = startNotice;
   startNotice = null;
-  restoring = false;
+  const snapshot = await library.loadSnapshot();
+  const indexDamage = library.takeIndexDamage();
+  if (!puttingBack) restoring = false;
   return {
     ...snapshot,
     ...(indexDamage ? { indexDamage } : {}),
@@ -924,7 +939,11 @@ const projectErrorMessage = (err: unknown, fallback: string) => {
   return fallback;
 };
 
-/** The project file being written, or backup being put back, if any: quitting waits for it, or half of it would stay behind. */
+/**
+ * The project file being written, or backup being put back, if any: quitting
+ * waits for it, or half of it would stay behind. One at a time: a backup put
+ * back changes the files an export is reading.
+ */
 let exporting: Promise<unknown> | null = null;
 
 ipcMain.handle(
@@ -941,6 +960,13 @@ ipcMain.handle(
     if (chosen.canceled || !chosen.filePath) return null;
     // Include fog and effects painted in the last moment before exporting
     await flushAllSaves();
+    if (exporting) {
+      return {
+        ok: false,
+        error:
+          'Another project file is still being written, or a backup restored. Try again once it is done.',
+      };
+    }
     try {
       const written = library.exportProject(chosen.filePath);
       exporting = written.catch(() => undefined);
@@ -983,19 +1009,30 @@ ipcMain.handle('library:clear', async (): Promise<{ left: number }> => {
 
 /** While a backup is put back, and until the GM window has loaded it: what that window still saves is older. */
 let restoring = false;
+/** Set only while the files are put back: a GM window that loads the library then still has the older one */
+let puttingBack = false;
 
 ipcMain.handle('backups:list', async (): Promise<BackupInfo[]> => listBackups());
 // Put back, the library is loaded afresh by reloading the GM window, which then says how it went
 ipcMain.handle(
   'backups:restore',
   async (_e, madeAt: unknown): Promise<{ ok: true } | { ok: false; error: string }> => {
-    await flushAllSaves();
+    if (exporting) {
+      return {
+        ok: false,
+        error: 'A project file is still being written. Restore the backup once it is done.',
+      };
+    }
     restoring = true;
+    puttingBack = true;
     try {
-      const restored = restoreBackup(madeAt);
+      const restored = flushAllSaves().then(() => restoreBackup(madeAt));
       exporting = restored.catch(() => undefined);
       const { missing } = await restored;
-      startNotice = { kind: 'restored', missing };
+      // What couldn't be saved before is older than what is there now
+      fogSaves.forget();
+      effectSaves.forget();
+      startNotice = { kind: 'restored', missing, blackout: coverMap() };
       if (isOpen(gmWindow)) gmWindow.webContents.reload();
       return { ok: true };
     } catch (err) {
@@ -1009,6 +1046,7 @@ ipcMain.handle(
       };
     } finally {
       exporting = null;
+      puttingBack = false;
     }
   },
 );

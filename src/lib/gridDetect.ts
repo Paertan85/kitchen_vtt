@@ -11,6 +11,17 @@ const MIN_PERIOD = 10;
 const MIN_LINES = 5;
 /** A single pixel counts for no more than this, so one strong edge in the art doesn't pass for a faint line all the way across */
 const MAX_RESPONSE = 24;
+/** The shrunk copy's longest side: enough to keep a thin line, small enough to read in a moment */
+const LONGEST_SIDE = 2048;
+
+/**
+ * How many times smaller the copy is than the map: a whole number. Shrunk by a
+ * little (2100 pixels to 2048), fine texture blurs and sharpens at a regular
+ * distance, which looks like a grid.
+ */
+export const shrinkFactor = (width: number, height: number) =>
+  Math.max(1, Math.ceil(Math.max(width, height) / LONGEST_SIDE));
+
 /** How far a grid's lines must stand out from the rest of the map, each way, in standard errors */
 const MIN_SCORE = 5;
 /** The part of a grid's lines that must be seen: some lie under art or in the dark */
@@ -19,7 +30,8 @@ const MIN_SEEN = 0.6;
 /**
  * How much of a line there is along each column of the picture (or, with the
  * strides swapped, each row): how far its pixels differ from both neighbours,
- * so a thin line counts and the edge of something large hardly does.
+ * so a thin line counts and the edge of something large hardly does. The
+ * neighbours are those beside it, or two pixels away for a line 2 or 3 wide.
  */
 function lineProfile(
   brightness: ArrayLike<number>,
@@ -31,15 +43,17 @@ function lineProfile(
   const profile = new Float64Array(across);
   for (let y = 0; y < down; y++) {
     const row = y * strideDown;
-    for (let x = 1; x < across - 1; x++) {
+    for (let x = 2; x < across - 2; x++) {
       const at = row + x * strideAcross;
       const here = brightness[at];
-      const before = here - brightness[at - strideAcross];
-      const after = here - brightness[at + strideAcross];
-      // Lighter than both sides or darker than both
-      if (before * after > 0) {
-        profile[x] += Math.min(MAX_RESPONSE, Math.abs(before), Math.abs(after));
+      let response = 0;
+      for (let away = strideAcross; away <= 2 * strideAcross; away += strideAcross) {
+        const before = here - brightness[at - away];
+        const after = here - brightness[at + away];
+        // Lighter than both sides or darker than both
+        if (before * after > 0) response = Math.max(response, Math.min(Math.abs(before), Math.abs(after)));
       }
+      profile[x] += Math.min(MAX_RESPONSE, response);
     }
   }
   for (let x = 0; x < across; x++) profile[x] /= down;

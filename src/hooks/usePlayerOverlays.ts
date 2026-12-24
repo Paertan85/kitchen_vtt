@@ -28,7 +28,7 @@ export interface PlayerOverlays {
   slideshowListing: SlideshowListing | null;
   /** Blackout and the slideshow take each other's place */
   toggleBlackout: () => void;
-  /** Starts the blackout: a GM window that crashed while something covered the map comes back like this */
+  /** Starts the blackout: a GM window that starts again while something covered the map comes back like this */
   startBlackout: () => void;
   /** Hides the text screen, whatever it shows; or shows the kill screen with a new random phrase */
   toggleKillScreen: () => void;

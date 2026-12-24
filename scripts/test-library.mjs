@@ -2836,6 +2836,56 @@ app.whenReady().then(async () => {
             (await backups.restoreBackup(12345).catch((err) => err)) instanceof backups.BackupError,
         );
 
+        // What another program holds: the restore is all or nothing
+        const folder = path.join(home, 'library', one.id);
+        const contents = async () =>
+          JSON.stringify([
+            await fs.readFile(path.join(home, 'library', 'index.json'), 'utf8'),
+            await Promise.all(
+              (await fs.readdir(folder))
+                .sort()
+                .map(async (name) => [name, await fs.readFile(path.join(folder, name), 'base64')]),
+            ),
+          ]);
+        const asItWas = await contents();
+        const { rename, readFile } = fs;
+        let stopped = 0;
+        fs.rename = async (from, to) => {
+          if (to !== path.join(folder, 'scene.json')) return rename(from, to);
+          stopped += 1;
+          throw Object.assign(new Error('EIO (part of the test)'), { code: 'EIO' });
+        };
+        const halfway = await backups.restoreBackup(start).catch((err) => err);
+        fs.rename = rename;
+        check(
+          'one file that can’t be replaced puts the others back as they were',
+          stopped === 1 && halfway instanceof backups.BackupError && (await contents()) === asItWas,
+          String(halfway),
+        );
+        await lib.saveMapFog(one.id, fogOf([5, 5, 5]));
+        const fogNow = path.join(folder, 'fog.png');
+        fs.readFile = async (file, ...rest) => {
+          if (file === fogNow) throw Object.assign(new Error('EIO (part of the test)'), { code: 'EIO' });
+          return readFile(file, ...rest);
+        };
+        const unsafe = await backups.restoreBackup(start).catch((err) => err);
+        fs.readFile = readFile;
+        check(
+          'and without a backup of the library as it is, nothing is restored, and that is said',
+          unsafe instanceof backups.BackupError && unsafe.message.includes('nothing was changed'),
+          String(unsafe),
+        );
+        await backups.makeBackup();
+        const [latest] = await backups.listBackups();
+        const written = (await fs.stat(fogNow)).mtimeMs;
+        await lib.renameMap(one.id, 'Again');
+        await backups.restoreBackup(latest.madeAt);
+        check(
+          'a file that is the same in the backup isn’t written again',
+          (await fs.stat(fogNow)).mtimeMs === written &&
+            (await lib.loadSnapshot()).maps.find((map) => map.id === one.id)?.name === 'Renamed',
+        );
+
         // Twelve more on later days: the oldest go, and their files with them
         for (let i = 0; i < 12; i++) {
           await lib.saveMapFog(one.id, fogOf([10 + i, 0, 0]));
@@ -2852,6 +2902,23 @@ app.whenReady().then(async () => {
           !kept.some((entry) => entry.madeAt === start) &&
             JSON.stringify([...needed].sort()) === JSON.stringify((await stored()).sort()),
           `${kept.length} kept, ${needed.size} files needed, ${(await stored()).length} there`,
+        );
+
+        // Those were made with the clock ahead; now it is right again
+        const real = Date.now();
+        await lib.saveMapFog(one.id, fogOf([99, 0, 0]));
+        await backups.makeBackup(real);
+        check(
+          'a backup has the time it was made, also after the clock was ahead',
+          (await backups.listBackups()).some((entry) => entry.madeAt === real) &&
+            (await backups.makeBackup(real + 1)) === false,
+        );
+        for (const name of await fs.readdir(path.join(home, 'backups'))) {
+          if (name.endsWith('.json')) await fs.writeFile(path.join(home, 'backups', name), '{');
+        }
+        check(
+          'backups that can’t be read are an error, not an empty list',
+          (await backups.listBackups().catch((err) => err)) instanceof Error,
         );
       } finally {
         app.setPath('userData', tmp);
@@ -2879,6 +2946,11 @@ app.whenReady().then(async () => {
         'a Foundry scene gives its walls and doors',
         same?.scene.walls.length === 1 && same.scene.doors.length === 1 && !same.otherShape,
         JSON.stringify(same),
+      );
+      const again = await readSceneFile(file, { width: 1000, height: 800 });
+      check(
+        'each import names its doors anew, so undo doesn’t take them for the map’s own',
+        !!again?.scene.doors[0].id && again.scene.doors[0].id !== same?.scene.doors[0].id,
       );
       const half = await readSceneFile(file, { width: 500, height: 400 });
       check(

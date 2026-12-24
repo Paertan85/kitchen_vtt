@@ -18,11 +18,12 @@ All notable changes to this project are documented here. The format is based on
 - **A window that crashes** is loaded again by itself, with the fog as you left
   it, and you are told. If the players weren't seeing the map at that moment, a
   crashed GM window comes back with the player screen blacked out. After three
-  crashes in a row you are asked instead. A window that stops responding asks in
+  crashes in a row you are asked instead, and a player screen that keeps
+  crashing is closed. A window that stops responding asks in
   the GM window whether to wait or load it again; the players see no question.
-- **Check with a bank card…** in **Settings → Player screen** shows a card's
-  outline and one-inch squares on the player screen. Hold a real card against
-  it, and correct the screen's diagonal until they match.
+- **Check the square size…** in **Settings → Player screen** shows 3 × 3 squares
+  of your grid square size on the player screen. Hold a miniature, a battle mat
+  or a ruler against them, and correct the screen's diagonal until they match.
 - **Fit to image size** starts from the grid printed on the map when it can see
   one. It is only a first guess: nothing is saved until you save it.
 - **Import walls…** in a map's **⋯** menu, and **Import…** in the Walls tool,
@@ -32,8 +33,9 @@ All notable changes to this project are documented here. The format is based on
 - **Backups.** Each start keeps a dated copy of the library's list, settings,
   fog, painted effects and walls, unless nothing has changed. The last ten
   are kept, then one a day for two weeks and one a week for twelve.
-  **Menu (☰) → Backups…** goes back to one. The map files themselves are not
-  copied.
+  **Menu (☰) → Backups…** goes back to one. If the players weren't seeing the
+  map, the player screen is blacked out afterwards. The map files themselves
+  are not copied.
 - **Report a problem…** in the menu saves a small zip file for a bug report, and
   shows you every word of it first. Map names, file names and folder names
   are left out.

@@ -33,7 +33,7 @@ import { drawSnapshot, fillMask, fogMaskSize, loadImage } from '../lib/fog';
 import { showLayer } from '../lib/effects';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { gridStroke, gridTilePath } from '../lib/grid';
-import { CardOutline } from './CardCheck';
+import { CheckSquares } from './SquareCheck';
 import { DrawnAreas } from './DrawnAreas';
 import { TokenShapes } from './TokensLayer';
 import { RulerGraphic } from './MeasureLayer';
@@ -76,7 +76,7 @@ const INITIAL_STATE: MapState = {
   mirrorVertical: false,
   handoutUrl: null,
   handoutRotation: 0,
-  cardCheck: null,
+  squareCheck: null,
   blackout: false,
   textScreen: null,
   slideshow: null,
@@ -491,7 +491,7 @@ export function PlayerScreen() {
     state.blackout ||
     state.slideshow ||
     state.textScreen ||
-    state.cardCheck
+    state.squareCheck
   );
   // A ping belongs to the map it was made on, and goes when the map is covered
   useEffect(() => {
@@ -770,7 +770,7 @@ export function PlayerScreen() {
         />
       )}
 
-      {state.cardCheck !== null && <CardOutline scale={state.cardCheck} isFullScreen={isFullScreen} />}
+      {state.squareCheck !== null && <CheckSquares size={state.squareCheck} isFullScreen={isFullScreen} />}
 
       <button
         onClick={toggleFullScreen}

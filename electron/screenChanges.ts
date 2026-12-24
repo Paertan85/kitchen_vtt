@@ -41,7 +41,8 @@ export function screenActions(situation: ScreenSituation): ScreenAction[] {
   const connected = (id: number | null) => id !== null && displays.some((display) => display.id === id);
 
   if (playerOn === null) {
-    if (!lost) return [];
+    // Without a GM window (macOS keeps the app running) it would have nothing to control it
+    if (!lost || gmOn === null) return [];
     // The same screen, or one that wasn't there when it went (it can come back under another id)
     const back =
       displays.find((display) => display.id === lost.displayId) ??

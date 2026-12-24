@@ -5,7 +5,7 @@
 
 import type { MapScene } from '../src/types/map';
 import { foundryContent } from '../src/lib/foundry';
-import { sceneHasContent, UVTT_EXTENSIONS, uvttContent } from '../src/lib/scene';
+import { newDoorId, sceneHasContent, UVTT_EXTENSIONS, uvttContent } from '../src/lib/scene';
 import { fitToImage, lightsOffWalls, splitUvtt, UvttError } from './uvtt';
 
 export const SCENE_FILE_EXTENSIONS = ['json', ...UVTT_EXTENSIONS];
@@ -17,6 +17,9 @@ export interface SceneFromFile {
   scene: MapScene;
   /** The file's map has another shape than this one, so its walls may not fit */
   otherShape: boolean;
+  /** From Foundry: only the first of several levels, and a margin that may be a little off (see foundry.ts) */
+  firstLevel: boolean;
+  hexMargin: boolean;
 }
 
 /**
@@ -40,8 +43,12 @@ export async function readSceneFile(
   if (!content || !sceneHasContent(content.scene)) return null;
   const known = content.size.width > 0 && content.size.height > 0 && size.width > 0 && size.height > 0;
   const shape = known ? (content.size.width / content.size.height) * (size.height / size.width) : 1;
+  const scene = lightsOffWalls((known ? fitToImage(content, size) : content).scene);
   return {
-    scene: lightsOffWalls((known ? fitToImage(content, size) : content).scene),
+    // Every file numbers its doors alike, and undo tells doors apart by id
+    scene: { ...scene, doors: scene.doors.map((door) => ({ ...door, id: newDoorId() })) },
     otherShape: Math.abs(shape - 1) > SAME_SHAPE,
+    firstLevel: !!foundry?.firstLevel,
+    hexMargin: !!foundry?.hexMargin,
   };
 }

@@ -42,8 +42,6 @@ export interface ScreenWatch {
   playerOpened: () => void;
   /** Whether the GM window is on the players' screen only because its own is gone. */
   gmIsAway: () => boolean;
-  /** Whether the screens are still settling after one came or went. */
-  isSettling: () => boolean;
 }
 
 export function watchScreens(host: ScreenWatchHost): ScreenWatch {
@@ -160,6 +158,5 @@ export function watchScreens(host: ScreenWatchHost): ScreenWatch {
         !displays.some((display) => display.id === gmHome?.displayId)
       );
     },
-    isSettling: () => checks.length > 0,
   };
 }

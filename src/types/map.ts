@@ -34,8 +34,8 @@ export interface MapState {
   /** Fullscreen handout shown over the map, if any */
   handoutUrl: string | null;
   handoutRotation: number;
-  /** Settings → Check with a bank card: a card's outline at this many pixels to the inch; null: not shown */
-  cardCheck: number | null;
+  /** Settings → Check the square size: 3 × 3 squares, each this many pixels; null: not shown */
+  squareCheck: number | null;
   /** When true the player screen shows nothing but black */
   blackout: boolean;
   /** Words on black over everything: the kill screen, or the GM's own text; or null */
@@ -576,7 +576,9 @@ export type IndexDamage = 'restored' | 'lost';
  * window starts with a blackout. `missing`: names of maps and handouts whose
  * files are gone, which the backup couldn't bring back.
  */
-export type StartNotice = { kind: 'crashed'; blackout: boolean } | { kind: 'restored'; missing: string[] };
+export type StartNotice = { blackout: boolean } & (
+  { kind: 'crashed' } | { kind: 'restored'; missing: string[] }
+);
 
 /** The library plus settings, as returned on startup. */
 export interface LibrarySnapshot {
@@ -646,8 +648,17 @@ export interface ProjectImportSummary {
 /** Outcome of exporting or importing a project file; null from the API means cancelled. */
 export type ProjectResult<T> = ({ ok: true; fileName: string } & T) | { ok: false; error: string };
 
-/** Walls, doors and lights read from a file for the loaded map; `otherShape` when its map has another shape. */
-export type SceneImport = ProjectResult<{ scene: MapScene; otherShape: boolean }>;
+/**
+ * Walls, doors and lights read from a file for the loaded map. `otherShape`:
+ * its map has another shape. `firstLevel`: only those on the first of its
+ * levels. `hexMargin`: they may be off by part of a hex.
+ */
+export type SceneImport = ProjectResult<{
+  scene: MapScene;
+  otherShape: boolean;
+  firstLevel: boolean;
+  hexMargin: boolean;
+}>;
 
 /** One painted fog segment, in map natural pixels. */
 export interface FogStroke {

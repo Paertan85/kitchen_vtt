@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { format } from 'node:util';
-import { redact } from './redact';
+import { pathsIn, redact } from './redact';
 
 const MAX_BYTES = 256 * 1024;
 /** One entry, such as an error with its stack */
@@ -33,8 +33,8 @@ function userName(): string {
   }
 }
 
-export const withoutNames = (text: string) =>
-  redact(text, { app: app.getAppPath(), data: app.getPath('userData'), user: userName() });
+export const withoutNames = (text: string, paths: readonly string[] = []) =>
+  redact(text, { app: app.getAppPath(), data: app.getPath('userData'), user: userName() }, paths);
 
 let started = false;
 let last = { text: '', repeats: 0 };
@@ -54,9 +54,9 @@ function append(text: string) {
   }
 }
 
-/** Write what happened to the log. */
-export function logEvent(message: string): void {
-  const text = withoutNames(message).slice(0, MAX_ENTRY).trimEnd();
+/** Write what happened to the log; `paths` are the files it is known to name. */
+export function logEvent(message: string, paths: readonly string[] = []): void {
+  const text = withoutNames(message, paths).slice(0, MAX_ENTRY).trimEnd();
   if (text === last.text) {
     last.repeats += 1;
     return;
@@ -86,10 +86,13 @@ export function startLog(): void {
   const print = console.error.bind(console);
   console.error = (...args: unknown[]) => {
     print(...args);
-    logEvent(format(...args));
+    logEvent(
+      format(...args),
+      args.flatMap((arg) => pathsIn(arg)),
+    );
   };
   // Only listens: what the app then does about the error stays as it was
-  process.on('uncaughtExceptionMonitor', (err) => logEvent(`Uncaught: ${err.stack ?? err}`));
+  process.on('uncaughtExceptionMonitor', (err) => logEvent(`Uncaught: ${err.stack ?? err}`, pathsIn(err)));
   app.on('child-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') return;
     logEvent(`The ${details.name ?? details.type} process ended: ${details.reason} (${details.exitCode})`);

@@ -56,7 +56,7 @@ import { useScene } from './useScene';
 import { detectGridCell } from './detectGrid';
 import { usePlayerOverlays } from './usePlayerOverlays';
 import { useLightingSync } from './useLightingSync';
-import { cardScale, isCardScale, type ScreenUnit } from '../lib/cardCheck';
+import { isSquareScale } from '../lib/squareCheck';
 import { blockingSegments, NO_DARKNESS, sceneHasContent } from '../lib/scene';
 import { DEFAULT_LIGHT, pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
 import { bindingFor, type Command } from '../lib/shortcuts';
@@ -309,7 +309,7 @@ export interface GmSettings extends Preferences {
   setShowRulerToPlayers: (show: boolean) => void;
   /** Shows a new opacity at once; `save` once the slider is let go */
   setOpacity: (layer: OpacityLayer, value: number, save: boolean) => void;
-  /** The player screen's diagonal, from the bank-card check's slider: at once; `save` once it is let go */
+  /** The player screen's diagonal, from the slider of the check with squares: at once; `save` once it is let go */
   setDiagonal: (diagonal: number, save: boolean) => void;
 }
 
@@ -348,9 +348,9 @@ export interface GmDialogs {
   /** Welcome: whether it opens on start-up */
   showWelcome: boolean;
   setShowWelcome: (show: boolean) => void;
-  /** Settings: the unit the bank-card check counts the diagonal in, while players see it; null while off */
-  cardCheck: ScreenUnit | null;
-  setCardCheck: (unit: ScreenUnit | null) => void;
+  /** Settings: whether players see the squares that check the size */
+  squareCheck: boolean;
+  setSquareCheck: (on: boolean) => void;
   listBackups: () => Promise<BackupInfo[]>;
   /** Asks first; the window reloads once it is back. False when nothing was restored */
   restoreBackup: (backup: BackupInfo) => Promise<boolean>;
@@ -486,15 +486,20 @@ const projectCounts = ({ maps, handouts, tokens }: { maps: number; handouts: num
 
 /** Say why the window has just started again: it crashed, or a backup was put back. */
 function tellStartNotice(notice: StartNotice) {
+  const covered = notice.blackout
+    ? ' Players see a blackout, as something covered their map: press B to end it.'
+    : '';
   if (notice.kind === 'crashed') {
-    notify(
-      `This window crashed and was loaded again. Your maps are as they were${notice.blackout ? '. Players see a blackout, as something covered their map: press B to end it' : ''}.`,
-      'error',
-      { anchor: null, durationMs: 10000 },
-    );
+    notify(`This window crashed and was loaded again. Your maps are as they were.${covered}`, 'error', {
+      anchor: null,
+      durationMs: 10000,
+    });
     return;
   }
-  notify('The library is as it was in the backup.', 'info', { anchor: null, durationMs: 6000 });
+  notify(`The library is as it was in the backup.${covered}`, 'info', {
+    anchor: null,
+    durationMs: covered ? 10000 : 6000,
+  });
   if (notice.missing.length > 0) {
     const names = notice.missing.slice(0, 5).map((name) => `“${name}”`);
     const more = notice.missing.length - names.length;
@@ -734,13 +739,13 @@ export function useGmController(): GmController {
     setHeld(null);
   };
   const [dialog, setDialog] = useState<GmDialogs['open']>(null);
-  // The bank-card check on the player screen, only while Settings and the player screen are open
-  const [cardCheckUnit, setCardCheckUnit] = useState<ScreenUnit | null>(null);
-  const cardCheckScale =
-    cardCheckUnit && dialog === 'settings' && viewportSize && screenDiagonal
-      ? cardScale(viewportSize.w, screenDimensions(screenDiagonal, viewportSize).width, cardCheckUnit)
+  // Squares of the grid square size on the player screen, only while Settings and that screen are open
+  const [squareCheckOn, setSquareCheckOn] = useState(false);
+  const squareScale =
+    squareCheckOn && dialog === 'settings' && viewportSize && screenDiagonal
+      ? (gridSize * viewportSize.w) / screenDimensions(screenDiagonal, viewportSize).width
       : null;
-  const cardCheck = isCardScale(cardCheckScale) ? cardCheckScale : null;
+  const squareCheck = isSquareScale(squareScale) ? squareScale : null;
 
   const pendingRestoreRef = useRef<PendingRestore | null>(null);
   // Bumped by every load and unload, so only the latest of quick loads applies
@@ -1125,7 +1130,7 @@ export function useGmController(): GmController {
           setViewportSize({ w: playerSize.width, h: playerSize.height });
         }
         // Before the map loads, so players never see it uncovered
-        if (notice?.kind === 'crashed' && notice.blackout) startBlackout();
+        if (notice?.blackout) startBlackout();
         if (notice) tellStartNotice(notice);
         const last = snapshot.maps.find((entry) => entry.id === snapshot.settings.currentMapId);
         if (last) await loadMap(last);
@@ -1474,7 +1479,7 @@ export function useGmController(): GmController {
         setPlayerOpen(false);
         setViewportSize(null);
         setFillScreen(false);
-        setCardCheckUnit(null);
+        setSquareCheckOn(false);
         if (why === 'screenLost') {
           notify(
             'The player screen’s display is gone, so the player screen was closed. It opens there again when the display is back.',
@@ -1561,7 +1566,7 @@ export function useGmController(): GmController {
       mirrorVertical,
       handoutUrl: activeHandout?.url ?? null,
       handoutRotation: activeHandout?.rotation ?? 0,
-      cardCheck,
+      squareCheck,
       ...overlayState,
       areas: playerAreas,
       tokens: playerTokens,
@@ -1578,7 +1583,7 @@ export function useGmController(): GmController {
     });
   }, [
     overlayState,
-    cardCheck,
+    squareCheck,
     api,
     mediaUrl,
     mediaType,
@@ -1756,7 +1761,7 @@ export function useGmController(): GmController {
       notify(result.error, 'error', { anchor, durationMs: 9000 });
       return;
     }
-    const { scene: found, fileName, otherShape } = result;
+    const { scene: found, fileName, otherShape, firstLevel, hexMargin } = result;
     if (hasScene) {
       const confirmed = await confirmAction({
         title: 'Import walls',
@@ -1776,13 +1781,19 @@ export function useGmController(): GmController {
       plural(found.lights.length, 'light'),
     ].join(', ');
     notify(
-      `From “${fileName}”: ${counts}.${found.ambient === NO_DARKNESS ? '' : ' The map is dark now, as in the file: Darkness in the Walls tool changes that.'}`,
+      `From “${fileName}”: ${counts}.${firstLevel ? ' The scene has several levels: this is the one it opens with.' : ''}${found.ambient === NO_DARKNESS ? '' : ' The map is dark now, as in the file: Darkness in the Walls tool changes that.'}`,
       'info',
       { anchor, durationMs: 7000 },
     );
     if (otherShape) {
       notify(
         `The map in “${fileName}” has another shape than “${meta.name}”, so its walls may not line up. ${keyLabel('Ctrl+Z in the Walls tool takes them away again.')}`,
+        'error',
+        { anchor, durationMs: 10000 },
+      );
+    } else if (hexMargin) {
+      notify(
+        'The scene has a hex grid and a margin around its map, so its walls may be off by part of a hex. If they are, set Padding to 0 in Foundry VTT and export it again.',
         'error',
         { anchor, durationMs: 10000 },
       );
@@ -2652,9 +2663,9 @@ export function useGmController(): GmController {
   const dialogActions = useHandlers({
     close: () => {
       setDialog(null);
-      setCardCheckUnit(null);
+      setSquareCheckOn(false);
     },
-    setCardCheck: setCardCheckUnit,
+    setSquareCheck: setSquareCheckOn,
     listBackups: async () => (await api?.listBackups()) ?? [],
     restoreBackup: handleRestoreBackup,
     makeReport: async () => (await api?.makeReport()) ?? null,
@@ -2667,10 +2678,10 @@ export function useGmController(): GmController {
       open: dialog,
       viewportSize,
       showWelcome,
-      cardCheck: cardCheckUnit,
+      squareCheck: squareCheckOn,
       ...dialogActions,
     }),
-    [dialog, viewportSize, showWelcome, cardCheckUnit, dialogActions],
+    [dialog, viewportSize, showWelcome, squareCheckOn, dialogActions],
   );
 
   const calibrationActions = useHandlers({

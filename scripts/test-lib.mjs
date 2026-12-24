@@ -7,6 +7,7 @@
 //
 // Each section stands alone: one that throws doesn't stop the next.
 
+import { format } from 'node:util';
 import { checks } from './checks.mjs';
 
 const gridLib = await import('../dist-electron/grid.test.mjs');
@@ -96,6 +97,32 @@ await section('Delayed saves', async () => {
     );
   }
 
+  {
+    // A backup is put back: what couldn't be saved before mustn't land on it
+    const writes = [];
+    let locked = true;
+    const saver = saveLib.delayedMapSave(
+      'test',
+      async (mapId, value) => {
+        if (locked) throw new Error('in use (part of the test)');
+        writes.push(`${mapId}:${value}`);
+        return true;
+      },
+      5,
+    );
+    saver.schedule('a', 'failed');
+    await saver.flush();
+    saver.schedule('b', 'waiting');
+    saver.forget();
+    locked = false;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await saver.flushFor('a');
+    check(
+      'changes that are forgotten are never written, nor taken for the map’s latest',
+      writes.length === 0 && !saver.isBusy() && saver.unsaved('a') === null,
+      writes.join(),
+    );
+  }
   {
     // A change that can't be written (a full disk, a locked file) is kept
     let full = true;
@@ -1216,7 +1243,8 @@ await section('Screens that go and come back', async () => {
   );
   check(
     'the TV gone, the player window that landed on the laptop is closed',
-    does({ displays: [laptop], playerOn: 1 }) === 'closePlayer',
+    does({ displays: [laptop], playerOn: 1 }) === 'closePlayer' &&
+      does({ displays: [laptop, third], playerOn: 3 }) === 'closePlayer',
   );
   check(
     'a TV that was gone for a moment gets its player window back',
@@ -1246,6 +1274,7 @@ await section('Screens that go and come back', async () => {
     'with nowhere to send it, nothing opens over it',
     does({ ...closed, displays: [tv], gmOn: 2 }) === '',
   );
+  check('nor without a GM window to control it (macOS)', does({ ...closed, gmOn: null }) === '');
   check('a player window closed by the GM stays closed', does({ playerOn: null, playerHome: null }) === '');
   check(
     'both windows on one screen are left as the GM has them',
@@ -1330,6 +1359,18 @@ await section('Names left out of the log', async () => {
     ],
     ['Couldn’t read \\\\server\\games\\Curse.webm', 'Couldn’t read <file>.webm'],
     ['open "/home/robin/Maps/The Crypt.png" failed', 'open "<file>.png" failed'],
+    // Names with quotes and apostrophes in them, and quotes of the other kind around
+    ["open 'D:\\DM's maps\\Strahd's Castle.png'", "open '<file>.png'"],
+    ['open "D:\\DM\'s\\Strahd\'s, old.png": EACCES', 'open "<file>.png": EACCES'],
+    ['Couldn’t open “D:\\The “Lost” Castle.png”.', 'Couldn’t open “<file>.png”.'],
+    ['Not read: D:\\The “Lost” Castle.png', 'Not read: <file>.png'],
+    ["  path: '\\\\\\\\nas\\\\maps\\\\Castle Ravenloft.png'", "  path: '<file>.png'"],
+    ["open '/data/maps/Castle Ravenloft.png'", "open '<file>.png'"],
+    ["scandir 'D:\\Maps\\1.Avernus'", "scandir '<file>'"],
+    [
+      "stat 'C:\\Users\\Robin Hill\\AppData\\Roaming\\kitchen-vtt\\library\\slideshow\\The Lich.png'",
+      "stat '<data>\\library\\slideshow\\<file>.png'",
+    ],
     ['Asked by robin hill', 'Asked by <user>'],
     [
       'Late 3/4 of the time, see https://example.org/run/1',
@@ -1337,6 +1378,21 @@ await section('Names left out of the log', async () => {
     ],
   ];
   for (const [text, wanted] of cases) check(`“${wanted}”`, clean(text) === wanted, clean(text));
+  // An error as it is logged: its message, and its fields printed
+  const failed = Object.assign(new Error("EPERM: rename 'E:\\Tom's\\a b' -> 'E:\\x' (Tom's)"), {
+    path: "E:\\Tom's\\a b",
+    dest: '\\\\nas\\Curse of',
+  });
+  const printed = redactLib.redact(
+    format('Failed:', new Error('Outer', { cause: failed })),
+    places,
+    redactLib.pathsIn(new Error('Outer', { cause: failed })),
+  );
+  check(
+    'the files an error names are taken out wherever they stand in it',
+    printed.includes('EPERM') && !/Tom's\\|a b|Curse|nas/.test(printed),
+    printed,
+  );
   let jsonError = '';
   try {
     JSON.parse('{"maps":[{"name":"Secret lair","id":x}]}');
@@ -1355,13 +1411,13 @@ await section('Names left out of the log', async () => {
 });
 
 await section('Finding the grid on a map', async () => {
-  const { detectCell } = detectLib;
+  const { detectCell, shrinkFactor } = detectLib;
   // Brightness only, as numbers: a mottled ground with lines every `cell` pixels
-  const ground = (width, height, { cell = 0, offset = 0, strength = 12, everyOther = 0 } = {}) => {
+  const ground = (width, height, { cell = 0, offset = 0, strength = 12, everyOther = 0, wide = 1 } = {}) => {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const values = new Uint8Array(width * height);
-    const line = (at) => cell > 0 && Math.abs(((at - offset + cell / 2) % cell) - cell / 2) < 0.5;
+    const line = (at) => cell > 0 && Math.abs(((at - offset + cell / 2) % cell) - cell / 2) < wide / 2;
     const strong = (at) => everyOther > 0 && Math.round((at - offset) / cell) % everyOther === 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -1385,6 +1441,19 @@ await section('Finding the grid on a map', async () => {
     near(found({ cell: 40, everyOther: 3 }), 40),
     String(found({ cell: 40, everyOther: 3 })),
   );
+  for (const wide of [2, 3]) {
+    const cell = found({ cell: 50, offset: wide === 2 ? 0.5 : 0, wide });
+    check(`lines ${wide} pixels wide are found too`, near(cell, 50), String(cell));
+  }
+  check(
+    'a map is shrunk by a whole number, or fine texture would look like a grid',
+    [
+      shrinkFactor(800, 600),
+      shrinkFactor(2048, 900),
+      shrinkFactor(2100, 1400),
+      shrinkFactor(900, 8000),
+    ].join() === '1,1,2,4',
+  );
   check('without lines there is no grid', found({}) === null, String(found({})));
   check('nor on one plain colour', detectCell(new Uint8Array(400 * 300).fill(150), 400, 300) === null);
   check('nor on a picture too small for one', detectCell(new Uint8Array(30 * 30), 30, 30) === null);
@@ -1393,26 +1462,30 @@ await section('Finding the grid on a map', async () => {
 await section('Walls from a Foundry scene', async () => {
   const { foundryContent } = foundryLib;
   const wall = (c, more = {}) => ({ c, move: 20, sight: 20, light: 20, sound: 20, door: 0, ds: 0, ...more });
-  // 1000 × 800 with a quarter around it: 300 px across (250 up to whole squares), 200 down
+  // 900 × 800 with a quarter around it: 300 px across (225 up to whole squares) less the shift, 200 down
   const scene = {
     name: 'Crypt',
-    width: 1000,
+    width: 900,
     height: 800,
     padding: 0.25,
-    grid: { type: 1, size: 100, distance: 5, units: 'ft' },
-    background: { src: 'x.webp', offsetX: 0, offsetY: 0 },
+    grid: { type: 1, size: 100, distance: 10, units: 'ft' },
+    background: { src: 'x.webp', offsetX: 10, offsetY: 0 },
     walls: [
       wall([300, 200, 800, 200]),
       wall([800, 200, 800, 300], { door: 1 }),
       wall([800, 300, 800, 400], { door: 2, ds: 1 }),
       wall([300, 600, 400, 600], { sight: 0, light: 0 }),
       wall([400, 600, 500, 600], { sight: 30, light: 30 }),
+      wall([400, 700, 500, 700], { sight: 40, light: 40 }),
+      wall([400, 750, 500, 750], { sight: 0, light: 20 }),
+      wall([300, 750, 400, 750], { door: 1, ds: 2 }),
       wall([500, 600, 600, 600], { move: 0, sight: 0, light: 0 }),
       wall([600, 600, 600, 600]),
       { c: ['a', 1, 2, 3] },
     ],
     lights: [
       { x: 400, y: 300, config: { dim: 40, bright: 20, color: '#FF9329', alpha: 0.5 } },
+      { x: 500, y: 300, config: { dim: 10, bright: 0, color: 0x3366ff } },
       { x: 400, y: 300, hidden: true, config: { dim: 40, bright: 20 } },
       { x: 400, y: 300, config: { dim: 40, bright: 20, negative: true } },
     ],
@@ -1421,24 +1494,27 @@ await section('Walls from a Foundry scene', async () => {
   const content = foundryContent(scene);
   check(
     'walls are placed from the map’s corner, without the margin around it',
-    content?.size.width === 1000 && content.scene.walls[0]?.join() === '0,0,500,0',
+    content?.size.width === 900 && content.scene.walls[0]?.join() === '10,0,510,0',
     JSON.stringify(content?.scene.walls),
   );
   check(
     'doors, a secret one too, come with whether they are open',
-    content?.scene.doors[0]?.open === false && content.scene.doors[1]?.open === true,
+    content?.scene.doors[0]?.open === false &&
+      content.scene.doors[1]?.open === true &&
+      content.scene.doors.find((door) => door.a.y === 550)?.open === false,
     JSON.stringify(content?.scene.doors),
   );
   check(
     'what can be seen through but not walked through is a window, and what stops nothing is left out',
-    content?.scene.walls.length === 1 && content.scene.doors.filter((door) => door.window).length === 2,
+    content?.scene.walls.length === 2 && content.scene.doors.filter((door) => door.window).length === 3,
   );
   check(
     'lights get their reach in map pixels; hidden ones and darkness are left out',
-    content?.scene.lights.length === 1 &&
-      content.scene.lights[0].x === 100 &&
-      content.scene.lights[0].range === 800 &&
-      content.scene.lights[0].color === '#ff9329',
+    content?.scene.lights.length === 2 &&
+      content.scene.lights[0].x === 110 &&
+      content.scene.lights[0].range === 400 &&
+      content.scene.lights[0].color === '#ff9329' &&
+      content.scene.lights[1].color === '#3366ff',
     JSON.stringify(content?.scene.lights),
   );
   check('a dark scene is dark', content?.scene.ambient === '#262626', content?.scene.ambient);
@@ -1446,21 +1522,62 @@ await section('Walls from a Foundry scene', async () => {
   const old = foundryContent({
     width: 1000,
     height: 800,
-    padding: 0.25,
     shiftX: 10,
     shiftY: -20,
     grid: 100,
     gridDistance: 5,
-    walls: [{ c: [300, 200, 800, 200], move: 1, sense: 1, door: 0 }],
-    lights: [{ x: 400, y: 300, dim: 40, bright: 20, tintColor: '#ffffff' }],
-    darkness: 0,
+    walls: [
+      { c: [300, 200, 800, 200], move: 1, sense: 1, door: 0 },
+      { c: [300, 400, 800, 400], move: 1, sense: 0, door: 0 },
+    ],
+    lights: [
+      { x: 400, y: 300, dim: 40, bright: 20, tintColor: '#ff0000' },
+      { x: 400, y: 300, dim: 40, bright: 20, luminosity: -0.5 },
+    ],
+    darkness: 0.5,
   });
   check(
     'a scene from an older version, with its map shifted, lands right too',
     old?.scene.walls[0]?.join() === '10,-20,510,-20' &&
-      old.scene.lights[0]?.x === 110 &&
-      old.scene.ambient === '#ffffff',
+      old.scene.walls.length === 1 &&
+      old.scene.doors[0]?.window === true &&
+      old.scene.lights.length === 1 &&
+      old.scene.lights[0].x === 110 &&
+      old.scene.lights[0].color === '#ff0000' &&
+      old.scene.ambient === '#939393',
     JSON.stringify(old),
+  );
+  // Version 14: a ground floor, an upper floor, and what is on both
+  const floors = {
+    ...scene,
+    levels: [{ _id: 'up' }, { _id: 'ground' }],
+    initialLevel: 'ground',
+    walls: [
+      wall([300, 200, 800, 200], { levels: ['ground'] }),
+      wall([300, 300, 800, 300], { levels: ['up'] }),
+      wall([300, 400, 800, 400], { levels: [] }),
+      wall([300, 500, 800, 500]),
+    ],
+    lights: [{ x: 400, y: 300, levels: ['up'], config: { dim: 40 } }],
+  };
+  const ground = foundryContent(floors);
+  const first = foundryContent({ ...floors, initialLevel: null });
+  check(
+    'of a scene with several levels only the one it opens with is taken',
+    ground?.firstLevel === true &&
+      ground.scene.walls.map((points) => points[1]).join() === '0,200,300' &&
+      ground.scene.lights.length === 0 &&
+      first?.scene.walls.map((points) => points[1]).join() === '100,200,300' &&
+      content?.firstLevel === false,
+    JSON.stringify(ground),
+  );
+  const hex = (change) => foundryContent({ ...scene, grid: { type: 2, size: 100 }, ...change })?.hexMargin;
+  check(
+    'a hex grid with a margin is told apart: its walls may be a little off',
+    hex({}) === true &&
+      hex({ padding: 0 }) === false &&
+      hex({ grid: 100, gridType: 4 }) === true &&
+      content?.hexMargin === false,
   );
   check(
     'anything else isn’t a scene',

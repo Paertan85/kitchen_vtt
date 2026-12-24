@@ -2,10 +2,8 @@
 // fit a grid to the image size: a shrunk copy of its picture is read back, and
 // lib/gridDetect.ts finds the lines in it. The copy is let go at once.
 
-import { detectCell } from '../lib/gridDetect';
+import { detectCell, shrinkFactor } from '../lib/gridDetect';
 
-/** The shrunk copy's longest side: enough to keep a thin line, small enough to read in a moment */
-const LONGEST_SIDE = 2048;
 /** Drawing a larger picture than this shrunk could hold the window up for seconds */
 const MAX_PIXELS = 64_000_000;
 
@@ -16,7 +14,7 @@ export function detectGridCell(media: HTMLImageElement | HTMLVideoElement): numb
       ? [media.videoWidth, media.videoHeight]
       : [media.naturalWidth, media.naturalHeight];
   if (!width || !height || width * height > MAX_PIXELS) return null;
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
+  const scale = 1 / shrinkFactor(width, height);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));

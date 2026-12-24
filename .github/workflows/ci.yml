@@ -9,9 +9,11 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-  # Run by hand (Actions → CI → Run workflow) to get installers to try. With a
-  # version tag filled in, it builds that version and drafts its release, as
-  # pushing the tag does (for a tag pushed before this workflow could).
+  # Run by hand (Actions → CI → Run workflow) to get installers to try. Started
+  # from a version tag (Use workflow from), it drafts that version's release
+  # again, as pushing the tag does. Filling the tag in below builds it too, but
+  # the signed record then names the commit the run was started from, not the
+  # tag's.
   workflow_dispatch:
     inputs:
       release_tag:

@@ -96,8 +96,8 @@ export function App() {
           settings={gm.settings}
           app={gm.app}
           viewportSize={dialogs.viewportSize}
-          cardCheck={dialogs.cardCheck}
-          setCardCheck={dialogs.setCardCheck}
+          squareCheck={dialogs.squareCheck}
+          setSquareCheck={dialogs.setSquareCheck}
           onClose={dialogs.close}
         />
       )}
