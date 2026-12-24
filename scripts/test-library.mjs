@@ -2731,6 +2731,252 @@ app.whenReady().then(async () => {
         app.setPath('userData', tmp);
       }
     }
+
+    // ── Backups ──────────────────────────────────────────────────────────────
+    // In a library of its own
+    {
+      const backups = await import('../dist-electron/backups.test.mjs');
+      const home = path.join(tmp, 'backup-test');
+      app.setPath('userData', home);
+      try {
+        const day = 24 * 60 * 60 * 1000;
+        const start = Date.now() - 40 * day;
+        const stored = () => fs.readdir(path.join(home, 'backups', 'files')).catch(() => []);
+        const fogOf = (rgb) => `data:image/png;base64,${makePng({ rgb }).toString('base64')}`;
+        check(
+          'an empty library is not backed up',
+          (await backups.makeBackup(start)) === false && (await backups.listBackups()).length === 0,
+        );
+        const one = await lib.addMap(await fixture('one.png', makePng({ rgb: [90, 90, 90] })));
+        const two = await lib.addMap(await fixture('two.png', makePng({ rgb: [60, 60, 60] })));
+        await lib.saveMapFog(one.id, fogOf([1, 1, 1]));
+        const walls = { walls: [[0, 0, 64, 64]], doors: [], lights: [], ambient: '#ffffff' };
+        await lib.saveMapScene(one.id, walls);
+        await lib.saveMapGrid(one.id, { cell: 16, offsetX: 0, offsetY: 0, feetPerCell: 5 });
+        check('a library with maps is backed up', (await backups.makeBackup(start)) === true);
+        check('nothing changed: no new backup', (await backups.makeBackup(start + day)) === false);
+        const [first] = await backups.listBackups();
+        check(
+          'the list says when it was made and what is in it',
+          first?.madeAt === start && first.maps === 2 && first.handouts === 0,
+          JSON.stringify(first),
+        );
+        check(
+          'a backup holds no map files',
+          (await stored()).length === 3 && // one's fog and walls, and the clear fog of two
+            !(
+              await Promise.all(
+                (await stored()).map((name) => fs.readFile(path.join(home, 'backups', 'files', name))),
+              )
+            ).some((bytes) => bytes.equals(makePng({ rgb: [90, 90, 90] }))),
+          (await stored()).join(', '),
+        );
+
+        // Later: other fog, no walls, an effect layer, a map added and one removed
+        const oldFog = await lib.loadMapFog(one.id);
+        await lib.saveMapFog(one.id, fogOf([2, 2, 2]));
+        await lib.saveMapEffects(one.id, fogOf([3, 3, 3]));
+        await lib.saveMapScene(one.id, { ...walls, walls: [] });
+        await lib.renameMap(one.id, 'Renamed');
+        await lib.removeMap(two.id);
+        const three = await lib.addMap(await fixture('three.png', makePng({ rgb: [30, 30, 30] })));
+        await lib.saveSettings({ currentMapId: three.id });
+        const result = await backups.restoreBackup(start);
+        const back = await lib.loadSnapshot();
+        const restored = back.maps.find((map) => map.id === one.id);
+        check(
+          'restoring brings back the list, the fog and the walls',
+          restored?.name === 'one' &&
+            restored.grid?.cell === 16 &&
+            (await lib.loadMapFog(one.id)) === oldFog &&
+            (await lib.loadMapScene(one.id))?.walls.length === 1,
+          JSON.stringify(restored),
+        );
+        check('and takes away effects painted since', (await lib.loadMapEffects(one.id)) === null);
+        check(
+          'a map added since stays, and stays the one on screen',
+          back.maps.some((map) => map.id === three.id) && back.settings.currentMapId === three.id,
+        );
+        check(
+          'a map whose file is gone is named, not listed',
+          result.missing.join() === 'two' && !back.maps.some((map) => map.id === two.id),
+          JSON.stringify(result),
+        );
+        const now = await backups.listBackups();
+        check('the library from before is backed up first', now.length === 2, JSON.stringify(now));
+        await backups.restoreBackup(now[0].madeAt);
+        check(
+          'so restoring can be undone the same way',
+          (await lib.loadSnapshot()).maps.find((map) => map.id === one.id)?.name === 'Renamed' &&
+            (await lib.loadMapEffects(one.id)) !== null,
+        );
+
+        // A damaged backup changes nothing
+        const before = await fs.readFile(path.join(home, 'library', 'index.json'), 'utf8');
+        const manifest = JSON.parse(
+          await fs.readFile(path.join(home, 'backups', `backup-${start}.json`), 'utf8'),
+        );
+        const fogFile = path.join(home, 'backups', 'files', manifest.files[`${one.id}/fog.png`].hash);
+        const fogBytes = await fs.readFile(fogFile);
+        await fs.writeFile(fogFile, 'cut short');
+        const refused = await backups.restoreBackup(start).then(
+          () => null,
+          (err) => err,
+        );
+        check(
+          'a damaged backup is refused, and nothing is changed',
+          refused instanceof backups.BackupError &&
+            (await fs.readFile(path.join(home, 'library', 'index.json'), 'utf8')) === before,
+          String(refused),
+        );
+        await fs.writeFile(fogFile, fogBytes);
+        check(
+          'only a time in the list can be restored',
+          (await backups.restoreBackup('../../library').catch((err) => err)) instanceof backups.BackupError &&
+            (await backups.restoreBackup(12345).catch((err) => err)) instanceof backups.BackupError,
+        );
+
+        // Twelve more on later days: the oldest go, and their files with them
+        for (let i = 0; i < 12; i++) {
+          await lib.saveMapFog(one.id, fogOf([10 + i, 0, 0]));
+          await backups.makeBackup(Date.now() + (i + 100) * day);
+        }
+        const kept = await backups.listBackups();
+        const needed = new Set();
+        for (const { madeAt } of kept) {
+          const text = await fs.readFile(path.join(home, 'backups', `backup-${madeAt}.json`), 'utf8');
+          for (const file of Object.values(JSON.parse(text).files)) needed.add(file.hash);
+        }
+        check(
+          'old backups are thinned out, and the files only they had',
+          !kept.some((entry) => entry.madeAt === start) &&
+            JSON.stringify([...needed].sort()) === JSON.stringify((await stored()).sort()),
+          `${kept.length} kept, ${needed.size} files needed, ${(await stored()).length} there`,
+        );
+      } finally {
+        app.setPath('userData', tmp);
+      }
+    }
+
+    // ── Walls from a file, for a map already in the library ──────────────────
+    {
+      const { readSceneFile } = await import('../dist-electron/sceneImport.test.mjs');
+      const foundry = {
+        name: 'Cellar',
+        width: 1000,
+        height: 800,
+        padding: 0,
+        grid: { size: 100 },
+        walls: [
+          { c: [100, 100, 500, 100], move: 20, sight: 20, light: 20, door: 0 },
+          { c: [500, 100, 500, 300], move: 20, sight: 20, light: 20, door: 1, ds: 0 },
+        ],
+        lights: [],
+      };
+      const file = await fixture('cellar.json', JSON.stringify(foundry));
+      const same = await readSceneFile(file, { width: 1000, height: 800 });
+      check(
+        'a Foundry scene gives its walls and doors',
+        same?.scene.walls.length === 1 && same.scene.doors.length === 1 && !same.otherShape,
+        JSON.stringify(same),
+      );
+      const half = await readSceneFile(file, { width: 500, height: 400 });
+      check(
+        'scaled to the size of the map',
+        JSON.stringify(half?.scene.walls[0]) === '[50,50,250,50]' && !half.otherShape,
+        JSON.stringify(half?.scene.walls),
+      );
+      check(
+        'a map of another shape is told apart',
+        (await readSceneFile(file, { width: 800, height: 1000 }))?.otherShape === true,
+      );
+      const uvtt = {
+        format: 0.3,
+        resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 10, y: 8 }, pixels_per_grid: 100 },
+        line_of_sight: [
+          [
+            { x: 1, y: 1 },
+            { x: 5, y: 1 },
+          ],
+        ],
+        portals: [],
+        lights: [],
+        environment: {},
+      };
+      const noImage = await readSceneFile(await fixture('plain.json', JSON.stringify(uvtt)), {
+        width: 1000,
+        height: 800,
+      });
+      check(
+        'a Universal VTT file gives them too, whatever its name and without an image',
+        JSON.stringify(noImage?.scene.walls[0]) === '[100,100,500,100]',
+        JSON.stringify(noImage),
+      );
+      const withImage = await readSceneFile(
+        await fixture('image.dd2vtt', JSON.stringify({ ...uvtt, image: makePng().toString('base64') })),
+        { width: 1000, height: 800 },
+      );
+      check('and with one, which is passed over', withImage?.scene.walls.length === 1);
+      const refused = [];
+      for (const [name, text] of [
+        ['none.json', JSON.stringify({ ...foundry, walls: [] })],
+        ['other.json', '{"hello": "world"}'],
+        ['text.json', 'not JSON at all'],
+        ['list.json', '[1, 2, 3]'],
+      ])
+        refused.push(await readSceneFile(await fixture(name, text), { width: 100, height: 100 }));
+      check(
+        'other files, and one with nothing in it, give nothing',
+        refused.every((result) => result === null),
+        JSON.stringify(refused),
+      );
+    }
+
+    // ── The log ──────────────────────────────────────────────────────────────
+    {
+      const log = await import('../dist-electron/log.test.mjs');
+      const home = path.join(tmp, 'log-test');
+      app.setPath('userData', home);
+      try {
+        check('nothing is written until something happens', log.readLog() === '' && !(await exists(home)));
+        log.logEvent('Failed to import map "C:\\Users\\Someone\\Secret Lair.png": EACCES');
+        const text = log.readLog();
+        check(
+          'an entry has the version, and no file name',
+          text.includes(app.getVersion()) && text.includes('EACCES') && !/Someone|Secret/.test(text),
+          text,
+        );
+        for (let i = 0; i < 50; i++) log.logEvent('The same again');
+        check(
+          'the same line over and over is written once',
+          log.readLog().split('The same again').length === 2 && log.readLog().includes('49 more times'),
+        );
+        for (let i = 0; i < 500; i++) log.logEvent(`Error ${i} ${'x'.repeat(100)}`);
+        check(
+          'a flood is cut short',
+          log.readLog().split('\n').length < 80,
+          `${log.readLog().split('\n').length} lines`,
+        );
+        await fs.appendFile(path.join(home, 'logs', 'kitchen-vtt.log'), 'x'.repeat(300 * 1024));
+        const realNow = Date.now;
+        Date.now = () => realNow() + 120_000;
+        try {
+          log.logEvent('After the log grew too large');
+          log.logEvent('And one more');
+        } finally {
+          Date.now = realNow;
+        }
+        const names = (await fs.readdir(path.join(home, 'logs'))).sort();
+        const { size } = await fs.stat(path.join(home, 'logs', 'kitchen-vtt.log'));
+        check(
+          'a log that grew too large starts afresh, with the one before it kept',
+          names.join() === 'kitchen-vtt.log,kitchen-vtt.old.log' && size < 1000,
+          `${names.join()}, ${size} bytes`,
+        );
+      } finally {
+        app.setPath('userData', tmp);
+      }
+    }
   } catch (err) {
     check('test run completed without throwing', false, err?.stack ?? String(err));
   }

@@ -28,6 +28,8 @@ export interface PlayerOverlays {
   slideshowListing: SlideshowListing | null;
   /** Blackout and the slideshow take each other's place */
   toggleBlackout: () => void;
+  /** Starts the blackout: a GM window that crashed while something covered the map comes back like this */
+  startBlackout: () => void;
   /** Hides the text screen, whatever it shows; or shows the kill screen with a new random phrase */
   toggleKillScreen: () => void;
   /** Shows a line in place of whatever text players see (red for a kill line); false if it can't be shown */
@@ -143,6 +145,11 @@ export function usePlayerOverlays({
     setBlackout((value) => !value);
   };
 
+  const startBlackout = useCallback(() => {
+    nextLoadingHint();
+    setBlackout(true);
+  }, [nextLoadingHint]);
+
   /** Show a fresh listing of the slideshow folder, or say there is nothing in it. */
   const showSlideshow = (listing: SlideshowListing) => {
     if (listing.count === 0) {
@@ -203,6 +210,7 @@ export function usePlayerOverlays({
     textScreen,
     slideshowListing,
     toggleBlackout,
+    startBlackout,
     toggleKillScreen,
     showText,
     hideText: () => setTextScreen(null),

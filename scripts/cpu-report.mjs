@@ -34,10 +34,10 @@ const FULLSCREEN = args.includes('--fullscreen');
 const ACTION_MS = Number(option('--seconds') ?? 3) * 1000;
 const inputs = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--seconds');
 
-await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
-
+// Its own folder first: the app takes its one-copy lock on it as it loads
 const scratch = scratchDir('cpu');
 app.setPath('userData', path.join(scratch, 'userData'));
+await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
 
 /** The map files to load: every media file in the folders given, and the files given */
 function collectMaps() {

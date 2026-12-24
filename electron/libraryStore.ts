@@ -265,7 +265,7 @@ async function previousIndex(): Promise<IndexRead | null> {
 }
 
 /** The index in `raw`, checked and tidied; throws when it isn't JSON. */
-function parseIndex(raw: string): IndexShape {
+export function parseIndex(raw: string): IndexShape {
   const parsed = JSON.parse(raw) as Partial<IndexShape>;
   return {
     settings: normalizeSettings(parsed.settings),

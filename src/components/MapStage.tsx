@@ -278,6 +278,8 @@ export interface ViewControls {
   placeInView: (preferred: Point) => Point;
   /** Screen px per map px in the GM view, as last drawn */
   displayScale: number;
+  /** The map's picture on the page, to look for a grid in; null while there is none */
+  media: () => HTMLImageElement | HTMLVideoElement | null;
 }
 
 const STAGE_PADDING = 24;
@@ -341,6 +343,7 @@ export function MapStage(props: MapStageProps) {
     if (!element) releaseVideo(videoRef.current);
     videoRef.current = element;
   }, []);
+  const imageRef = useRef<HTMLImageElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   // The player frame being dragged: in the View tool, or with Alt from any tool
   const frameDragRef = useRef<{ start: Point; startPan: MapPan; pointerId: number } | null>(null);
@@ -539,6 +542,7 @@ export function MapStage(props: MapStageProps) {
   props.viewControls.current = {
     zoomBy: (factor) => zoomViewAt(0, 0, factor),
     fit: () => setView(FIT_VIEW),
+    media: () => imageRef.current ?? videoRef.current,
     placeInView: (preferred) => {
       const container = containerRef.current;
       const surface = surfaceRef.current;
@@ -982,6 +986,7 @@ export function MapStage(props: MapStageProps) {
                 key={mediaUrl}
                 ref={setVideo}
                 src={mediaUrl}
+                crossOrigin="anonymous"
                 muted
                 playsInline
                 preload="metadata"
@@ -992,7 +997,10 @@ export function MapStage(props: MapStageProps) {
             ) : (
               <img
                 key={mediaUrl}
+                ref={imageRef}
                 src={mediaUrl}
+                // So its pixels may be read back, to look for a printed grid (hooks/detectGrid.ts)
+                crossOrigin="anonymous"
                 alt=""
                 draggable={false}
                 onLoad={handleMediaLoad}

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AreaGrid,
   AreaShape,
+  BackupInfo,
   GridStyle,
   EffectKind,
   HandoutMeta,
@@ -29,8 +30,10 @@ import type {
   OptionalTool,
   PlayerScreenOption,
   Point,
+  ProblemReport,
   RulerState,
   ScreenText,
+  StartNotice,
   TokenColor,
   TokenMeta,
 } from '../types/map';
@@ -50,9 +53,11 @@ import { useTokens, type TokenFlag } from './useTokens';
 import { useTokenLibrary } from './useTokenLibrary';
 import { toPlayerTokens } from '../lib/tokens';
 import { useScene } from './useScene';
+import { detectGridCell } from './detectGrid';
 import { usePlayerOverlays } from './usePlayerOverlays';
 import { useLightingSync } from './useLightingSync';
-import { blockingSegments, NO_DARKNESS } from '../lib/scene';
+import { cardScale, isCardScale, type ScreenUnit } from '../lib/cardCheck';
+import { blockingSegments, NO_DARKNESS, sceneHasContent } from '../lib/scene';
 import { DEFAULT_LIGHT, pixelsPerFoot, type LightStyle } from '../lib/sceneLights';
 import { bindingFor, type Command } from '../lib/shortcuts';
 import type { Preferences } from '../lib/settings';
@@ -116,6 +121,8 @@ export interface GmLibrary {
   loadMap: (id: string) => void;
   /** Loads the map if need be and starts measuring its grid */
   measureMapGrid: (id: string) => void;
+  /** Loads the map if need be, and takes its walls, doors and lights from a file chosen in a dialog */
+  importMapWalls: (id: string) => void;
   reorderMaps: (ids: string[]) => void;
   renameMap: (id: string, name: string) => void;
   /** Asks first; a loaded map is let go of in both windows before its files go */
@@ -166,6 +173,8 @@ export interface GmTools {
   /** The map's darkness where no light reaches ('#ffffff': none) */
   ambient: string;
   setAmbient: (ambient: string) => void;
+  /** Takes the loaded map's walls, doors and lights from a file chosen in a dialog */
+  importWalls: () => void;
   /** The colour painted, and given to new shapes */
   effectKind: EffectKind;
   /** In the Spells tool, the selected shape takes the colour too */
@@ -300,6 +309,8 @@ export interface GmSettings extends Preferences {
   setShowRulerToPlayers: (show: boolean) => void;
   /** Shows a new opacity at once; `save` once the slider is let go */
   setOpacity: (layer: OpacityLayer, value: number, save: boolean) => void;
+  /** The player screen's diagonal, from the bank-card check's slider: at once; `save` once it is let go */
+  setDiagonal: (diagonal: number, save: boolean) => void;
 }
 
 /** The layers with an opacity setting. */
@@ -316,6 +327,8 @@ export interface GmApp {
   /** Removes every map and handout, after asking */
   newProject: () => void;
   revealLibraryFolder: () => void;
+  openBackups: () => void;
+  openReport: () => void;
   chooseSlideshowFolder: () => void;
   revealSlideshowFolder: () => void;
   toggleFullScreen: () => void;
@@ -328,13 +341,22 @@ export interface GmApp {
 
 /** The dialog that is open, if any, and what the dialogs show that isn't a setting. */
 export interface GmDialogs {
-  open: 'welcome' | 'settings' | 'shortcuts' | null;
+  open: 'welcome' | 'settings' | 'shortcuts' | 'backups' | 'report' | null;
   close: () => void;
   /** The player window's size in pixels, for the screen size Settings works out; null while it is closed */
   viewportSize: Size | null;
   /** Welcome: whether it opens on start-up */
   showWelcome: boolean;
   setShowWelcome: (show: boolean) => void;
+  /** Settings: the unit the bank-card check counts the diagonal in, while players see it; null while off */
+  cardCheck: ScreenUnit | null;
+  setCardCheck: (unit: ScreenUnit | null) => void;
+  listBackups: () => Promise<BackupInfo[]>;
+  /** Asks first; the window reloads once it is back. False when nothing was restored */
+  restoreBackup: (backup: BackupInfo) => Promise<boolean>;
+  makeReport: () => Promise<ProblemReport | null>;
+  saveReport: () => void;
+  openIssues: () => void;
 }
 
 /** The Tokens tool and the token library: what the toolbar and the library's Tokens tab show and do. */
@@ -462,6 +484,28 @@ const projectCounts = ({ maps, handouts, tokens }: { maps: number; handouts: num
     ? `${plural(maps, 'map')}, ${plural(handouts, 'handout')} and ${plural(tokens, 'token')}`
     : `${plural(maps, 'map')} and ${plural(handouts, 'handout')}`;
 
+/** Say why the window has just started again: it crashed, or a backup was put back. */
+function tellStartNotice(notice: StartNotice) {
+  if (notice.kind === 'crashed') {
+    notify(
+      `This window crashed and was loaded again. Your maps are as they were${notice.blackout ? '. Players see a blackout, as something covered their map: press B to end it' : ''}.`,
+      'error',
+      { anchor: null, durationMs: 10000 },
+    );
+    return;
+  }
+  notify('The library is as it was in the backup.', 'info', { anchor: null, durationMs: 6000 });
+  if (notice.missing.length > 0) {
+    const names = notice.missing.slice(0, 5).map((name) => `“${name}”`);
+    const more = notice.missing.length - names.length;
+    notify(
+      `Not brought back, as their files were removed since: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Add them again if you still have them.`,
+      'error',
+      { anchor: null, durationMs: 12000 },
+    );
+  }
+}
+
 /** Resolves once React has rendered and the browser has painted. */
 const afterPaint = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -537,6 +581,8 @@ export function useGmController(): GmController {
   // The map loaded now, for work that waited for a file or a dialog meanwhile
   const currentMapIdRef = useRef(currentMapId);
   currentMapIdRef.current = currentMapId;
+  const loadedRef = useRef(loadedMap.map);
+  loadedRef.current = loadedMap.map;
 
   // ─── Tools ──────────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<Tool>('view');
@@ -688,6 +734,13 @@ export function useGmController(): GmController {
     setHeld(null);
   };
   const [dialog, setDialog] = useState<GmDialogs['open']>(null);
+  // The bank-card check on the player screen, only while Settings and the player screen are open
+  const [cardCheckUnit, setCardCheckUnit] = useState<ScreenUnit | null>(null);
+  const cardCheckScale =
+    cardCheckUnit && dialog === 'settings' && viewportSize && screenDiagonal
+      ? cardScale(viewportSize.w, screenDimensions(screenDiagonal, viewportSize).width, cardCheckUnit)
+      : null;
+  const cardCheck = isCardScale(cardCheckScale) ? cardCheckScale : null;
 
   const pendingRestoreRef = useRef<PendingRestore | null>(null);
   // Bumped by every load and unload, so only the latest of quick loads applies
@@ -1053,6 +1106,7 @@ export function useGmController(): GmController {
 
   // Load the library on start-up and reopen the last map
   const startedRef = useRef(false);
+  const { startBlackout } = overlays;
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -1062,13 +1116,23 @@ export function useGmController(): GmController {
       const snapshot = await reloadLibrary();
       if (snapshot) {
         restoreSettings(snapshot.settings);
-        if (snapshot.settings.showWelcome) setDialog('welcome');
+        const { notice, playerSize } = snapshot;
+        // Not while something is to be told: the GM is in the middle of a session
+        if (snapshot.settings.showWelcome && !notice) setDialog('welcome');
+        // Reloaded while the player screen is open
+        if (playerSize) {
+          setPlayerOpen(true);
+          setViewportSize({ w: playerSize.width, h: playerSize.height });
+        }
+        // Before the map loads, so players never see it uncovered
+        if (notice?.kind === 'crashed' && notice.blackout) startBlackout();
+        if (notice) tellStartNotice(notice);
         const last = snapshot.maps.find((entry) => entry.id === snapshot.settings.currentMapId);
         if (last) await loadMap(last);
       }
       setLoading(false);
     })();
-  }, [api, reloadLibrary, loadMap, restoreSettings]);
+  }, [api, reloadLibrary, loadMap, restoreSettings, startBlackout]);
 
   // Actions that wait for a file dialog or a confirmation take the pressed
   // button at their start, so their messages still show beneath it
@@ -1302,6 +1366,32 @@ export function useGmController(): GmController {
     notify('New project: the library is empty.', 'info', { anchor });
   };
 
+  // ─── Backups and reporting a problem ────────────────────────────────────────
+
+  const handleRestoreBackup = async (backup: BackupInfo) => {
+    const date = new Date(backup.madeAt).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });
+    const confirmed = await confirmAction({
+      title: 'Restore backup',
+      message: `Go back to the library as it was on ${date}? The settings, and each map’s fog, effects, walls and framing, become what they were then. Maps added since stay. The library as it is now is backed up first, so you can come back to it.`,
+      confirmLabel: 'Restore',
+    });
+    if (!confirmed) return false;
+    // Nothing may still be on its way when the older files are put in place
+    await settleSaves();
+    const result = await api?.restoreBackup(backup.madeAt).catch(() => null);
+    if (result?.ok) return true;
+    notify(result?.error ?? 'Couldn’t restore the backup.', 'error', { anchor: null, durationMs: 10000 });
+    return false;
+  };
+
+  const handleSaveReport = async () => {
+    const anchor = pressedControl();
+    const result = await api?.saveReport();
+    if (!result) return;
+    if (result.ok) notify(`Saved “${result.fileName}”. Attach it to an issue on GitHub.`, 'info', { anchor });
+    else notify(result.error, 'error', { anchor });
+  };
+
   // ─── Handouts ───────────────────────────────────────────────────────────────
 
   const handleAddHandouts = async () => {
@@ -1380,11 +1470,40 @@ export function useGmController(): GmController {
   useEffect(() => api?.onAltReleased(() => setAltHeld(false)), [api]);
   useEffect(
     () =>
-      api?.onPlayerWindowClosed(() => {
+      api?.onPlayerWindowClosed((why) => {
         setPlayerOpen(false);
         setViewportSize(null);
         setFillScreen(false);
+        setCardCheckUnit(null);
+        if (why === 'screenLost') {
+          notify(
+            'The player screen’s display is gone, so the player screen was closed. It opens there again when the display is back.',
+            'error',
+            { durationMs: 10000, anchor: null },
+          );
+        } else if (why === 'crashing') {
+          notify(
+            'The player screen kept crashing, so it was closed. Click Player screen to try again; a smaller map may help.',
+            'error',
+            { durationMs: 10000, anchor: null },
+          );
+        }
       }),
+    [api],
+  );
+  useEffect(
+    () =>
+      api?.onPlayerWindowOpened(() => {
+        setPlayerOpen(true);
+        notify('The display is back, and the player screen with it.', 'info', { anchor: null });
+      }),
+    [api],
+  );
+  useEffect(
+    () =>
+      api?.onPlayerTrouble(() =>
+        notify('The player screen crashed and is loaded again, as it was.', 'error', { anchor: null }),
+      ),
     [api],
   );
 
@@ -1442,6 +1561,7 @@ export function useGmController(): GmController {
       mirrorVertical,
       handoutUrl: activeHandout?.url ?? null,
       handoutRotation: activeHandout?.rotation ?? 0,
+      cardCheck,
       ...overlayState,
       areas: playerAreas,
       tokens: playerTokens,
@@ -1458,6 +1578,7 @@ export function useGmController(): GmController {
     });
   }, [
     overlayState,
+    cardCheck,
     api,
     mediaUrl,
     mediaType,
@@ -1623,6 +1744,72 @@ export function useGmController(): GmController {
     if (meta && (await loadMap(meta))) beginCalibration(meta.grid?.feetPerCell);
   };
 
+  /**
+   * The loaded map's walls, doors and lights from a file: a scene exported
+   * from Foundry VTT, or a Universal VTT file. One undo step.
+   */
+  const importWalls = async (meta: MapEntryMeta, size: Size, hasScene: boolean) => {
+    const anchor = pressedControl();
+    const result = await api?.importSceneFromDialog(size.w, size.h);
+    if (!result) return;
+    if (!result.ok) {
+      notify(result.error, 'error', { anchor, durationMs: 9000 });
+      return;
+    }
+    const { scene: found, fileName, otherShape } = result;
+    if (hasScene) {
+      const confirmed = await confirmAction({
+        title: 'Import walls',
+        message: `Replace the walls, doors and lights of “${meta.name}” with those from “${fileName}”? ${keyLabel('You can undo this with Ctrl+Z in the Walls tool.')}`,
+        confirmLabel: 'Replace',
+      });
+      if (!confirmed) return;
+    }
+    // Another map came up while the dialog was open: they aren't that one's
+    if (currentMapIdRef.current !== meta.id) return;
+    sceneTool.edits.replaceAll(found);
+    const windows = found.doors.filter((door) => door.window).length;
+    const counts = [
+      plural(found.walls.length, 'wall'),
+      plural(found.doors.length - windows, 'door'),
+      plural(windows, 'window'),
+      plural(found.lights.length, 'light'),
+    ].join(', ');
+    notify(
+      `From “${fileName}”: ${counts}.${found.ambient === NO_DARKNESS ? '' : ' The map is dark now, as in the file: Darkness in the Walls tool changes that.'}`,
+      'info',
+      { anchor, durationMs: 7000 },
+    );
+    if (otherShape) {
+      notify(
+        `The map in “${fileName}” has another shape than “${meta.name}”, so its walls may not line up. ${keyLabel('Ctrl+Z in the Walls tool takes them away again.')}`,
+        'error',
+        { anchor, durationMs: 10000 },
+      );
+    }
+  };
+  // From a map's menu in the library: another map is loaded first
+  const handleImportMapWalls = async (id: string) => {
+    const meta = maps.find((entry) => entry.id === id);
+    if (!meta) return;
+    if (id !== currentMapId) {
+      if (!(await loadMap(meta))) return;
+      setTool('walls');
+      // Until it is in place, with the walls it has
+      await afterPaint();
+    }
+    const loaded = loadedRef.current;
+    if (loaded.id !== id) return;
+    // Its own walls are in a file that couldn't be read, and must not be replaced
+    if (loaded.sceneUnreadable) {
+      notify(`The walls of “${meta.name}” couldn’t be read, so others can’t be put in their place.`, 'error');
+      return;
+    }
+    // A picture still loading has its size in the library
+    const size = loaded.mediaSize ?? { w: meta.width, h: meta.height };
+    await importWalls(meta, size, !!loaded.scene && sceneHasContent(loaded.scene));
+  };
+
   // The grids of whole squares that fit the map, to step through instead of
   // measuring; worked out once each time measuring starts
   const measuringGrid = calibration !== null;
@@ -1757,16 +1944,27 @@ export function useGmController(): GmController {
     return true;
   };
 
+  // The grid printed on the map, looked for once for each map, when it is first needed
+  const printedCellRef = useRef<{ mediaUrl: string; cell: number | null } | null>(null);
+  const printedCell = () => {
+    const media = viewControls.current?.media();
+    if (!mediaUrl || !media) return null;
+    if (printedCellRef.current?.mediaUrl !== mediaUrl) {
+      printedCellRef.current = { mediaUrl, cell: detectGridCell(media) };
+    }
+    return printedCellRef.current.cell;
+  };
+
   /**
    * The next fit to the image size, with smaller (1) or larger (-1) squares.
-   * The first step shows the fit nearest the map's grid, or a usual square
-   * size for a map without one.
+   * The first step shows the fit nearest the map's grid; for a map without
+   * one, the grid printed on it, or a usual square size if none is seen.
    */
   const stepGridFit = (direction: 1 | -1) => {
     if (!calibration || gridFitList.length === 0) return false;
     const fit =
       calibration.method !== 'fit'
-        ? nearestFit(gridFitList, calibrationPreview?.cell ?? grid?.cell ?? USUAL_CELL_PX)
+        ? nearestFit(gridFitList, calibrationPreview?.cell ?? grid?.cell ?? printedCell() ?? USUAL_CELL_PX)
         : clamp(calibration.fit + direction, 0, gridFitList.length - 1);
     setCalibration({ ...calibration, method: 'fit', points: [], fit });
   };
@@ -2139,6 +2337,7 @@ export function useGmController(): GmController {
     selectMap: setSelectedMapId,
     loadMap: handleLoadMap,
     measureMapGrid: handleMeasureMapGrid,
+    importMapWalls: (id: string) => void handleImportMapWalls(id),
     reorderMaps: handleReorderMaps,
     renameMap: handleRenameMap,
     removeMap: handleRemoveMap,
@@ -2178,6 +2377,9 @@ export function useGmController(): GmController {
     },
     removeSceneSelected: () => sceneTool.edits.removeSelected(),
     setAmbient: (ambient: string) => sceneTool.edits.setAmbient(ambient),
+    importWalls: () => {
+      if (currentMapId) void handleImportMapWalls(currentMapId);
+    },
     togglePingTool: togglePing,
     setPingColor: (color: PingColor) => updateSettings({ pingColor: color }),
     setEffectKind: handleEffectKindChange,
@@ -2418,6 +2620,8 @@ export function useGmController(): GmController {
     stepAreaSquares: handleStepAreaSquares,
     setShowRulerToPlayers: handleShowRulerToPlayers,
     setOpacity: handleOpacityChange,
+    setDiagonal: (diagonal: number, save: boolean) =>
+      (save ? updateSettings : previewSettings)({ playerScreenDiagonal: diagonal }),
   });
   const settingsGroup = useMemo<GmSettings>(
     () => ({ ...settings, interfaceHidden, ...settingsActions }),
@@ -2433,6 +2637,8 @@ export function useGmController(): GmController {
     importProject: () => void handleImportProject(),
     newProject: () => void handleNewProject(),
     revealLibraryFolder: () => void api?.revealLibraryFolder(),
+    openBackups: () => setDialog('backups'),
+    openReport: () => setDialog('report'),
     chooseSlideshowFolder: () => void overlays.chooseSlideshowFolder(),
     revealSlideshowFolder: () => void overlays.revealSlideshowFolder(),
     toggleFullScreen: () => void api?.toggleFullScreen(),
@@ -2444,7 +2650,16 @@ export function useGmController(): GmController {
   });
 
   const dialogActions = useHandlers({
-    close: () => setDialog(null),
+    close: () => {
+      setDialog(null);
+      setCardCheckUnit(null);
+    },
+    setCardCheck: setCardCheckUnit,
+    listBackups: async () => (await api?.listBackups()) ?? [],
+    restoreBackup: handleRestoreBackup,
+    makeReport: async () => (await api?.makeReport()) ?? null,
+    saveReport: () => void handleSaveReport(),
+    openIssues: () => api?.openIssues(),
     setShowWelcome: (show: boolean) => updateSettings({ showWelcome: show }),
   });
   const dialogs = useMemo<GmDialogs>(
@@ -2452,9 +2667,10 @@ export function useGmController(): GmController {
       open: dialog,
       viewportSize,
       showWelcome,
+      cardCheck: cardCheckUnit,
       ...dialogActions,
     }),
-    [dialog, viewportSize, showWelcome, dialogActions],
+    [dialog, viewportSize, showWelcome, cardCheckUnit, dialogActions],
   );
 
   const calibrationActions = useHandlers({

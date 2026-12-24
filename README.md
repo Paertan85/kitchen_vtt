@@ -92,11 +92,11 @@ I will write more of the text myself when it is more feature complete but from h
 - **Universal VTT maps** from Dungeondraft and other map makers, with their
   grid, walls, doors, windows and lights. The fog stops at walls, and the
   player screen is lit by the map's lights at night. The **Walls** tool draws
-  walls and lights on any map.
+  walls and lights on any map, or takes them from a Foundry VTT scene.
 - **Animated maps.** WebM videos alongside PNG, JPEG, GIF, WebP and BMP images.
 - **Everything saved as you go.** Each map comes back with its fog, rooms,
-  markers, effects and framing, and the whole library moves to another
-  computer as one file.
+  markers, effects and framing, with dated backups, and the whole library
+  moves to another computer as one file.
 
 Every feature and control is described in the **[manual](docs/MANUAL.md)**.
 

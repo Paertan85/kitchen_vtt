@@ -20,6 +20,7 @@ import type {
 import { normalizeDrawnAreas } from '../src/lib/areas';
 import { MAX_RULER_POINTS, isCellSize, isGridColor, isGridWidth, isMovementRule } from '../src/lib/grid';
 import { isLoadingHint } from '../src/lib/loadingHints';
+import { isCardScale } from '../src/lib/cardCheck';
 import { isFiniteNumber, isItemId } from '../src/lib/mapList';
 import { mediaUrlOf } from '../src/lib/media';
 import { isPingColor, type PingMark } from '../src/lib/ping';
@@ -68,6 +69,7 @@ export function normalizeMapState(value: unknown, isCurrentListing: IsCurrentLis
     mirrorVertical: state.mirrorVertical === true,
     handoutUrl,
     handoutRotation,
+    cardCheck: isCardScale(state.cardCheck) ? state.cardCheck : null,
     blackout,
     textScreen: normalizeTextScreen(state.textScreen),
     slideshow,
@@ -215,6 +217,7 @@ const WHILE_HELD: Record<keyof MapState, 'held' | 'live'> = {
   brightness: 'held',
   handoutUrl: 'live',
   handoutRotation: 'live',
+  cardCheck: 'live',
   blackout: 'live',
   textScreen: 'live',
   slideshow: 'live',

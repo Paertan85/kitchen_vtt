@@ -243,7 +243,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
   walls: {
     title: 'Walls tool (W)',
     intro:
-      'Draw walls, doors, windows and lights, or get them from a Universal VTT file. Only you see walls and doors; they stop the fog tools from revealing past them. Lights show on the player screen wherever the map is dark.',
+      'Draw walls, doors, windows and lights, or import them. Only you see walls and doors; they stop the fog tools from revealing past them. Lights show on the player screen wherever the map is dark.',
     items: [
       [
         'Select',
@@ -266,6 +266,10 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       [
         'Remove',
         'Remove the selected item (Delete). Right-click removes whatever is under the mouse. Ctrl+Z brings it back.',
+      ],
+      [
+        'Import',
+        'Take the walls, doors, windows and lights from a scene exported from Foundry VTT (Export Data), or from a Universal VTT file. They are fitted to this map. Ctrl+Z takes the import back.',
       ],
       [
         'Darkness',
@@ -297,7 +301,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         'True scale',
-        'Zoom so the map’s squares are the same size as your miniatures’ squares. Needs the screen size and your square size in Settings.',
+        'Zoom so the map’s squares are the same size as your miniatures’ squares. Needs the screen size and your square size in Settings, where you can check it with a bank card.',
       ],
       ['Fill screen', 'Zoom so the map fills the whole player screen, with no black edges.'],
       [
@@ -329,7 +333,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         '⋯ menu',
-        'Rename, set the grid, rotate, mirror or remove a map. Delete removes the selected map too.',
+        'Rename, set the grid, import walls, rotate, mirror or remove a map. Delete removes the selected map too.',
       ],
       ['Order', 'Drag a map up or down the list.'],
       [
@@ -387,7 +391,7 @@ export const HELP_TOPICS: Record<HelpTopicId, HelpTopic> = {
       ],
       [
         'Fit to image size',
-        'Press ← and → to try each grid of whole squares that fits the map, until the light blue grid lines up with the map’s squares.',
+        'Starts from the grid printed on the map, if it can see one. Press ← and → to try each grid of whole squares that fits the map, until the light blue grid lines up with the map’s squares.',
       ],
       [
         'Type size',

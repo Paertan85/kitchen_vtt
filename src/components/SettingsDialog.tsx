@@ -9,7 +9,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Dialog } from '../ui/Dialog';
 import { Button, ButtonGroup, Slider, inputClass } from '../ui/controls';
+import { CardCheckControls } from './CardCheck';
 import type { Size } from '../lib/geometry';
+import { likelyUnit, type ScreenUnit } from '../lib/cardCheck';
 import { FRAME_COLORS, FRAME_COLOR_STYLES } from '../lib/frameColors';
 import { MOVEMENT_LABELS, MOVEMENT_RULES, MOVEMENT_TITLES } from '../lib/grid';
 import { OPACITY_MAX, OPACITY_MIN, OPTIONAL_TOOLS } from '../lib/settings';
@@ -24,6 +26,9 @@ interface SettingsDialogProps {
   app: GmApp;
   /** The player window's size, to show the screen's size; null while it is closed */
   viewportSize: Size | null;
+  /** The unit of the bank-card check while it is on the player screen; null while it isn't */
+  cardCheck: ScreenUnit | null;
+  setCardCheck: (unit: ScreenUnit | null) => void;
   onClose: () => void;
 }
 
@@ -68,7 +73,14 @@ const slideshowTime = (seconds: number) => (seconds === 60 ? '1 minute' : `${sec
 const heading = 'border-b border-line pb-1 text-[14px] font-semibold text-ink';
 const note = 'mt-1 text-xs leading-relaxed text-muted';
 
-export function SettingsDialog({ settings, app, viewportSize, onClose }: SettingsDialogProps) {
+export function SettingsDialog({
+  settings,
+  app,
+  viewportSize,
+  cardCheck,
+  setCardCheck,
+  onClose,
+}: SettingsDialogProps) {
   return (
     <Dialog title="Settings" onClose={onClose} dim={false} width="w-[26rem] min-[1000px]:w-[56rem]">
       {/* Focus starts on the settings as a whole, not in the first field, which would look as if it wanted typing */}
@@ -79,7 +91,12 @@ export function SettingsDialog({ settings, app, viewportSize, onClose }: Setting
       >
         {/* Left: what the players see and what comes into the library; right: this window and the rules */}
         <div className="flex flex-col gap-6">
-          <PlayerScreenSection settings={settings} viewportSize={viewportSize} />
+          <PlayerScreenSection
+            settings={settings}
+            viewportSize={viewportSize}
+            cardCheck={cardCheck}
+            setCardCheck={setCardCheck}
+          />
           <NewMapsSection settings={settings} />
           <SlideshowSection settings={settings} app={app} />
         </div>
@@ -345,13 +362,14 @@ function FrameColorSetting({ settings }: { settings: GmSettings }) {
 function PlayerScreenSection({
   settings,
   viewportSize,
-}: {
-  settings: GmSettings;
-  viewportSize: Size | null;
-}) {
+  cardCheck,
+  setCardCheck,
+}: Pick<SettingsDialogProps, 'settings' | 'viewportSize' | 'cardCheck' | 'setCardCheck'>) {
   const { playerScreenDiagonal: screenDiagonal, gridSize } = settings;
   const [diagonalText, setDiagonalText] = useState(screenDiagonal === null ? '' : String(screenDiagonal));
   const [gridText, setGridText] = useState(String(gridSize));
+  // The diagonal the bank-card check starts from; typing another starts it over
+  const [checkedFrom, setCheckedFrom] = useState(screenDiagonal);
 
   const parsedDiagonal = parseFloat(diagonalText);
   const validDiagonal = Number.isFinite(parsedDiagonal) && parsedDiagonal > 0 ? parsedDiagonal : null;
@@ -367,6 +385,7 @@ function PlayerScreenSection({
       setDiagonalText(screenDiagonal === null ? '' : String(screenDiagonal));
     } else if (validDiagonal !== screenDiagonal) {
       settings.change({ playerScreenDiagonal: validDiagonal });
+      setCheckedFrom(validDiagonal);
     }
   };
   const commitGrid = () => {
@@ -441,6 +460,37 @@ function PlayerScreenSection({
           </span>
         )}
       </div>
+
+      {cardCheck && viewportSize && checkedFrom ? (
+        <CardCheckControls
+          key={checkedFrom}
+          diagonal={checkedFrom}
+          unit={cardCheck}
+          onUnit={setCardCheck}
+          onDiagonal={(diagonal, done) => {
+            setDiagonalText(String(diagonal));
+            settings.setDiagonal(diagonal, done);
+          }}
+          onDone={() => setCardCheck(null)}
+        />
+      ) : (
+        <div className="mt-2 flex items-start gap-3">
+          <Button
+            className="shrink-0"
+            disabled={!screenDiagonal || !viewportSize}
+            onClick={() => {
+              setCheckedFrom(screenDiagonal);
+              setCardCheck(likelyUnit(gridSize));
+            }}
+          >
+            Check with a bank card…
+          </Button>
+          <p className="text-xs leading-relaxed text-muted">
+            Shows a card’s outline on the player screen, to hold a real one against. Needs the diagonal, and
+            the player screen open.
+          </p>
+        </div>
+      )}
 
       <div className="mt-4">
         <Check

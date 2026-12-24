@@ -34,6 +34,8 @@ export interface MapState {
   /** Fullscreen handout shown over the map, if any */
   handoutUrl: string | null;
   handoutRotation: number;
+  /** Settings → Check with a bank card: a card's outline at this many pixels to the inch; null: not shown */
+  cardCheck: number | null;
   /** When true the player screen shows nothing but black */
   blackout: boolean;
   /** Words on black over everything: the kill screen, or the GM's own text; or null */
@@ -561,7 +563,6 @@ export interface RulerState {
   feet: number;
 }
 
-/** The library plus settings, as returned on startup. */
 /**
  * How an index.json that couldn't be parsed was replaced: by the copy kept
  * from before the last save (`restored`), or by an empty library (`lost`).
@@ -569,6 +570,15 @@ export interface RulerState {
  */
 export type IndexDamage = 'restored' | 'lost';
 
+/**
+ * What the GM window is told as it starts again: its page crashed, or a
+ * backup was restored. `blackout`: something covered the players' map, so the
+ * window starts with a blackout. `missing`: names of maps and handouts whose
+ * files are gone, which the backup couldn't bring back.
+ */
+export type StartNotice = { kind: 'crashed'; blackout: boolean } | { kind: 'restored'; missing: string[] };
+
+/** The library plus settings, as returned on startup. */
 export interface LibrarySnapshot {
   maps: MapEntryMeta[];
   handouts: HandoutMeta[];
@@ -576,6 +586,27 @@ export interface LibrarySnapshot {
   settings: LibrarySettings;
   /** Set on the first load after the index was found damaged */
   indexDamage?: IndexDamage;
+  /** Set on the first load after it happened */
+  notice?: StartNotice;
+  /** The player window's size, while it is open: a GM window that reloaded doesn't know */
+  playerSize?: { width: number; height: number };
+}
+
+/** Why the player window closed without the GM closing it: its screen went away, or it kept crashing. */
+export type PlayerLeaves = 'screenLost' | 'crashing';
+
+/** A dated backup of the library, as Menu → Backups… lists it. */
+export interface BackupInfo {
+  madeAt: number;
+  maps: number;
+  handouts: number;
+}
+
+/** What “Report a problem” saves, as the GM reads it first. */
+export interface ProblemReport {
+  /** The app, the system, the graphics card and the screens */
+  about: string;
+  log: string;
 }
 
 /** Video codecs a WebM map can use. */
@@ -614,6 +645,9 @@ export interface ProjectImportSummary {
 
 /** Outcome of exporting or importing a project file; null from the API means cancelled. */
 export type ProjectResult<T> = ({ ok: true; fileName: string } & T) | { ok: false; error: string };
+
+/** Walls, doors and lights read from a file for the loaded map; `otherShape` when its map has another shape. */
+export type SceneImport = ProjectResult<{ scene: MapScene; otherShape: boolean }>;
 
 /** One painted fog segment, in map natural pixels. */
 export interface FogStroke {

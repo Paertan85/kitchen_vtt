@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url';
 import * as library from './library.js';
 import { delayedMapSave } from './delayedSave.js';
 import { pickPlayerDisplay, placementOn, PLAYER_WINDOW, screenOptions } from './playerPlacement.js';
+import { watchScreens } from './screenWatch.js';
+import { careFor } from './windowCare.js';
+import { logErrorsOf, logEvent, startLog } from './log.js';
+import { makeReport, saveReport } from './report.js';
+import { BackupError, listBackups, makeBackup, restoreBackup } from './backups.js';
+import { readSceneFile, SCENE_FILE_EXTENSIONS } from './sceneImport.js';
 import {
   heldChanged,
   normalizeEffectSnapshot,
@@ -19,13 +25,18 @@ import {
 } from './playerState.js';
 import { isFiniteNumber } from '../src/lib/mapList';
 import type {
+  BackupInfo,
   ImportResult,
   LibrarySnapshot,
+  PlayerLeaves,
   PlayerSync,
+  ProblemReport,
   ProjectImportSummary,
   ProjectResult,
   PlayerScreenOption,
+  SceneImport,
   SlideshowListing,
+  StartNotice,
 } from '../src/types/map';
 import { mediaUrlOf } from '../src/lib/media';
 import { normalizeLighting } from '../src/lib/lighting';
@@ -60,6 +71,15 @@ const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 // folder for its library, so a trial run never touches the real one
 const devUserData = process.env['KITCHEN_VTT_USER_DATA'];
 if (VITE_DEV_SERVER_URL && devUserData) app.setPath('userData', path.resolve(devUserData));
+
+// One running copy per data folder: two would each save the library over the
+// other's changes. The lock belongs to the folder, so a trial run or a test
+// with a folder of its own runs beside the real one. Taken before anything
+// reads or writes there; a second copy ends here, and the first one's GM
+// window comes to the front instead ('second-instance').
+const onlyCopy = app.requestSingleInstanceLock();
+if (onlyCopy) startLog();
+else app.exit();
 
 // Windows takes the icon from the executable, except in unpacked runs (npm run
 // dev). Linux has no executable icon, and an AppImage that isn't integrated
@@ -169,6 +189,15 @@ function createGmWindow() {
     webPreferences: webPreferences(),
   });
   hideMenuBar(gmWindow);
+  logErrorsOf('GM window', gmWindow.webContents);
+  careFor(gmWindow, {
+    name: 'GM window',
+    crashed: gmWindowCrashed,
+    giveUp: (again) => void gmWindowGivenUp(again),
+    // Moved onto the TV because its own screen is gone, it can't be asked there
+    askOn: () => (screens.gmIsAway() ? null : gmWindow),
+  });
+  screens.follow(gmWindow);
   // On a screen smaller than the preferred size, use all of it
   if (tooSmall) gmWindow.maximize();
   lockDownNavigation(gmWindow);
@@ -233,6 +262,52 @@ function gmWindowSettled() {
   else if (isOpen(gmWindow)) gmWindow.close();
 }
 
+/** What the GM window is told when it next loads the library: it crashed, or a backup was restored. */
+let startNotice: StartNotice | null = null;
+
+/** The GM window's page is gone: false when the window was closing anyway. */
+function gmWindowCrashed(): boolean {
+  // Asked to send its last changes, it never will: go on without them
+  if (afterGmSettled !== null) {
+    gmWindowSettled();
+    return false;
+  }
+  // The page forgets what covers the map. A map being got ready under a
+  // blackout or Hold must not show as it comes back, so it comes back blacked out
+  const state = latest.state;
+  const covered = !!held || !!(state?.blackout || state?.slideshow || state?.handoutUrl || state?.textScreen);
+  startNotice = { kind: 'crashed', blackout: covered };
+  if (covered && state) {
+    held = null;
+    latest.state = {
+      ...state,
+      blackout: true,
+      handoutUrl: null,
+      slideshow: null,
+      textScreen: null,
+      hint: null,
+    };
+    sendToPlayer('player:state', latest.state);
+  }
+  return true;
+}
+
+/** It keeps crashing: the GM decides, on the same window's place on the screen. */
+async function gmWindowGivenUp(again: () => void) {
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    title: 'Kitchen VTT',
+    message: 'The GM window keeps crashing',
+    detail:
+      'Your library is safe, and the player screen stays as it is. If the last map you loaded is very large, another try may crash the same way.',
+    buttons: ['Try again', 'Quit'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) again();
+  else app.quit();
+}
+
 /** Reload a window (Ctrl+R, Menu → Reload): the GM window once its last changes are on their way to disk. */
 function reloadWindow(window: BrowserWindow | null) {
   if (!isOpen(window)) return;
@@ -273,14 +348,32 @@ function openPlayerWindow(display?: Electron.Display) {
     webPreferences: webPreferences(),
   });
   playerWindow = created;
+  playerSize = null;
+  playerLeaves = null;
   hideMenuBar(created);
   lockDownNavigation(created);
+  logErrorsOf('Player screen', created.webContents);
+  careFor(created, {
+    name: 'player screen',
+    crashed: () => {
+      sendToDm('player:trouble', 'crashed');
+      return true;
+    },
+    giveUp: () => {
+      playerLeaves = 'crashing';
+      created.close();
+    },
+    // On the GM's screen, never over the map players see
+    askOn: () => (screens.gmIsAway() ? null : gmWindow),
+  });
+  screens.follow(created);
+  screens.playerOpened();
   created.on('close', () => {
     lastPlayerDisplayId = screen.getDisplayMatching(created.getBounds()).id;
   });
   created.on('closed', () => {
     if (playerWindow === created) playerWindow = null;
-    sendToDm('player:closed');
+    sendToDm('player:closed', playerLeaves);
   });
   const pushFullScreen = () => {
     if (!created.isDestroyed()) created.webContents.send('window:fullScreenChanged', created.isFullScreen());
@@ -314,6 +407,31 @@ function movePlayerWindow(target: BrowserWindow, display: Electron.Display) {
     place();
   }
 }
+
+// ─── Screens that come and go ─────────────────────────────────────────────────
+
+/** Why the player window closes, when the GM didn't close it */
+let playerLeaves: PlayerLeaves | null = null;
+/** The player window's size as it last reported it, for a GM window that starts while it is open */
+let playerSize: { width: number; height: number } | null = null;
+
+const screens = watchScreens({
+  gmWindow: () => (isOpen(gmWindow) ? gmWindow : null),
+  playerWindow: () => (isOpen(playerWindow) ? playerWindow : null),
+  openPlayer: (display) => {
+    openPlayerWindow(display);
+    sendToDm('player:opened');
+  },
+  movePlayer: movePlayerWindow,
+  closePlayer: (displayId) => {
+    if (!isOpen(playerWindow)) return;
+    logEvent('The player screen’s display went away');
+    playerLeaves = 'screenLost';
+    playerWindow.close();
+    // Closing notes the display the system moved it to; it belongs on its own
+    lastPlayerDisplayId = displayId;
+  },
+});
 
 // ─── Fog and effect persistence ───────────────────────────────────────────────
 //
@@ -520,7 +638,7 @@ ipcMain.on('fog:snapshot', (_event, value: unknown) => {
     latest.fog = snapshot;
     if (!held) sendToPlayer('fog:snapshot', snapshot);
   }
-  if (snapshot.persist) fogSaves.schedule(snapshot.mapId, snapshot.dataUrl);
+  if (snapshot.persist && !restoring) fogSaves.schedule(snapshot.mapId, snapshot.dataUrl);
 });
 
 ipcMain.on('effects:snapshot', (_event, value: unknown) => {
@@ -530,7 +648,7 @@ ipcMain.on('effects:snapshot', (_event, value: unknown) => {
     latest.effects = snapshot;
     if (!held) sendToPlayer('effects:snapshot', snapshot);
   }
-  if (snapshot.persist) effectSaves.schedule(snapshot.mapId, snapshot.dataUrl);
+  if (snapshot.persist && !restoring) effectSaves.schedule(snapshot.mapId, snapshot.dataUrl);
 });
 
 // The loaded map's lighting, kept for whichever map it names: it can come
@@ -544,6 +662,7 @@ ipcMain.on('scene:lighting', (_event, value: unknown) => {
 
 ipcMain.on('viewport:size', (_event, width: unknown, height: unknown) => {
   if (isFiniteNumber(width) && isFiniteNumber(height) && width > 0 && height > 0) {
+    playerSize = { width, height };
     sendToDm('viewport:size', width, height);
   }
 });
@@ -660,11 +779,20 @@ async function orRefused(change: Promise<boolean>): Promise<boolean> {
   }
 }
 
-// A damaged index is reported with the first load after it was found
+// A damaged index is reported with the first load after it was found, and
+// what else happened to the library or the window with the load after that
 ipcMain.handle('library:load', async (): Promise<LibrarySnapshot> => {
   const snapshot = await library.loadSnapshot();
   const indexDamage = library.takeIndexDamage();
-  return indexDamage ? { ...snapshot, indexDamage } : snapshot;
+  const notice = startNotice;
+  startNotice = null;
+  restoring = false;
+  return {
+    ...snapshot,
+    ...(indexDamage ? { indexDamage } : {}),
+    ...(notice ? { notice } : {}),
+    ...(isOpen(playerWindow) && playerSize ? { playerSize } : {}),
+  };
 });
 ipcMain.handle('library:importMapsFromDialog', async () => importFromDialog('map'));
 ipcMain.handle('library:importMaps', async (_e, paths: unknown) => importFiles(paths, 'map'));
@@ -688,14 +816,41 @@ ipcMain.handle('library:loadMapEffects', async (_e, id: unknown) => {
   return unsaved ? unsaved.value : library.loadMapEffects(id);
 });
 ipcMain.handle('library:saveMapView', async (_e, id: unknown, view: unknown) =>
-  library.saveMapView(id, view),
+  restoring ? false : library.saveMapView(id, view),
 );
 ipcMain.handle('library:saveMapGrid', async (_e, id: unknown, grid: unknown) =>
   orRefused(library.saveMapGrid(id, grid)),
 );
 ipcMain.handle('library:loadMapScene', async (_e, id: unknown) => library.loadMapScene(id));
 ipcMain.handle('library:saveMapScene', async (_e, id: unknown, scene: unknown) =>
-  library.saveMapScene(id, scene),
+  restoring ? false : library.saveMapScene(id, scene),
+);
+// Walls from a file, for a map already in the library; the GM window puts them on it
+ipcMain.handle(
+  'library:importSceneFromDialog',
+  async (_e, width: unknown, height: unknown): Promise<SceneImport | null> => {
+    if (!isOpen(gmWindow) || !isFiniteNumber(width) || !isFiniteNumber(height)) return null;
+    const chosen = await dialog.showOpenDialog(gmWindow, {
+      title: 'Import walls',
+      buttonLabel: 'Import',
+      properties: ['openFile'],
+      filters: [{ name: 'Foundry VTT scenes and Universal VTT files', extensions: SCENE_FILE_EXTENSIONS }],
+    });
+    const file = chosen.filePaths[0];
+    if (chosen.canceled || !file) return null;
+    const fileName = path.basename(file);
+    try {
+      const found = await readSceneFile(file, { width, height });
+      if (found) return { ok: true, fileName, ...found };
+      return {
+        ok: false,
+        error: `There are no walls, doors or lights in “${fileName}” that Kitchen VTT can read. It takes a scene exported from Foundry VTT (Export Data) or a Universal VTT file.`,
+      };
+    } catch (err) {
+      console.error('Couldn’t read a file with walls:', err);
+      return { ok: false, error: `Couldn’t read “${fileName}”.` };
+    }
+  },
 );
 ipcMain.handle('library:renameMap', async (_e, id: unknown, name: unknown) =>
   orRefused(library.renameMap(id, name)),
@@ -769,7 +924,7 @@ const projectErrorMessage = (err: unknown, fallback: string) => {
   return fallback;
 };
 
-/** The project file being written, if any: quitting waits for it, or half of it would stay behind. */
+/** The project file being written, or backup being put back, if any: quitting waits for it, or half of it would stay behind. */
 let exporting: Promise<unknown> | null = null;
 
 ipcMain.handle(
@@ -824,6 +979,73 @@ ipcMain.handle('library:clear', async (): Promise<{ left: number }> => {
   return library.clearLibrary();
 });
 
+// ─── Backups ──────────────────────────────────────────────────────────────────
+
+/** While a backup is put back, and until the GM window has loaded it: what that window still saves is older. */
+let restoring = false;
+
+ipcMain.handle('backups:list', async (): Promise<BackupInfo[]> => listBackups());
+// Put back, the library is loaded afresh by reloading the GM window, which then says how it went
+ipcMain.handle(
+  'backups:restore',
+  async (_e, madeAt: unknown): Promise<{ ok: true } | { ok: false; error: string }> => {
+    await flushAllSaves();
+    restoring = true;
+    try {
+      const restored = restoreBackup(madeAt);
+      exporting = restored.catch(() => undefined);
+      const { missing } = await restored;
+      startNotice = { kind: 'restored', missing };
+      if (isOpen(gmWindow)) gmWindow.webContents.reload();
+      return { ok: true };
+    } catch (err) {
+      restoring = false;
+      if (err instanceof BackupError) return { ok: false, error: err.message };
+      console.error('Couldn’t restore a backup:', err);
+      return {
+        ok: false,
+        error:
+          'Couldn’t restore everything. If another program (a virus scanner or backup) has the library open, wait a moment and try again. The library as it was before is in the newest backup.',
+      };
+    } finally {
+      exporting = null;
+    }
+  },
+);
+
+// ─── Report a problem ─────────────────────────────────────────────────────────
+
+const ISSUES_URL = 'https://github.com/Paertan85/kitchen_vtt/issues';
+/** The report the GM is reading: exactly that is saved */
+let shownReport: ProblemReport | null = null;
+
+ipcMain.handle('report:make', async (): Promise<ProblemReport> => {
+  shownReport = await makeReport(
+    gmDisplayId(),
+    isOpen(playerWindow) ? screen.getDisplayMatching(playerWindow.getBounds()).id : null,
+  );
+  return shownReport;
+});
+ipcMain.handle('report:save', async (): Promise<ProjectResult<object> | null> => {
+  if (!isOpen(gmWindow) || !shownReport) return null;
+  const report = shownReport;
+  const date = new Date().toISOString().slice(0, 10);
+  const chosen = await dialog.showSaveDialog(gmWindow, {
+    title: 'Save the report',
+    defaultPath: path.join(app.getPath('documents'), `Kitchen VTT report ${date}.zip`),
+    filters: [{ name: 'Zip file', extensions: ['zip'] }],
+  });
+  if (chosen.canceled || !chosen.filePath) return null;
+  try {
+    await saveReport(report, chosen.filePath);
+    return { ok: true, fileName: path.basename(chosen.filePath) };
+  } catch (err) {
+    console.error('Couldn’t save the report:', err);
+    return { ok: false, error: 'Couldn’t save the report there.' };
+  }
+});
+ipcMain.on('report:openIssues', () => void shell.openExternal(ISSUES_URL));
+
 ipcMain.handle('library:importHandoutsFromDialog', async () => importFromDialog('handout'));
 ipcMain.handle('library:importHandouts', async (_e, paths: unknown) => importFiles(paths, 'handout'));
 ipcMain.handle('library:loadHandoutMedia', async (_e, id: unknown) =>
@@ -873,6 +1095,18 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+// Another start of the app, which has ended itself: this is the copy that runs
+app.on('second-instance', () => {
+  if (!isOpen(gmWindow)) {
+    // On macOS the app stays without a window; still starting, its window is on its way
+    if (app.isReady() && process.platform === 'darwin') createGmWindow();
+    return;
+  }
+  if (gmWindow.isMinimized()) gmWindow.restore();
+  gmWindow.show();
+  gmWindow.focus();
+});
+
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createGmWindow();
 });
@@ -900,6 +1134,7 @@ app.on('before-quit', (event) => {
 });
 
 app.whenReady().then(async () => {
+  if (!onlyCopy) return;
   // Before anything reads the library: it may still be in Mini VTT's folder
   await library.moveLibraryFromOldName();
   // The menu bar is never shown; the menu only provides these shortcuts. It
@@ -965,5 +1200,8 @@ app.whenReady().then(async () => {
       lastPlayerDisplayId ??= id;
     })
     .catch(() => undefined);
+  screens.start();
   createGmWindow();
+  // Before the GM changes anything: the library as the last session left it
+  void makeBackup().catch((err) => console.error('Couldn’t back the library up:', err));
 });

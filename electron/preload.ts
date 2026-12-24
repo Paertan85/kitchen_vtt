@@ -7,6 +7,7 @@
 
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
+  BackupInfo,
   EffectSnapshot,
   FogSnapshot,
   ImportResult,
@@ -15,12 +16,15 @@ import type {
   MapScene,
   MapState,
   MapView,
+  PlayerLeaves,
   PlayerLighting,
   PlayerScreenOption,
   PlayerSync,
+  ProblemReport,
   ProjectImportSummary,
   ProjectResult,
   RulerState,
+  SceneImport,
   SlideshowListing,
   TokenDrag,
   TokenMeta,
@@ -75,6 +79,9 @@ const api = {
   /** Save the map's walls, doors and lights (a door opened, a wall fixed). */
   saveMapScene: (id: string, scene: MapScene): Promise<boolean> =>
     ipcRenderer.invoke('library:saveMapScene', id, scene),
+  /** Opens a file dialog and reads the walls in a Foundry VTT or Universal VTT file, for a map of this size. */
+  importSceneFromDialog: (width: number, height: number): Promise<SceneImport | null> =>
+    ipcRenderer.invoke('library:importSceneFromDialog', width, height),
   renameMap: (id: string, name: string): Promise<boolean> =>
     ipcRenderer.invoke('library:renameMap', id, name),
   removeMap: (id: string): Promise<boolean> => ipcRenderer.invoke('library:removeMap', id),
@@ -89,6 +96,20 @@ const api = {
     ipcRenderer.invoke('library:importProject'),
   /** Removes every map, handout and token picture (the settings stay); `left` counts those still in use. */
   clearLibrary: (): Promise<{ left: number }> => ipcRenderer.invoke('library:clear'),
+
+  // ─── Backups and reporting a problem ────────────────────────────────────────
+
+  /** The dated backups of the library, newest first. */
+  listBackups: (): Promise<BackupInfo[]> => ipcRenderer.invoke('backups:list'),
+  /** Puts the library back as it was then; this window reloads once it is done. */
+  restoreBackup: (madeAt: number): Promise<{ ok: true } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('backups:restore', madeAt),
+  /** What a problem report would hold. */
+  makeReport: (): Promise<ProblemReport> => ipcRenderer.invoke('report:make'),
+  /** Saves the report made last as a zip chosen in a dialog; null if cancelled. */
+  saveReport: (): Promise<ProjectResult<object> | null> => ipcRenderer.invoke('report:save'),
+  /** Opens the page where problems are reported, in the browser. */
+  openIssues: (): void => ipcRenderer.send('report:openIssues'),
 
   // ─── Library: handouts ──────────────────────────────────────────────────────
 
@@ -136,7 +157,13 @@ const api = {
   openPlayerWindow: (): Promise<boolean> => ipcRenderer.invoke('player:open'),
   /** Closes the player window, if it is open. */
   closePlayerWindow: (): Promise<boolean> => ipcRenderer.invoke('player:close'),
-  onPlayerWindowClosed: (callback: () => void) => subscribe('player:closed', callback),
+  /** The player window closed; why, when the GM didn't close it. */
+  onPlayerWindowClosed: (callback: (why: PlayerLeaves | null) => void) =>
+    subscribe('player:closed', callback),
+  /** The player window opened by itself: its screen came back. */
+  onPlayerWindowOpened: (callback: () => void) => subscribe('player:opened', callback),
+  /** The player window crashed, and is loaded again. */
+  onPlayerTrouble: (callback: () => void) => subscribe('player:trouble', callback),
   /** The screens the player window can go on. */
   listPlayerScreens: (): Promise<PlayerScreenOption[]> => ipcRenderer.invoke('player:listScreens'),
   /** Opens the player window on a screen, or moves it there; it opens there from now on. */

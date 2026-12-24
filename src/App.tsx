@@ -10,6 +10,8 @@ import { ToolRail } from './components/ToolRail';
 import { PlayerStatusBar } from './components/PlayerControls';
 import { ShortcutsDialog, WelcomeDialog } from './components/Dialogs';
 import { SettingsDialog } from './components/SettingsDialog';
+import { BackupsDialog } from './components/BackupsDialog';
+import { ReportDialog } from './components/ReportDialog';
 import { GridCalibrationBar } from './components/GridCalibrationBar';
 import { ToolHint } from './components/ToolHint';
 import { useGmController } from './hooks/useGmController';
@@ -94,6 +96,19 @@ export function App() {
           settings={gm.settings}
           app={gm.app}
           viewportSize={dialogs.viewportSize}
+          cardCheck={dialogs.cardCheck}
+          setCardCheck={dialogs.setCardCheck}
+          onClose={dialogs.close}
+        />
+      )}
+      {dialogs.open === 'backups' && (
+        <BackupsDialog list={dialogs.listBackups} restore={dialogs.restoreBackup} onClose={dialogs.close} />
+      )}
+      {dialogs.open === 'report' && (
+        <ReportDialog
+          make={dialogs.makeReport}
+          save={dialogs.saveReport}
+          openIssues={dialogs.openIssues}
           onClose={dialogs.close}
         />
       )}

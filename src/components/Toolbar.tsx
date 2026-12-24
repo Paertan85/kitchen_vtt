@@ -709,6 +709,7 @@ export const Toolbar = memo(function Toolbar({
             { label: 'Export project…', onSelect: app.exportProject },
             { label: 'Import project…', onSelect: app.importProject },
             { label: 'Open library folder', onSelect: app.revealLibraryFolder },
+            { label: 'Backups…', onSelect: app.openBackups },
             {
               label: 'Full screen',
               onSelect: app.toggleFullScreen,
@@ -716,6 +717,7 @@ export const Toolbar = memo(function Toolbar({
               separated: true,
             },
             { label: 'Reload', onSelect: app.reload, hint: keyLabel('Ctrl+R') },
+            { label: 'Report a problem…', onSelect: app.openReport },
             { label: 'Developer tools', onSelect: app.toggleDevTools, hint: keyLabel('Ctrl+Shift+I') },
             { label: 'Quit', onSelect: app.quit, separated: true },
           ]}
@@ -894,6 +896,13 @@ function WallControls({ tools }: { tools: GmTools }) {
           </Button>
         )}
       />
+      <Button
+        tone="plain"
+        onClick={tools.importWalls}
+        title="Import: take the walls, doors and lights from a scene exported from Foundry VTT, or a Universal VTT file"
+      >
+        Import…
+      </Button>
     </>
   );
 }

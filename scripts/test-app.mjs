@@ -24,6 +24,9 @@ ipcMain.handle = (channel, handler) =>
     await beforeAnswer[channel]?.(...args);
     return handler(event, ...args);
   });
+// Its own folder first: the app takes its one-copy lock on it as it loads
+const userData = scratchDir('app-test');
+app.setPath('userData', userData);
 await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -91,8 +94,6 @@ function makeBmp(width, height) {
 
 // ─── Seed a library: map A was last used at 250% with a custom pan ───────────
 
-const userData = scratchDir('app-test');
-app.setPath('userData', userData);
 const libraryDir = path.join(userData, 'library');
 const readIndex = () => JSON.parse(fs.readFileSync(path.join(libraryDir, 'index.json'), 'utf8'));
 const mapEntry = (id, name, zoom, pan) => ({

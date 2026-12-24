@@ -41,6 +41,13 @@ jobs:
 
       - run: npm ci
 
+      # Known high or critical security problems in what people download, Electron
+      # included, stop a release. Not on every push: a problem found overnight
+      # would fail work that has nothing to do with it
+      - name: Security problems in what ships
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: npm run audit:shipped
+
       # The same checks as `npm run check`. Only here: they give the same
       # result on every platform. The app test's own build makes what the
       # installers package, so there is no separate build step.
@@ -165,6 +172,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # For the signed statement of where the installers were built
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -174,6 +184,14 @@ jobs:
         with:
           path: installers
           merge-multiple: true
+
+      # Says, signed by GitHub, that these exact files were built by this workflow
+      # from this commit. Anyone can check a download against it:
+      #   gh attestation verify <file> --repo Paertan85/kitchen_vtt
+      - name: Sign where the installers come from
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: installers/*
 
       - name: Draft the release
         env:

@@ -33,6 +33,7 @@ import { drawSnapshot, fillMask, fogMaskSize, loadImage } from '../lib/fog';
 import { showLayer } from '../lib/effects';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { gridStroke, gridTilePath } from '../lib/grid';
+import { CardOutline } from './CardCheck';
 import { DrawnAreas } from './DrawnAreas';
 import { TokenShapes } from './TokensLayer';
 import { RulerGraphic } from './MeasureLayer';
@@ -44,6 +45,7 @@ import { PING_COLOR_STYLES, PingTrail, type PingMark } from '../lib/ping';
 import { DEFAULT_BRIGHTNESS, DEFAULT_TIME_OF_DAY, lightColor } from '../lib/timeOfDay';
 import { drawLighting, lightingCanvasSize } from '../lib/lighting';
 import { screenTextSize } from '../lib/textScreen';
+import { useKeepAwake } from '../hooks/useKeepAwake';
 
 const PLAYER_FOG_COLOR = '#000000';
 // The fog and the darkness hide things from players, so their canvases are kept
@@ -74,6 +76,7 @@ const INITIAL_STATE: MapState = {
   mirrorVertical: false,
   handoutUrl: null,
   handoutRotation: 0,
+  cardCheck: null,
   blackout: false,
   textScreen: null,
   slideshow: null,
@@ -97,6 +100,7 @@ const INITIAL_STATE: MapState = {
 };
 
 export function PlayerScreen() {
+  useKeepAwake();
   const [state, setState] = useState<MapState>(INITIAL_STATE);
   const [pan, setPan] = useState<{ x: number; y: number } | null>(null);
   const [mediaSize, setMediaSize] = useState<Size | null>(null);
@@ -482,7 +486,13 @@ export function PlayerScreen() {
   }, []);
 
   // Pause a video map while it is covered, to save power
-  const mapCovered = !!(state.handoutUrl || state.blackout || state.slideshow || state.textScreen);
+  const mapCovered = !!(
+    state.handoutUrl ||
+    state.blackout ||
+    state.slideshow ||
+    state.textScreen ||
+    state.cardCheck
+  );
   // A ping belongs to the map it was made on, and goes when the map is covered
   useEffect(() => {
     setPings([]);
@@ -759,6 +769,8 @@ export function PlayerScreen() {
           onGone={endTextScreen}
         />
       )}
+
+      {state.cardCheck !== null && <CardOutline scale={state.cardCheck} isFullScreen={isFullScreen} />}
 
       <button
         onClick={toggleFullScreen}

@@ -6,8 +6,49 @@ All notable changes to this project are documented here. The format is based on
 
 ## Unreleased
 
+### Added
+
+- **The TV stays awake.** While the player screen is open, the computer doesn't
+  dim, sleep or start a screen saver on it. Closing the player screen lets it
+  sleep again.
+- **A screen that disappears.** When the TV is unplugged or switched off, the
+  player screen closes instead of landing on top of your own window, you are
+  told, and it opens again by itself when the TV is back. If your own window
+  ends up on the TV, the player screen covers it.
+- **A window that crashes** is loaded again by itself, with the fog as you left
+  it, and you are told. If the players weren't seeing the map at that moment, a
+  crashed GM window comes back with the player screen blacked out. After three
+  crashes in a row you are asked instead. A window that stops responding asks in
+  the GM window whether to wait or load it again; the players see no question.
+- **Check with a bank card…** in **Settings → Player screen** shows a card's
+  outline and one-inch squares on the player screen. Hold a real card against
+  it, and correct the screen's diagonal until they match.
+- **Fit to image size** starts from the grid printed on the map when it can see
+  one. It is only a first guess: nothing is saved until you save it.
+- **Import walls…** in a map's **⋯** menu, and **Import…** in the Walls tool,
+  give a map you already have the walls, doors, windows and lights of a scene
+  exported from Foundry VTT, or of a Universal VTT file. It asks before it
+  replaces any, and one undo takes it back.
+- **Backups.** Each start keeps a dated copy of the library's list, settings,
+  fog, painted effects and walls, unless nothing has changed. The last ten
+  are kept, then one a day for two weeks and one a week for twelve.
+  **Menu (☰) → Backups…** goes back to one. The map files themselves are not
+  copied.
+- **Report a problem…** in the menu saves a small zip file for a bug report, and
+  shows you every word of it first. Map names, file names and folder names
+  are left out.
+- **Download checks.** From the next release, every installer on the Releases
+  page can be checked to be the one GitHub built from this source code.
+
+### Changed
+
+- **Starting Kitchen VTT twice** brings the open window forward. Two copies
+  could save over each other's library.
+
 ### Fixed
 
+- **Reloading the GM window** (Ctrl+R) no longer forgets that the player screen
+  is open, or its size.
 - **Held keys.** Holding B no longer flickers the player screen between black and
   the map. A held key repeats only where that is useful: undo, redo, the zooms,
   the brush size and the arrow keys. Arrow keys in an open menu no longer move

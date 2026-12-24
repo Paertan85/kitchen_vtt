@@ -24,6 +24,12 @@ const hintsLib = await import('../dist-electron/loadingHints.test.mjs');
 const placementLib = await import('../dist-electron/playerPlacement.test.mjs');
 const lightingLib = await import('../dist-electron/lighting.test.mjs');
 const sceneLib = await import('../dist-electron/scene.test.mjs');
+const screensLib = await import('../dist-electron/screenChanges.test.mjs');
+const crashLib = await import('../dist-electron/crashCount.test.mjs');
+const backupLib = await import('../dist-electron/backupRules.test.mjs');
+const redactLib = await import('../dist-electron/redact.test.mjs');
+const detectLib = await import('../dist-electron/gridDetect.test.mjs');
+const foundryLib = await import('../dist-electron/foundry.test.mjs');
 
 const { sameItems } = await import('../dist-electron/mapList.test.mjs');
 
@@ -1174,6 +1180,294 @@ await section('Player window placement', async () => {
       placementOn(tv, 1).fullscreen && !placementOn(laptop, 1).fullscreen,
     );
   }
+});
+
+await section('Screens that go and come back', async () => {
+  const { screenActions, isNewGmHome } = screensLib;
+  const display = (id) => ({
+    id,
+    bounds: { x: id * 2000, y: 0, width: 1920, height: 1080 },
+    workArea: { x: id * 2000, y: 0, width: 1920, height: 1040 },
+  });
+  const [laptop, tv, third] = [display(1), display(2), display(3)];
+  // The GM window on the laptop, the player window on the TV
+  const usual = { displays: [laptop, tv], gmOn: 1, playerOn: 2, gmHome: 1, playerHome: 2, lost: null };
+  const does = (change) =>
+    screenActions({ ...usual, ...change })
+      .map((action) => [action.do, action.displayId].filter(Boolean).join(' '))
+      .join(', ');
+  check('with both screens there and each window on its own, nothing is done', does({}) === '');
+  check(
+    'the laptop’s screen gone, the GM window lands on the TV: the player window covers it',
+    does({ displays: [tv], gmOn: 2 }) === 'coverGm',
+  );
+  check(
+    'and the GM window goes home when its screen is back',
+    does({ gmOn: 2 }) === 'returnGm 1',
+    does({ gmOn: 2 }),
+  );
+  check(
+    'or to another screen, when its own is gone but there is a third',
+    does({ displays: [tv, third], gmOn: 2 }) === 'returnGm 3',
+  );
+  check(
+    'put on a third screen by the system, the GM window is left there',
+    does({ displays: [tv, third], gmOn: 3 }) === '',
+  );
+  check(
+    'the TV gone, the player window that landed on the laptop is closed',
+    does({ displays: [laptop], playerOn: 1 }) === 'closePlayer',
+  );
+  check(
+    'a TV that was gone for a moment gets its player window back',
+    does({ playerOn: 1 }) === 'returnPlayer 2',
+  );
+  check(
+    'both windows swapped by the system both go home',
+    does({ gmOn: 2, playerOn: 1 }) === 'returnGm 1, returnPlayer 2',
+  );
+  const lost = { displayId: 2, remaining: [1] };
+  const closed = { playerOn: null, playerHome: null, lost };
+  check('while the TV is gone nothing opens', does({ ...closed, displays: [laptop] }) === '');
+  check('when it is back the player window opens there', does(closed) === 'reopenPlayer 2');
+  check(
+    'also when the system gives it another id',
+    does({ ...closed, displays: [laptop, third] }) === 'reopenPlayer 3',
+  );
+  check(
+    'but not on a screen that was there all along',
+    does({ ...closed, displays: [laptop, third], lost: { displayId: 2, remaining: [1, 3] } }) === '',
+  );
+  check(
+    'with the GM window on the TV by then, that goes home first',
+    does({ ...closed, gmOn: 2 }) === 'returnGm 1, reopenPlayer 2',
+  );
+  check(
+    'with nowhere to send it, nothing opens over it',
+    does({ ...closed, displays: [tv], gmOn: 2 }) === '',
+  );
+  check('a player window closed by the GM stays closed', does({ playerOn: null, playerHome: null }) === '');
+  check(
+    'both windows on one screen are left as the GM has them',
+    does({ displays: [laptop], playerOn: 1, playerHome: null }) === '' &&
+      does({ displays: [laptop], playerOn: 1, playerHome: 1 }) === '',
+  );
+
+  const home = (change) => isNewGmHome({ ...usual, ...change });
+  check('a GM window dragged to another screen has its home there', home({ gmOn: 2 }) && home({ gmOn: 3 }));
+  check(
+    'but not when the system put it on the player screen because its own is gone',
+    !home({ displays: [tv], gmOn: 2 }) && home({ displays: [tv, third], gmOn: 3 }),
+  );
+});
+
+await section('A window that keeps crashing', async () => {
+  let now = 0;
+  const count = crashLib.crashCount(() => now);
+  const crashAt = (time) => {
+    now = time;
+    return count.crashed();
+  };
+  check(
+    'is loaded again twice, and given up on at the third crash in a row',
+    crashAt(1000) && crashAt(2000) && !crashAt(3000),
+  );
+  check('counts afresh once it has run for a while', crashAt(70_000) && crashAt(71_000) && !crashAt(72_000));
+  count.reset();
+  check('or when the GM asks for another try', crashAt(73_000));
+});
+
+await section('Which backups are kept', async () => {
+  const { keptBackups } = backupLib;
+  const now = new Date(2026, 11, 24, 20, 0).getTime();
+  const at = (daysAgo, hour) => new Date(2026, 11, 24 - daysAgo, hour, 0).getTime();
+  const tonight = Array.from({ length: 12 }, (_, i) => new Date(2026, 11, 24, 18, i).getTime());
+  check(
+    'of many made in one evening, the last 10',
+    keptBackups(tonight, now).size === 10 && !keptBackups(tonight, now).has(tonight[1]),
+  );
+  // Two a day for half a year
+  const daily = Array.from({ length: 180 }, (_, day) => [at(day, 12), at(day, 18)]).flat();
+  const kept = keptBackups(daily, now);
+  check(
+    'one a day for two weeks, the day’s last',
+    Array.from({ length: 14 }, (_, day) => kept.has(at(day, 18))).every(Boolean) &&
+      !kept.has(at(6, 12)) &&
+      !kept.has(at(13, 12)),
+  );
+  const older = [...kept].filter((time) => time < at(13, 0));
+  check(
+    'then one a week, for 12 weeks in all',
+    older.length >= 9 && older.length <= 10 && Math.min(...kept) >= at(7 * 12, 0),
+    `${older.length} older ones, ${kept.size} in all`,
+  );
+  check(
+    'a library not opened for months keeps its last ones',
+    keptBackups([at(300, 12), at(301, 12)], now).size === 2,
+  );
+  check('nothing kept is lost by keeping again', keptBackups([...kept], now).size === kept.size);
+});
+
+await section('Names left out of the log', async () => {
+  const places = {
+    app: 'C:\\Program Files\\Kitchen VTT\\resources\\app.asar',
+    data: 'C:\\Users\\Robin Hill\\AppData\\Roaming\\kitchen-vtt',
+    user: 'Robin Hill',
+  };
+  const clean = (text) => redactLib.redact(text, places);
+  const cases = [
+    [
+      'Failed to import map "C:\\Users\\Robin Hill\\Maps\\Secret lair.jpg":',
+      'Failed to import map "<file>.jpg":',
+    ],
+    [
+      "ENOENT: no such file or directory, open 'C:\\Users\\Robin Hill\\AppData\\Roaming\\kitchen-vtt\\library\\m_1\\fog.png'",
+      "ENOENT: no such file or directory, open '<data>\\library\\m_1\\fog.png'",
+    ],
+    [
+      'at run (file:///C:/Program%20Files/Kitchen%20VTT/resources/app.asar/dist-electron/main.js:10:5)',
+      'at run (<app>/dist-electron/main.js:10:5)',
+    ],
+    ['Couldn’t read \\\\server\\games\\Curse.webm', 'Couldn’t read <file>.webm'],
+    ['open "/home/robin/Maps/The Crypt.png" failed', 'open "<file>.png" failed'],
+    ['Asked by robin hill', 'Asked by <user>'],
+    [
+      'Late 3/4 of the time, see https://example.org/run/1',
+      'Late 3/4 of the time, see https://example.org/run/1',
+    ],
+  ];
+  for (const [text, wanted] of cases) check(`“${wanted}”`, clean(text) === wanted, clean(text));
+  let jsonError = '';
+  try {
+    JSON.parse('{"maps":[{"name":"Secret lair","id":x}]}');
+  } catch (err) {
+    jsonError = String(err);
+  }
+  check(
+    'an error about damaged JSON doesn’t quote the file',
+    jsonError.includes('air') && clean(jsonError).endsWith(', <text> is not valid JSON'),
+    `${jsonError} → ${clean(jsonError)}`,
+  );
+  check(
+    'an account name too short to tell from a word is left',
+    redactLib.redact('Al dente', { ...places, user: 'al' }) === 'Al dente',
+  );
+});
+
+await section('Finding the grid on a map', async () => {
+  const { detectCell } = detectLib;
+  // Brightness only, as numbers: a mottled ground with lines every `cell` pixels
+  const ground = (width, height, { cell = 0, offset = 0, strength = 12, everyOther = 0 } = {}) => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const values = new Uint8Array(width * height);
+    const line = (at) => cell > 0 && Math.abs(((at - offset + cell / 2) % cell) - cell / 2) < 0.5;
+    const strong = (at) => everyOther > 0 && Math.round((at - offset) / cell) % everyOther === 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const darker = line(x) || line(y) ? strength + (strong(x) || strong(y) ? strength : 0) : 0;
+        values[y * width + x] = 120 + random() * 40 - darker;
+      }
+    }
+    return values;
+  };
+  const found = (options, width = 900, height = 700) =>
+    detectCell(ground(width, height, options), width, height);
+  const near = (value, wanted) => value !== null && Math.abs(value / wanted - 1) < 0.01;
+  check('faint lines every 50 pixels are found', near(found({ cell: 50 }), 50), String(found({ cell: 50 })));
+  check(
+    'also when they don’t start at the corner, or lie between pixels',
+    near(found({ cell: 43.75, offset: 17 }), 43.75),
+    String(found({ cell: 43.75, offset: 17 })),
+  );
+  check(
+    'the squares are found, not the stronger lines around every third of them',
+    near(found({ cell: 40, everyOther: 3 }), 40),
+    String(found({ cell: 40, everyOther: 3 })),
+  );
+  check('without lines there is no grid', found({}) === null, String(found({})));
+  check('nor on one plain colour', detectCell(new Uint8Array(400 * 300).fill(150), 400, 300) === null);
+  check('nor on a picture too small for one', detectCell(new Uint8Array(30 * 30), 30, 30) === null);
+});
+
+await section('Walls from a Foundry scene', async () => {
+  const { foundryContent } = foundryLib;
+  const wall = (c, more = {}) => ({ c, move: 20, sight: 20, light: 20, sound: 20, door: 0, ds: 0, ...more });
+  // 1000 × 800 with a quarter around it: 300 px across (250 up to whole squares), 200 down
+  const scene = {
+    name: 'Crypt',
+    width: 1000,
+    height: 800,
+    padding: 0.25,
+    grid: { type: 1, size: 100, distance: 5, units: 'ft' },
+    background: { src: 'x.webp', offsetX: 0, offsetY: 0 },
+    walls: [
+      wall([300, 200, 800, 200]),
+      wall([800, 200, 800, 300], { door: 1 }),
+      wall([800, 300, 800, 400], { door: 2, ds: 1 }),
+      wall([300, 600, 400, 600], { sight: 0, light: 0 }),
+      wall([400, 600, 500, 600], { sight: 30, light: 30 }),
+      wall([500, 600, 600, 600], { move: 0, sight: 0, light: 0 }),
+      wall([600, 600, 600, 600]),
+      { c: ['a', 1, 2, 3] },
+    ],
+    lights: [
+      { x: 400, y: 300, config: { dim: 40, bright: 20, color: '#FF9329', alpha: 0.5 } },
+      { x: 400, y: 300, hidden: true, config: { dim: 40, bright: 20 } },
+      { x: 400, y: 300, config: { dim: 40, bright: 20, negative: true } },
+    ],
+    environment: { darknessLevel: 1 },
+  };
+  const content = foundryContent(scene);
+  check(
+    'walls are placed from the map’s corner, without the margin around it',
+    content?.size.width === 1000 && content.scene.walls[0]?.join() === '0,0,500,0',
+    JSON.stringify(content?.scene.walls),
+  );
+  check(
+    'doors, a secret one too, come with whether they are open',
+    content?.scene.doors[0]?.open === false && content.scene.doors[1]?.open === true,
+    JSON.stringify(content?.scene.doors),
+  );
+  check(
+    'what can be seen through but not walked through is a window, and what stops nothing is left out',
+    content?.scene.walls.length === 1 && content.scene.doors.filter((door) => door.window).length === 2,
+  );
+  check(
+    'lights get their reach in map pixels; hidden ones and darkness are left out',
+    content?.scene.lights.length === 1 &&
+      content.scene.lights[0].x === 100 &&
+      content.scene.lights[0].range === 800 &&
+      content.scene.lights[0].color === '#ff9329',
+    JSON.stringify(content?.scene.lights),
+  );
+  check('a dark scene is dark', content?.scene.ambient === '#262626', content?.scene.ambient);
+  // Version 9 and before
+  const old = foundryContent({
+    width: 1000,
+    height: 800,
+    padding: 0.25,
+    shiftX: 10,
+    shiftY: -20,
+    grid: 100,
+    gridDistance: 5,
+    walls: [{ c: [300, 200, 800, 200], move: 1, sense: 1, door: 0 }],
+    lights: [{ x: 400, y: 300, dim: 40, bright: 20, tintColor: '#ffffff' }],
+    darkness: 0,
+  });
+  check(
+    'a scene from an older version, with its map shifted, lands right too',
+    old?.scene.walls[0]?.join() === '10,-20,510,-20' &&
+      old.scene.lights[0]?.x === 110 &&
+      old.scene.ambient === '#ffffff',
+    JSON.stringify(old),
+  );
+  check(
+    'anything else isn’t a scene',
+    foundryContent(null) === null &&
+      foundryContent({ walls: [] }) === null &&
+      foundryContent({ resolution: {}, line_of_sight: [] }) === null,
+  );
 });
 
 await section('What the player screen is sent, and Hold', async () => {

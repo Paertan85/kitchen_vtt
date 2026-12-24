@@ -86,18 +86,19 @@ class Base64Sink {
  * Split a Universal VTT file: its image is decoded into `imagePath`, and the
  * rest of its JSON is returned parsed, with `image` empty. Throws UvttError
  * when the file isn't one (no image, not JSON, or its other content larger
- * than MAX_JSON_BYTES).
+ * than MAX_JSON_BYTES). With no `imagePath` the image is passed over, and the
+ * file needn't have one: only its walls are wanted (sceneImport.ts).
  */
-export async function splitUvtt(sourcePath: string, imagePath: string): Promise<{ json: unknown }> {
+export async function splitUvtt(sourcePath: string, imagePath: string | null): Promise<{ json: unknown }> {
   const source = await fs.open(sourcePath, 'r');
-  let target: fs.FileHandle;
+  let target: fs.FileHandle | null = null;
   try {
-    target = await fs.open(imagePath, 'w');
+    if (imagePath !== null) target = await fs.open(imagePath, 'w');
   } catch (err) {
     await source.close().catch(() => undefined);
     throw err;
   }
-  const image = new Base64Sink(target);
+  const image = target && new Base64Sink(target);
   const kept: Buffer[] = [];
   let keptBytes = 0;
   const keep = (bytes: Buffer) => {
@@ -131,7 +132,7 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
   let sawImage = false;
 
   const feedImage = async (text: Buffer) => {
-    if (skipImage) return;
+    if (skipImage || !image) return;
     if (head === null) return image.write(text);
     head = Buffer.concat([head, text]);
     if (head.length < 5) return;
@@ -197,9 +198,9 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
           if (head !== null) {
             const rest: Buffer = head;
             head = null;
-            if (!skipImage) await image.write(rest);
+            if (!skipImage) await image?.write(rest);
           }
-          if (!skipImage) await image.end();
+          if (!skipImage) await image?.end();
           from = end;
           i = end + 1;
           continue;
@@ -230,7 +231,7 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
             sawImage = true;
             imageEscape = null;
             // Given twice: the first that had anything in it is the image
-            skipImage = image.bytes > 0;
+            skipImage = !!image && image.bytes > 0;
             head = Buffer.alloc(0);
             i += 1;
             from = i;
@@ -259,9 +260,9 @@ export async function splitUvtt(sourcePath: string, imagePath: string): Promise<
     // Each closed on its own, so one failing still closes the other (an open
     // handle would keep the folder from being removed on Windows)
     await source.close().catch(() => undefined);
-    await target.close().catch(() => undefined);
+    await target?.close().catch(() => undefined);
   }
-  if (!sawImage || image.bytes === 0) throw new UvttError('No image');
+  if (image && (!sawImage || image.bytes === 0)) throw new UvttError('No image');
   try {
     // Some Windows exporters start the file with a byte order mark, which JSON.parse refuses
     const text = Buffer.concat(kept, keptBytes)

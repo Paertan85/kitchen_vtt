@@ -58,6 +58,8 @@ export interface SceneEdits {
   /** The `index`-th light moved, or its reach, colour or brightness changed */
   updateLight: (index: number, change: Partial<SceneLight>) => void;
   removeLight: (index: number) => void;
+  /** Everything replaced by what a file holds, as one undo step */
+  replaceAll: (scene: MapScene) => void;
   /** The darkness where no light reaches; '#ffffff' for none */
   setAmbient: (ambient: string) => void;
   select: (selection: SceneSelection | null) => void;
@@ -231,6 +233,9 @@ export function useScene(
         commit((scene) => updateLight(scene, index, change));
       },
       removeLight: removeOneLight,
+      replaceAll: (next) => {
+        if (commit(() => next)) select(null);
+      },
       setAmbient: (ambient) => {
         commit((scene) => setAmbient(scene, ambient));
       },

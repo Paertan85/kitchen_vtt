@@ -8,7 +8,9 @@ requests are all welcome.
 Open an [issue](https://github.com/Paertan85/kitchen_vtt/issues) using one of the
 templates. For bugs, the most useful things to include are your operating
 system, the app version, the steps to reproduce, and whether the problem is in
-the GM window or on the player screen.
+the GM window or on the player screen. **Menu (☰) → Report a problem…** in the
+app saves a zip file with the version, your system and the log; it shows you
+everything in it first.
 
 For a feature, have a look at [ROADMAP.md](ROADMAP.md) first: it may already be
 planned or listed as an idea, or have been decided against, with the reason.
@@ -33,7 +35,9 @@ npm run lint         # ESLint
 npm run format       # Prettier
 npm test             # tests of src/lib, and of the library (inside Electron)
 npm run test:lib     # only those of src/lib: about a second
-npm run test:app     # end-to-end test of the built app
+npm run test:app     # end-to-end tests of the built app, the recovery test included
+npm run test:recovery # only the recovery test: second start, lost screens, crashes
+npm run audit:shipped # known high and critical problems in what the app ships
 npm run check        # all of the checks: types, lint, formatting and both tests
 ```
 
@@ -92,6 +96,12 @@ compare builds and actions with each other rather than reading the numbers
 as what play costs; runs vary by about a fifth. An action that had no effect
 is marked, so a broken step can't pass for a cheap one.
 
+For changes that affect how the player screen draws, connect a TV and run
+`npm run frames -- <video map>`. It plays the map full screen there, once with
+the player window above the GM window and once the other way round, and prints
+how many frames came late or were dropped. It takes about a minute. On one
+screen (`--one-screen`) it only shows that the script works.
+
 A few guidelines:
 
 - **Keep it light.** Kitchen VTT is meant to run well on low-end laptops. Read
@@ -108,7 +118,8 @@ A few guidelines:
   overwrite each other.
 - **Add a test** for `src/lib` in `scripts/test-lib.mjs`, for library changes in
   `scripts/test-library.mjs`, and for user-visible behaviour in
-  `scripts/test-app.mjs` where practical.
+  `scripts/test-app.mjs` where practical. What happens when a window or a screen
+  is lost goes in `scripts/test-recovery.mjs`.
 - **Update the changelog** under "Unreleased" for anything user-facing.
 
 ## How the code is laid out
@@ -124,6 +135,16 @@ electron/
   slideshow.ts      The slideshow folder: listing its pictures, and which ones may be served
   delayedSave.ts    Saving fog and effects a moment after each change
   playerState.ts    Checks what the GM window sends for the player screen, and what Hold keeps
+  screenWatch.ts    Screens that come and go: closing and reopening the player screen
+  screenChanges.ts  The decisions behind it, without Electron
+  windowCare.ts     Loading a crashed window again, and asking about one that hangs
+  crashCount.ts     When crashes in a row are too many
+  backups.ts        Dated backups of the index, fog, effects and walls
+  backupRules.ts    Which backups are kept
+  sceneImport.ts    Walls and lights for a map in the library, from a Foundry or Universal VTT file
+  log.ts            The log file
+  redact.ts         Takes names and paths out of what is logged
+  report.ts         The problem report: its text and its zip file
 src/
   App.tsx                      GM window layout: library panel, toolbar, tool rail, map area, dialogs
   hooks/useGmController.ts     GM window state and actions: library, loaded map, player window, shortcuts
@@ -138,6 +159,8 @@ src/
   hooks/useItemDrag.ts         Dragging a marker, a token or a spell area on the map
   hooks/useAreas.ts            Spell areas: the list, the selection and every edit
   hooks/useSettings.ts         The GM's settings, saved as they change
+  hooks/useKeepAwake.ts        Keeps the TV awake while the player screen is open
+  hooks/detectGrid.ts          Reads the map's pixels, once, to look for a printed grid
   hooks/usePlayerOverlays.ts   Blackout, slideshow, kill screen and rule hints: what covers the map
   components/MapStage.tsx      Map, fog canvas, player frame and brush
   components/AreaHandles.tsx   Spell areas' handles and toolbar
@@ -150,10 +173,14 @@ src/
   components/PlayerScreen.tsx  The player window
   components/Dialogs.tsx       Welcome screen and keyboard shortcuts
   components/SettingsDialog.tsx Every setting, in one dialog
+  components/CardCheck.tsx     The bank-card check: the outline on the player screen, and its controls
+  components/BackupsDialog.tsx The list of backups, and going back to one
+  components/ReportDialog.tsx  Report a problem
   ui/                          Buttons, menus, dialogs, toasts and confirmations
   lib/                         Pure helpers shared by the windows and the main process:
                                grid, spell areas, rectangles, fog rooms, markers, settings, shortcuts, fog, geometry,
-                               the slideshow's picture times and URLs,
+                               the slideshow's picture times and URLs, finding a printed grid,
+                               reading Foundry scenes, the bank card's size,
                                and PNG encoding in a worker (png.ts)
   types/                       Types shared by all processes
 scripts/            Tests and the Windows icon patch used by electron-builder
@@ -183,6 +210,11 @@ The version only changes when a release is made: minor for new features
    using the changelog's section as its notes.
 7. On GitHub, open **Releases**, check the draft and click **Publish
    release**.
+
+CI stops a release when something the app ships, Electron included, has a known
+high or critical problem (`npm run audit:shipped` shows the same list). It also
+records where each installer was built, so anyone can check a download with
+`gh attestation verify <file> --repo Paertan85/kitchen_vtt`.
 
 If a release's build fails or needs redoing, run the **CI** workflow by hand
 (Actions → CI → Run workflow) with the tag filled in. It builds that version

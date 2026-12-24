@@ -63,6 +63,9 @@ protocol.handle = (scheme, handler) =>
     reads[id] = (reads[id] ?? 0) + 1;
     return handler(request);
   });
+// Its own folder first: the app takes its one-copy lock on it as it loads
+const scratch = scratchDir('memory');
+app.setPath('userData', path.join(scratch, 'userData'));
 await import('../dist-electron/main.js'); // must load before `ready` (registers the media protocol)
 
 // Garbage collection in the main process too, so memory left over from the
@@ -73,9 +76,6 @@ const collectMainGarbage = vm.runInNewContext('gc');
 const MB = (kb) => Math.round(kb / 1024);
 
 // ─── Library ──────────────────────────────────────────────────────────────────
-
-const scratch = scratchDir('memory');
-app.setPath('userData', path.join(scratch, 'userData'));
 
 /** Files to import: [maps, handouts] */
 function collectFiles() {

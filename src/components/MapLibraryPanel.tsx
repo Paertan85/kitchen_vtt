@@ -264,6 +264,7 @@ function MapList({ library, playerScreen }: ListProps) {
           { label: 'Load', onSelect: () => library.loadMap(map.id), disabled: isCurrent },
           { label: 'Rename', onSelect: () => setRenamingId(map.id) },
           { label: 'Set map grid…', onSelect: () => library.measureMapGrid(map.id) },
+          { label: 'Import walls…', onSelect: () => library.importMapWalls(map.id) },
           {
             label: 'Rotate left',
             separated: true,
