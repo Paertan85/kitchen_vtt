@@ -189,6 +189,12 @@ app.whenReady().then(async () => {
   };
   const loadedAgain = (window) =>
     new Promise((resolve) => window.webContents.once('did-finish-load', () => resolve(true)));
+  /** On Linux a page that crashes can take minutes to go (see windowCare.ts), so there it is killed */
+  const crash = ({ webContents }) => {
+    const pid = webContents.getOSProcessId();
+    if (process.platform === 'linux' && pid > 0) process.kill(pid, 'SIGKILL');
+    else webContents.forcefullyCrashRenderer();
+  };
   const within = (promise, ms = 15000) => Promise.race([promise, sleep(ms).then(() => false)]);
   /** A stroke of the fog brush across the middle of the map */
   const stroke = async () => {
@@ -355,7 +361,7 @@ app.whenReady().then(async () => {
   await section('A window that crashes', async () => {
     // Players see the map again after a crash of their window
     let loaded = loadedAgain(player());
-    player().webContents.forcefullyCrashRenderer();
+    crash(player());
     check('a player screen that crashes is loaded again', await within(loaded));
     check('and the GM is told', await says('The player screen crashed'));
     await playerReady();
@@ -371,7 +377,7 @@ app.whenReady().then(async () => {
     await stroke();
     await waitFor(() => fogSent > sentBefore);
     loaded = loadedAgain(main);
-    main.webContents.forcefullyCrashRenderer();
+    crash(main);
     check('a GM window that crashes is loaded again', await within(loaded));
     await ready();
     check('and says so', await says('This window crashed and was loaded again'));
@@ -429,7 +435,7 @@ app.whenReady().then(async () => {
     questions.length = 0;
     answer = 0;
     loaded = loadedAgain(main);
-    main.webContents.forcefullyCrashRenderer();
+    crash(main);
     check(
       'after the third crash in a row it asks before another try',
       (await waitFor(() => questions.length === 1)) && questions[0].buttons.join() === 'Try again,Quit',
@@ -442,7 +448,7 @@ app.whenReady().then(async () => {
         loadedAgain(player()),
         new Promise((resolve) => player().once('closed', () => resolve(true))),
       ]);
-      player().webContents.forcefullyCrashRenderer();
+      crash(player());
       await within(loaded);
       await sleep(300);
     }
@@ -867,8 +873,8 @@ app.whenReady().then(async () => {
     // Two crashes in quick succession: at the first word from the page loaded again
     const stop = watchBare();
     let loaded = loadedAgain(main);
-    ipcMain.once('player:state', () => main.webContents.forcefullyCrashRenderer());
-    main.webContents.forcefullyCrashRenderer();
+    ipcMain.once('player:state', () => crash(main));
+    crash(main);
     await within(loaded, 5000);
     loaded = loadedAgain(main);
     await ready();

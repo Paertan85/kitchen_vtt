@@ -2,7 +2,7 @@
 // again, up to a few times in a row (crashCount.ts). For one that hangs, the
 // GM is asked, always on the GM's own screen: it may only be busy.
 
-import { dialog, type BrowserWindow } from 'electron';
+import { dialog, type BrowserWindow, type WebContents } from 'electron';
 import { crashCount } from './crashCount';
 
 export interface WindowCare {
@@ -14,6 +14,18 @@ export interface WindowCare {
   giveUp: (again: () => void) => void;
   /** Where to ask about a window that hangs; null when that is not on the GM's screen */
   askOn: () => BrowserWindow | null;
+}
+
+/**
+ * End a page that hangs. Linux can take minutes over one that crashes (seen on
+ * Ubuntu, probably writing a dump of its memory), and says it is gone only
+ * then; killed, it is gone at once.
+ */
+function endPage(page: WebContents) {
+  const pid = page.getOSProcessId();
+  // 0 is no page, and to kill() it means the app itself
+  if (process.platform === 'linux' && pid > 0) process.kill(pid, 'SIGKILL');
+  else page.forcefullyCrashRenderer();
 }
 
 export function careFor(window: BrowserWindow, care: WindowCare): void {
@@ -71,7 +83,7 @@ export function careFor(window: BrowserWindow, care: WindowCare): void {
         if (asking.signal.aborted) return;
         question = null;
         // A page that hangs can't be asked to reload; its crash loads it again
-        if (response === 1 && !window.isDestroyed()) window.webContents.forcefullyCrashRenderer();
+        if (response === 1 && !window.isDestroyed()) endPage(window.webContents);
       });
   });
   window.on('responsive', answered);
