@@ -5,9 +5,6 @@
 import { dialog, type BrowserWindow } from 'electron';
 import { crashCount } from './crashCount';
 
-/** Loading a page again from within its crash event fails, so it waits a moment */
-const RELOAD_DELAY_MS = 300;
-
 export interface WindowCare {
   /** What the window is called in the question, and in the log */
   name: string;
@@ -27,10 +24,11 @@ export function careFor(window: BrowserWindow, care: WindowCare): void {
     question = null;
   };
 
-  const loadAgain = () => {
+  const loadAgain = (delay: number) => {
     setTimeout(() => {
-      if (!window.isDestroyed()) window.webContents.reload();
-    }, RELOAD_DELAY_MS);
+      // Unless it was closed, or the GM reloaded it, in the meantime
+      if (!window.isDestroyed() && window.webContents.isCrashed()) window.webContents.reload();
+    }, delay);
   };
 
   window.webContents.on('render-process-gone', (_event, details) => {
@@ -38,12 +36,13 @@ export function careFor(window: BrowserWindow, care: WindowCare): void {
     if (details.reason === 'clean-exit') return;
     console.error(`The ${care.name} crashed: ${details.reason} (${details.exitCode})`);
     if (!care.crashed()) return;
-    if (crashes.crashed()) loadAgain();
+    const delay = crashes.crashed();
+    if (delay !== null) loadAgain(delay);
     else {
       console.error(`The ${care.name} keeps crashing; it isn’t loaded again.`);
       care.giveUp(() => {
         crashes.reset();
-        loadAgain();
+        loadAgain(0);
       });
     }
   });
