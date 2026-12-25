@@ -39,8 +39,6 @@ function ambientOf(darkness: number): string {
 export interface FoundryContent {
   size: { width: number; height: number };
   scene: MapScene;
-  /** The scene has several levels, and this is its first one's */
-  firstLevel: boolean;
   /** A hex grid with a margin: how wide that is isn't known exactly, so all of it may be off by part of a hex */
   hexMargin: boolean;
 }
@@ -51,15 +49,54 @@ export const isFoundryScene = (json: unknown): boolean => {
   return Array.isArray(raw.walls) && isFiniteNumber(raw.width) && isFiniteNumber(raw.height);
 };
 
+/** A scene with more levels than this has them made up */
+const MAX_LEVELS = 50;
+
+export interface FoundryLevel {
+  id: string;
+  name: string;
+  /** The one the scene opens with */
+  opens: boolean;
+}
+
+/** The levels of a scene that has several (version 14), from the lowest up; none otherwise. */
+export function foundryLevels(json: unknown): FoundryLevel[] {
+  const raw = objectOf(json);
+  const levels = (Array.isArray(raw.levels) ? (raw.levels as unknown[]) : [])
+    .map(objectOf)
+    .filter((level) => typeof level._id === 'string')
+    .slice(0, MAX_LEVELS);
+  if (levels.length < 2) return [];
+  const opening = levels.find((level) => level._id === raw.initialLevel) ?? levels[0];
+  const bottom = (level: Json) => numberOr(objectOf(level.elevation).bottom, 0);
+  return levels
+    .map((level, index) => ({
+      id: level._id as string,
+      name: (typeof level.name === 'string' && level.name.trim().slice(0, 60)) || `Level ${index + 1}`,
+      opens: level === opening,
+      bottom: bottom(level),
+    }))
+    .sort((a, b) => a.bottom - b.bottom)
+    .map(({ id, name, opens }) => ({ id, name, opens }));
+}
+
+/**
+ * Whether the scene is from version 11 or later. Those have a kind of wall for
+ * windows (seen through from near by), so one that only stops movement is what
+ * Foundry calls it, an invisible wall: around a table, or along a ledge. Before
+ * that, windows were made with it too.
+ */
+const hasWindows = (raw: Json) => parseInt(String(objectOf(raw._stats).coreVersion), 10) >= 11;
+
 /**
  * The walls, doors and lights of a Foundry scene, from its map's top-left
- * corner; null when the file isn't one. A wall that stops nothing is left out.
- * One that stops movement but neither sight nor light, or lets sight through
- * from close by, is a window. Secret doors become doors: only the GM sees them.
+ * corner; null when the file isn't one. A wall that stops nothing is left out,
+ * and so is an invisible one (see hasWindows). One that lets sight through from
+ * close by is a window. Secret doors become doors: only the GM sees them.
  * Hidden lights and those that cast darkness are left out. Of a scene with
- * several levels (version 14), only what is on the one it opens with is kept.
+ * several levels, only what is on `levelId` is kept, or on the one it opens with.
  */
-export function foundryContent(json: unknown): FoundryContent | null {
+export function foundryContent(json: unknown, levelId?: string): FoundryContent | null {
   if (!isFoundryScene(json)) return null;
   const raw = objectOf(json);
   const width = raw.width as number;
@@ -82,12 +119,14 @@ export function foundryContent(json: unknown): FoundryContent | null {
   const gridType = numberOr(grid.type, numberOr(raw.gridType, 1));
 
   // What is on no level in particular is on all of them
-  const levels = (Array.isArray(raw.levels) ? raw.levels : []).map((level) => objectOf(level)._id);
-  const level = typeof raw.initialLevel === 'string' ? raw.initialLevel : levels[0];
-  const oneLevel = levels.length > 1 && typeof level === 'string';
+  const level = levelId ?? foundryLevels(raw).find(({ opens }) => opens)?.id;
   const onLevel = (entry: Json) =>
-    !oneLevel || !Array.isArray(entry.levels) || entry.levels.length === 0 || entry.levels.includes(level);
+    level === undefined ||
+    !Array.isArray(entry.levels) ||
+    entry.levels.length === 0 ||
+    entry.levels.includes(level);
 
+  const invisibleWalls = hasWindows(raw);
   const walls: number[][] = [];
   const doors: unknown[] = [];
   for (const entry of raw.walls as unknown[]) {
@@ -110,7 +149,9 @@ export function foundryContent(json: unknown): FoundryContent | null {
     // 30 and 40: seen through from near by, or from afar
     const seeThrough = sight === 0 || sight === 30 || sight === 40;
     if (seeThrough && light !== 20 && light !== 10) {
-      if (move > 0) doors.push({ id: `door${doors.length + 1}`, a, b, open: false, window: true });
+      const invisible = invisibleWalls && sight === 0 && light === 0;
+      if (move > 0 && !invisible)
+        doors.push({ id: `door${doors.length + 1}`, a, b, open: false, window: true });
       continue;
     }
     walls.push([a.x, a.y, b.x, b.y]);
@@ -138,7 +179,6 @@ export function foundryContent(json: unknown): FoundryContent | null {
   return {
     size: { width, height },
     scene: normalizeScene({ walls, doors, lights, ambient: ambientOf(darkness), bakedLighting: false }),
-    firstLevel: oneLevel,
     hexMargin: gridType >= 2 && gridType <= 5 && padding > 0,
   };
 }

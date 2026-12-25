@@ -531,6 +531,20 @@ app.whenReady().then(async () => {
       'and they follow the grid square size',
       await waitFor(async () => Math.abs((await squareSize()).w / before - 2) < 0.02),
     );
+    // Settings was opened with `typed` inches and squares of 1; both have been changed since
+    await click('[aria-label="Larger squares"]');
+    await waitFor(() => readIndex().settings.playerScreenDiagonal !== typed);
+    check('the sizes from before are shown', await says(`Before: diagonal ${typed}, squares 1`));
+    await clickText('Go back');
+    check(
+      'and Go back brings them back, on the player screen too',
+      (await waitFor(
+        () => readIndex().settings.playerScreenDiagonal === typed && readIndex().settings.gridSize === 1,
+      )) &&
+        (await waitFor(async () => Math.abs((await squareSize()).w - before) < 0.1)) &&
+        !(await js(`document.body.textContent.includes('Before: diagonal')`)),
+      JSON.stringify(readIndex().settings),
+    );
     await click('[role="dialog"] [aria-label="Close"]');
     check(
       'closing Settings brings the map back',
@@ -623,6 +637,40 @@ app.whenReady().then(async () => {
       JSON.stringify(sceneOf('m_beta')),
     );
     check('with its door open, as it was', sceneOf('m_beta').doors[0]?.open === true);
+    // A house with two floors: the GM says which one the map shows
+    const floorWall = (y, level) => ({ c: [200, y, 1000, y], move: 20, sight: 20, levels: [level] });
+    fs.writeFileSync(
+      openFile,
+      JSON.stringify({
+        width: 1600,
+        height: 1200,
+        padding: 0,
+        grid: { size: 100 },
+        levels: [
+          { _id: 'g', name: 'Ground floor', elevation: { bottom: 0 } },
+          { _id: 'u', name: 'Upper floor', elevation: { bottom: 20 } },
+        ],
+        initialLevel: 'g',
+        walls: [floorWall(200, 'g'), floorWall(400, 'u')],
+        lights: [],
+      }),
+    );
+    await clickText('Import…');
+    check('a scene with several levels asks which one the map shows', await says('has several levels'));
+    check(
+      'with the focus on the one it opens with',
+      await js(`document.activeElement.textContent === 'Ground floor'`),
+    );
+    await clickText('Upper floor');
+    await says('Replace the walls, doors and lights of “Beta”');
+    await clickText('Replace');
+    check(
+      'and only that one’s walls come',
+      await waitFor(() => JSON.stringify(sceneOf('m_beta').walls) === '[[100,200,500,200]]'),
+      JSON.stringify(sceneOf('m_beta')),
+    );
+    await press('z', { ctrlKey: true });
+    await waitFor(() => sceneOf('m_beta').walls[0].join() === '400,0,400,600');
     fs.writeFileSync(openFile, '{"hello": "world"}');
     await clickText('Import…');
     check(

@@ -91,7 +91,7 @@ import {
   type GridFit,
 } from '../lib/grid';
 import { AREA_SQUARES_MODES, MAX_AREAS, toDrawnAreas } from '../lib/areas';
-import { confirmAction, notify, pressedControl, type Anchor } from '../ui/notify';
+import { chooseOne, confirmAction, notify, pressedControl, type Anchor } from '../ui/notify';
 
 export const MIN_BRUSH = 10;
 export const MAX_BRUSH = 600;
@@ -1764,11 +1764,25 @@ export function useGmController(): GmController {
       notify(result.error, 'error', { anchor, durationMs: 9000 });
       return;
     }
-    const { scene: found, fileName, otherShape, firstLevel, hexMargin } = result;
+    const { fileName, levels, otherShape, hexMargin } = result;
+    let found = result.scene;
+    let from = `“${fileName}”`;
+    if (levels.length > 0) {
+      const chosen = await chooseOne({
+        title: 'Import walls',
+        message: `The scene in “${fileName}” has several levels. Which one does “${meta.name}” show?`,
+        choices: levels.map((level) => level.name),
+        first: levels.findIndex((level) => level.opens),
+      });
+      const level = chosen === null ? undefined : levels[chosen];
+      if (!level) return;
+      found = level.scene;
+      from += `, ${level.name}`;
+    }
     if (hasScene) {
       const confirmed = await confirmAction({
         title: 'Import walls',
-        message: `Replace the walls, doors and lights of “${meta.name}” with those from “${fileName}”? ${keyLabel('You can undo this with Ctrl+Z in the Walls tool.')}`,
+        message: `Replace the walls, doors and lights of “${meta.name}” with those from ${from}? ${keyLabel('You can undo this with Ctrl+Z in the Walls tool.')}`,
         confirmLabel: 'Replace',
       });
       if (!confirmed) return;
@@ -1784,7 +1798,7 @@ export function useGmController(): GmController {
       plural(found.lights.length, 'light'),
     ].join(', ');
     notify(
-      `From “${fileName}”: ${counts}.${firstLevel ? ' The scene has several levels: this is the one it opens with.' : ''}${found.ambient === NO_DARKNESS ? '' : ' The map is dark now, as in the file: Darkness in the Walls tool changes that.'}`,
+      `From ${from}: ${counts}.${found.ambient === NO_DARKNESS ? '' : ' The map is dark now, as in the file: Darkness in the Walls tool changes that.'}`,
       'info',
       { anchor, durationMs: 7000 },
     );

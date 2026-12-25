@@ -2,6 +2,7 @@
 //
 //   notify('3 maps added');                notify('Could not …', 'error');
 //   if (await confirmAction({ … })) …
+//   const index = await chooseOne({ … });
 //
 // A toast that answers a click shows right beneath what was clicked; one
 // with nothing to point at (a keyboard shortcut, something that happened on
@@ -32,6 +33,7 @@ interface Toast {
 
 let toasts: Toast[] = [];
 let confirmRequest: ConfirmRequest | null = null;
+let choiceRequest: ChoiceRequest | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 let nextToastId = 1;
@@ -128,6 +130,35 @@ function settleConfirm(confirmed: boolean) {
   emit();
 }
 
+// ─── Choices ──────────────────────────────────────────────────────────────────
+
+interface ChoiceOptions {
+  title: string;
+  message: string;
+  choices: string[];
+  /** The likeliest one, which Enter picks */
+  first: number;
+}
+
+interface ChoiceRequest extends ChoiceOptions {
+  resolve: (index: number | null) => void;
+}
+
+/** Ask the user to pick one of a few; resolves to its index, or null when they pick none. */
+export function chooseOne(options: ChoiceOptions): Promise<number | null> {
+  choiceRequest?.resolve(null);
+  return new Promise((resolve) => {
+    choiceRequest = { ...options, resolve };
+    emit();
+  });
+}
+
+function settleChoice(index: number | null) {
+  choiceRequest?.resolve(index);
+  choiceRequest = null;
+  emit();
+}
+
 // ─── Host ─────────────────────────────────────────────────────────────────────
 
 const subscribe = (listener: () => void) => {
@@ -183,6 +214,7 @@ function AnchoredToasts({ anchor, items }: { anchor: Anchor; items: Toast[] }) {
 export const NotificationHost = memo(function NotificationHost() {
   const currentToasts = useSyncExternalStore(subscribe, () => toasts);
   const request = useSyncExternalStore(subscribe, () => confirmRequest);
+  const choice = useSyncExternalStore(subscribe, () => choiceRequest);
 
   // Toasts beneath the same place, such as two from one press, stack together
   const anchored = new Map<string, { anchor: Anchor; items: Toast[] }>();
@@ -210,6 +242,26 @@ export const NotificationHost = memo(function NotificationHost() {
       {[...anchored].map(([place, { anchor, items }]) => (
         <AnchoredToasts key={place} anchor={anchor} items={items} />
       ))}
+      {choice && (
+        <Dialog
+          title={choice.title}
+          onClose={() => settleChoice(null)}
+          footer={<Button onClick={() => settleChoice(null)}>Cancel</Button>}
+        >
+          <p className="text-[13px] leading-relaxed text-muted">{choice.message}</p>
+          <div className="mt-3 flex flex-col gap-2">
+            {choice.choices.map((label, index) => (
+              <Button
+                key={index}
+                data-autofocus={index === choice.first ? '' : undefined}
+                onClick={() => settleChoice(index)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </Dialog>
+      )}
       {request && (
         <Dialog
           title={request.title}

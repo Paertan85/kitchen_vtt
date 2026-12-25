@@ -3,8 +3,8 @@
 // file. Only read here; the GM window puts them on the map, so it can ask
 // first, and undo it.
 
-import type { MapScene } from '../src/types/map';
-import { foundryContent } from '../src/lib/foundry';
+import type { MapScene, SceneLevel } from '../src/types/map';
+import { foundryContent, foundryLevels } from '../src/lib/foundry';
 import { newDoorId, sceneHasContent, UVTT_EXTENSIONS, uvttContent } from '../src/lib/scene';
 import { fitToImage, lightsOffWalls, splitUvtt, UvttError } from './uvtt';
 
@@ -15,10 +15,11 @@ const SAME_SHAPE = 0.01;
 
 export interface SceneFromFile {
   scene: MapScene;
+  /** From Foundry: what is on each of several levels; `scene` is then the one it opens with */
+  levels: SceneLevel[];
   /** The file's map has another shape than this one, so its walls may not fit */
   otherShape: boolean;
-  /** From Foundry: only the first of several levels, and a margin that may be a little off (see foundry.ts) */
-  firstLevel: boolean;
+  /** From Foundry: a margin that may be a little off (see foundry.ts) */
   hexMargin: boolean;
 }
 
@@ -40,15 +41,25 @@ export async function readSceneFile(
   }
   const foundry = foundryContent(json);
   const content = foundry ? { ...foundry, grid: null } : uvttContent(json);
-  if (!content || !sceneHasContent(content.scene)) return null;
+  if (!content) return null;
   const known = content.size.width > 0 && content.size.height > 0 && size.width > 0 && size.height > 0;
   const shape = known ? (content.size.width / content.size.height) * (size.height / size.width) : 1;
-  const scene = lightsOffWalls((known ? fitToImage(content, size) : content).scene);
-  return {
+  const fitted = (from: MapScene): MapScene => {
+    const whole = { ...content, scene: from };
+    const scene = lightsOffWalls((known ? fitToImage(whole, size) : whole).scene);
     // Every file numbers its doors alike, and undo tells doors apart by id
-    scene: { ...scene, doors: scene.doors.map((door) => ({ ...door, id: newDoorId() })) },
+    return { ...scene, doors: scene.doors.map((door) => ({ ...door, id: newDoorId() })) };
+  };
+  const levels = (foundry ? foundryLevels(json) : []).map(({ id, name, opens }) => ({
+    name,
+    opens,
+    scene: fitted(foundryContent(json, id)?.scene ?? content.scene),
+  }));
+  if (![content, ...levels].some(({ scene }) => sceneHasContent(scene))) return null;
+  return {
+    scene: fitted(content.scene),
+    levels,
     otherShape: Math.abs(shape - 1) > SAME_SHAPE,
-    firstLevel: !!foundry?.firstLevel,
     hexMargin: !!foundry?.hexMargin,
   };
 }

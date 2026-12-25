@@ -649,15 +649,22 @@ export interface ProjectImportSummary {
 /** Outcome of exporting or importing a project file; null from the API means cancelled. */
 export type ProjectResult<T> = ({ ok: true; fileName: string } & T) | { ok: false; error: string };
 
+/** One floor of a Foundry scene that has several; `opens`: the one the scene opens with. */
+export interface SceneLevel {
+  name: string;
+  opens: boolean;
+  scene: MapScene;
+}
+
 /**
  * Walls, doors and lights read from a file for the loaded map. `otherShape`:
- * its map has another shape. `firstLevel`: only those on the first of its
- * levels. `hexMargin`: they may be off by part of a hex.
+ * its map has another shape. `levels`: what is on each of several levels, to
+ * choose from; none otherwise. `hexMargin`: they may be off by part of a hex.
  */
 export type SceneImport = ProjectResult<{
   scene: MapScene;
   otherShape: boolean;
-  firstLevel: boolean;
+  levels: SceneLevel[];
   hexMargin: boolean;
 }>;
 

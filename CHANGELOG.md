@@ -24,12 +24,14 @@ All notable changes to this project are documented here. The format is based on
 - **Check the square size…** in **Settings → Player screen** shows 3 × 3 squares
   of your grid square size on the player screen. Hold a miniature, a battle mat
   or a ruler against them, and correct the screen's diagonal until they match.
+  While Settings is open, the sizes you had before are shown, with **Go back**.
 - **Fit to image size** starts from the grid printed on the map when it can see
   one. It is only a first guess: nothing is saved until you save it.
 - **Import walls…** in a map's **⋯** menu, and **Import…** in the Walls tool,
   give a map you already have the walls, doors, windows and lights of a scene
   exported from Foundry VTT, or of a Universal VTT file. It asks before it
-  replaces any, and one undo takes it back.
+  replaces any, and one undo takes it back. Of a Foundry scene with several
+  levels, you choose the one your map shows.
 - **Backups.** Each start keeps a dated copy of the library's list, settings,
   fog, painted effects and walls, unless nothing has changed. The last ten
   are kept, then one a day for two weeks and one a week for twelve.

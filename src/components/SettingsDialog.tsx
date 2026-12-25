@@ -369,8 +369,13 @@ function PlayerScreenSection({
   const [gridText, setGridText] = useState(String(gridSize));
   // The diagonal the check with squares starts from; typing another starts it over
   const [checkedFrom, setCheckedFrom] = useState({ diagonal: screenDiagonal, start: 0 });
-  const startCheckFrom = (diagonal: number | null) =>
-    setCheckedFrom(({ start }) => ({ diagonal, start: start + 1 }));
+  const latestStart = useRef(0);
+  const startCheckFrom = (diagonal: number | null) => {
+    latestStart.current += 1;
+    setCheckedFrom({ diagonal, start: latestStart.current });
+  };
+  // The sizes as Settings opened (or the first diagonal ever given), to go back to
+  const [before, setBefore] = useState({ diagonal: screenDiagonal, gridSize });
 
   const parsedDiagonal = parseFloat(diagonalText);
   const validDiagonal = Number.isFinite(parsedDiagonal) && parsedDiagonal > 0 ? parsedDiagonal : null;
@@ -387,11 +392,21 @@ function PlayerScreenSection({
     } else if (validDiagonal !== screenDiagonal) {
       settings.change({ playerScreenDiagonal: validDiagonal });
       startCheckFrom(validDiagonal);
+      if (before.diagonal === null) setBefore({ ...before, diagonal: validDiagonal });
     }
   };
   const commitGrid = () => {
     if (validGrid === null) setGridText(String(gridSize));
     else if (validGrid !== gridSize) settings.change({ gridSize: validGrid });
+  };
+
+  const changed =
+    before.diagonal !== null && (screenDiagonal !== before.diagonal || gridSize !== before.gridSize);
+  const goBack = () => {
+    setDiagonalText(String(before.diagonal));
+    setGridText(String(before.gridSize));
+    settings.change({ playerScreenDiagonal: before.diagonal, gridSize: before.gridSize });
+    startCheckFrom(before.diagonal);
   };
 
   // Closing the dialog while typing keeps what was typed
@@ -467,6 +482,8 @@ function PlayerScreenSection({
           key={checkedFrom.start}
           diagonal={checkedFrom.diagonal}
           onDiagonal={(diagonal, done) => {
+            // The slider that was there before the check started over
+            if (checkedFrom.start !== latestStart.current) return;
             setDiagonalText(String(diagonal));
             settings.setDiagonal(diagonal, done);
           }}
@@ -488,6 +505,18 @@ function PlayerScreenSection({
             Shows 3 × 3 squares on the player screen, to hold a miniature or a ruler against. Needs the
             diagonal, and the player screen open.
           </p>
+        </div>
+      )}
+
+      {/* Below the slider, which mustn't move from under the mouse as this appears */}
+      {changed && (
+        <div className="mt-2 flex items-center justify-between gap-3 text-[13px] text-muted">
+          <span className="tabular-nums">
+            Before: diagonal {before.diagonal}, squares {before.gridSize}
+          </span>
+          <Button className="shrink-0" onClick={goBack}>
+            Go back
+          </Button>
         </div>
       )}
 

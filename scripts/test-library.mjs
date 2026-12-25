@@ -2962,6 +2962,26 @@ app.whenReady().then(async () => {
         'a map of another shape is told apart',
         (await readSceneFile(file, { width: 800, height: 1000 }))?.otherShape === true,
       );
+      const floors = await readSceneFile(
+        await fixture(
+          'floors.json',
+          JSON.stringify({
+            ...foundry,
+            levels: [{ _id: 'a' }, { _id: 'b' }],
+            walls: [{ ...foundry.walls[0], levels: ['b'] }],
+          }),
+        ),
+        { width: 500, height: 400 },
+      );
+      check(
+        'each level of a scene comes on its own, scaled, even when the one it opens with is empty',
+        floors?.levels.length === 2 &&
+          floors.levels[0].opens &&
+          floors.levels[0].scene.walls.length === 0 &&
+          floors.levels[1].scene.walls[0]?.join() === '50,50,250,50' &&
+          same?.levels.length === 0,
+        JSON.stringify(floors),
+      );
       const uvtt = {
         format: 0.3,
         resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 10, y: 8 }, pixels_per_grid: 100 },

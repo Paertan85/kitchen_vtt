@@ -1460,7 +1460,7 @@ await section('Finding the grid on a map', async () => {
 });
 
 await section('Walls from a Foundry scene', async () => {
-  const { foundryContent } = foundryLib;
+  const { foundryContent, foundryLevels } = foundryLib;
   const wall = (c, more = {}) => ({ c, move: 20, sight: 20, light: 20, sound: 20, door: 0, ds: 0, ...more });
   // 900 × 800 with a quarter around it: 300 px across (225 up to whole squares) less the shift, 200 down
   const scene = {
@@ -1508,6 +1508,13 @@ await section('Walls from a Foundry scene', async () => {
     'what can be seen through but not walked through is a window, and what stops nothing is left out',
     content?.scene.walls.length === 2 && content.scene.doors.filter((door) => door.window).length === 3,
   );
+  const from = (coreVersion) =>
+    foundryContent({ ...scene, _stats: { coreVersion } })?.scene.doors.filter((door) => door.window).length;
+  check(
+    'from version 11 on, a wall that only stops movement is no window and is left out',
+    from('11.315') === 2 && from('14.367') === 2 && from('10.291') === 3 && from(null) === 3,
+    [from('11.315'), from('14.367'), from('10.291'), from(null)].join(),
+  );
   check(
     'lights get their reach in map pixels; hidden ones and darkness are left out',
     content?.scene.lights.length === 2 &&
@@ -1550,7 +1557,11 @@ await section('Walls from a Foundry scene', async () => {
   // Version 14: a ground floor, an upper floor, and what is on both
   const floors = {
     ...scene,
-    levels: [{ _id: 'up' }, { _id: 'ground' }],
+    levels: [
+      { _id: 'up', name: 'Upstairs', elevation: { bottom: 20 } },
+      { _id: 'ground', name: ' ', elevation: { bottom: 0 } },
+      { name: 'No id' },
+    ],
     initialLevel: 'ground',
     walls: [
       wall([300, 200, 800, 200], { levels: ['ground'] }),
@@ -1563,13 +1574,23 @@ await section('Walls from a Foundry scene', async () => {
   const ground = foundryContent(floors);
   const first = foundryContent({ ...floors, initialLevel: null });
   check(
-    'of a scene with several levels only the one it opens with is taken',
-    ground?.firstLevel === true &&
-      ground.scene.walls.map((points) => points[1]).join() === '0,200,300' &&
+    'of a scene with several levels only the one it opens with is taken, unless another is asked for',
+    ground?.scene.walls.map((points) => points[1]).join() === '0,200,300' &&
       ground.scene.lights.length === 0 &&
       first?.scene.walls.map((points) => points[1]).join() === '100,200,300' &&
-      content?.firstLevel === false,
+      foundryContent(floors, 'up')?.scene.lights.length === 1,
     JSON.stringify(ground),
+  );
+  check(
+    'its levels are listed from the lowest up, each with a name',
+    JSON.stringify(foundryLevels(floors)) ===
+      JSON.stringify([
+        { id: 'ground', name: 'Level 2', opens: true },
+        { id: 'up', name: 'Upstairs', opens: false },
+      ]) &&
+      foundryLevels(scene).length === 0 &&
+      foundryLevels({ ...scene, levels: [{ _id: 'only' }] }).length === 0,
+    JSON.stringify(foundryLevels(floors)),
   );
   const hex = (change) => foundryContent({ ...scene, grid: { type: 2, size: 100 }, ...change })?.hexMargin;
   check(
